@@ -108,7 +108,7 @@ struct Menu {
 struct MapMark {
     int16_t x = 0, y = 0;                    // panel pixels
     uint8_t icon = ICON_NONE, tone = 0;      // tone: 0 known, 1 done, 2 the job's, 3 the pin, 4 not yet visited, 5 a camp, 6 a base
-                                             // (a cabin opened again), 7 a trailhead not yet run
+    // (a cabin opened again), 7 a trailhead not yet run
     char name[24] = "";                      // empty: no label
 };
 constexpr int MAP_MARKS = 40;
