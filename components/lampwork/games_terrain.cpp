@@ -46,7 +46,9 @@ Ground Heightfield::ground(float x, float z)
 
 void Scene::sort()
 {
-    std::sort(items_, items_ + n_, [](const SceneItem &a, const SceneItem &b) { return a.depth > b.depth; });
+    std::sort(items_, items_ + n_, [](const SceneItem & a, const SceneItem & b) {
+        return a.depth > b.depth;
+    });
 }
 
 bool in_view(const Camera &cam, V3 c, float radius, float reach, float *depth)
