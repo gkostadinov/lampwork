@@ -109,7 +109,7 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
     for (int ci = 0; ci < n_clouds_; ++ci) {
         const Cloud &k = clouds_[ci];
         const float az = k.az + time * 0.006f, sz = k.size * st.cloud_scale;
-        auto at = [&](float da, float de, P2 *sp) {
+        auto at = [&](float da, float de, P2 * sp) {
             const float el = k.el + de;
             const V3 d{cosf(el) * sinf(az + da), sinf(el), cosf(el) * cosf(az + da)};
             return cam.screen(cam.pos + d * 1000, sp);
