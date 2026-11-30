@@ -80,6 +80,7 @@ private:
         const Effect *fx = nullptr;
         int note = 0;
         uint32_t done = 0, frames = 0, phase = 0, step = 0;
+        uint32_t tune = 65536;  // its pitch, times this / 65536 (a tune in the music's key)
         int32_t lp = 0;
     };
     struct Pluck {  // a music note ringing out

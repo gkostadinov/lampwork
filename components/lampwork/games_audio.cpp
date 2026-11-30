@@ -92,6 +92,12 @@ bool Mixer::busy() const
 void Mixer::start_voice(Voice &v, int sound)
 {
     v.fx = &EFFECTS[sound], v.note = 0, v.done = 0, v.lp = 0;
+    // (the tuned ones, written in C (the discovery's in D), played in the music's key: G, D, and for E and A minor
+    // their relative majors G and C; so a fanfare over the moment's music is in tune with it)
+    static const int SHIFT[4] = {-5, 2, -5, 0};
+    const int shift = sound == SND_FANFARE || sound == SND_LEVEL || sound == SND_START ? SHIFT[st_.key & 3]
+                      : sound == SND_DISCOVER ? SHIFT[st_.key & 3] - 2 : 0;
+    v.tune = uint32_t(65536.f * powf(2.f, float(shift) / 12.f));
     v.frames = std::max<uint32_t>(1, RATE * v.fx->notes[0].ms / 1000);
 }
 
@@ -335,7 +341,7 @@ int32_t Mixer::sample()
         const Note &nt = v.fx->notes[v.note];
         if ((v.done & 31) == 0) {
             const uint32_t hz = nt.f0 + uint32_t((int32_t(nt.f1) - int32_t(nt.f0)) * int32_t(v.done) / int32_t(v.frames));
-            v.step = hz * HZ;
+            v.step = uint32_t((uint64_t(hz) * v.tune >> 16) * HZ);
         }
         v.phase += v.step;
         int32_t x;
