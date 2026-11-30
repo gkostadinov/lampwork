@@ -31,6 +31,7 @@ struct AudioState {
     bool engine = false;
     float revs = 0, load = 0, whine = 0, slip = 0;
     uint8_t engine_kind = 0;  // its voice: 0 a straight six, 1 a four, 2 a V8, 3 a turbo four, 4 a diesel
+    uint8_t engine_tier = 0;  // its upgrades: 1 ported (it breathes louder), 2 bigger (deeper, stronger), 3 a turbo (its whistle)
     bool bed = false;
     float wind = 0, rain = 0, birds = 0, crickets = 0;
     float crunch = 0;    // the tyres rolling (by speed)

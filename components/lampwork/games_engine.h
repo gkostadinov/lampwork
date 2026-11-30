@@ -101,12 +101,14 @@ struct Menu {
     uint32_t swatch[MENU_ROWS] = {};
     uint8_t pips[MENU_ROWS] = {};
     uint8_t title_icon = ICON_NONE;
+    bool plain[MENU_ROWS] = {};  // a row that tells, not a button: drawn flat at full strength, never pressed
 };
 
 // A mark on the map, drawn by the app over the game's map (sharp, its picture in a badge, its name beside it).
 struct MapMark {
     int16_t x = 0, y = 0;                    // panel pixels
-    uint8_t icon = ICON_NONE, tone = 0;      // tone: 0 known, 1 done, 2 the job's, 3 the pin, 4 not yet visited, 5 a camp
+    uint8_t icon = ICON_NONE, tone = 0;      // tone: 0 known, 1 done, 2 the job's, 3 the pin, 4 not yet visited, 5 a camp, 6 a base
+                                             // (a cabin opened again), 7 a trailhead not yet run
     char name[24] = "";                      // empty: no label
 };
 constexpr int MAP_MARKS = 40;
@@ -129,6 +131,7 @@ struct Hud {
     float night = 0;                // 0 day .. 1 night: the HUD's light parts dimmed so they don't glare
     float hiss = 0, pump = 0;       // the tyres' air: being let out, being pumped in (0..1, their sounds)
     bool quiet = false;             // the HUD stands back (a part's reveal): only a message over the view
+    float cargo = -1;               // a load being carried: its worth 0..1 (a gauge with a crate); -1: none
     MapMark map_mark[MAP_MARKS];    // the map's marks (with map), map_marks of them
     int map_marks = 0;
     int16_t map_truck_x = -1, map_truck_y = 0;  // the truck on the map (panel pixels; -1: off it), and its heading

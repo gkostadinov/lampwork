@@ -136,16 +136,21 @@ void Mixer::control()
         {600, 3600, 6, 200, 0.45f, 2000, 9000, 0},  // a diesel: slow, its clatter
     };
     const auto &K = KIND[std::min<int>(s.engine_kind, 4)];
-    const float rpm = K.idle + (K.red - K.idle) * float(revs_) / 255, fire = rpm / 60 * K.cyl / 2;
+    // the garage's engine on top of the truck's own: ported, it breathes louder; bigger, it turns lower and pulls harder;
+    // a turbo whistles whatever the engine
+    const int tier = std::min<int>(s.engine_tier, 3);
+    const float deeper = tier >= 2 ? 0.9f : 1.f;
+    const float rpm = (K.idle + (K.red - K.idle) * float(revs_) / 255) * deeper, fire = rpm / 60 * K.cyl / 2;
     g_.e_step = uint32_t(fire * float(HZ));
     g_.e_res_step = uint32_t(K.res * (1 + 0.35f * float(revs_) / 255) * float(HZ));
     // each pulse rings for about half a firing interval (it overlaps the next at high revs)
     g_.e_decay = int32_t(65536.f * expf(-1.f / (K.decay / fire * float(RATE) * 0.45f)));
     g_.e_pulse = 19000 + 13000 * load / 255;  // (idling it is still heard: under a card or the map it must not seem cut)
-    g_.e_breath = K.breath * (60 + 195 * load / 255) / 255;
+    g_.e_breath = K.breath * (100 + 25 * std::min(tier, 2)) / 100 * (60 + 195 * load / 255) / 255;
     g_.e_clatter = K.clatter * (90 + 165 * load / 255) / 255;
-    boost_ += ((K.turbo ? load * revs_ / 255 : 0) - boost_) / 12;  // (the turbo spools up and down slowly)
-    g_.e_turbo = K.turbo * boost_ / 255;
+    const int32_t turbo = K.turbo ? K.turbo + (tier >= 3 ? 800 : 0) : tier >= 3 ? 2800 : 0;
+    boost_ += ((turbo ? load * revs_ / 255 : 0) - boost_) / 12;  // (the turbo spools up and down slowly)
+    g_.e_turbo = turbo * boost_ / 255;
     g_.t_step = uint32_t((2600 + 4200 * float(boost_) / 255) * float(HZ));
     g_.w_step = uint32_t(330 * 16 + 300 * 16 * whine_ / 255) * (HZ / 16);
     // (idling it sits back: the land's sounds come through; cruising under a phrase of music, or in a moment, it sits back further)
@@ -153,6 +158,7 @@ void Mixer::control()
     duck_ += ((phrase ? (s.music == 4 ? 140 : 90) * (255 - std::min<int32_t>(255, load * 3 / 2)) / 255 : 0) - duck_) / 8;
     g_.e_amp = amp_ * (290 + 250 * load / 255) / 1000 * (140 + 115 * revs_ / 255) / 255 * (255 - duck_) / 255;
     g_.e_amp = g_.e_amp * (1075 - 742 * revs_ / 255) / 256;  // (the pulses' energy is low at low revs: as loud as the old hum at each)
+    g_.e_amp = g_.e_amp * (100 + 6 * tier) / 100;            // (a bigger engine: a little louder)
     g_.grit = 1500 + 3500 * load / 255 + 9000 * slip / 255;
     // the bed
     wind_ += (lvl(s.bed ? s.wind : 0) - wind_) / 4, rain_ += (lvl(s.bed ? s.rain : 0) - rain_) / 4;
