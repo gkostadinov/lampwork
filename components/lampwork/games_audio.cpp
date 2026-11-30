@@ -70,6 +70,8 @@ void Mixer::set(const AudioState &s)
     if (s.music != st_.music) {  // a new mood: a camp's motif on arriving, a rising phrase at dawn, a moment's tune at once
         if (s.music == 2 || s.music == 4 || (st_.music == 3 && s.music == 1)) {
             music_wait_ = s.music == 4 ? RATE / 3 : RATE * 3 / 4, phrase_left_ = 0, tune_ = -1;
+        } else if (s.music == 5 && !(phrase_slow_ && phrase_left_ > 0)) {  // a swell: its motif at once (a moment's tune under way goes on)
+            music_wait_ = std::min(music_wait_, int(RATE / 3)), phrase_left_ = 0, tune_ = -1;
         }
     }
     st_ = s;
