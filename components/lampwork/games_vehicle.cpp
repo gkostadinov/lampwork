@@ -132,6 +132,10 @@ void Vehicle::step(float dt, VehicleWorld &world)
         cap[k] = wh.contact ? world.grip(wh.surface, ctl.aired) * (wh.rock && ctl.aired ? 1.1f : 1) * load[k] : 0;
     }
     const float gear = (ctl.low_range ? s.low_speed : 1) * (ctl.aired ? 0.85f : 1);
+    // locked axles in a turn: both wheels of an axle made to turn alike, though the outer one must go farther, so on
+    // ground that grips they scrub, drag and push the truck wide (on mud, sand or snow they slip and it hardly shows)
+    const float turn = s.steer_max > 0 ? clampf(fabsf(steer) / (0.6f * s.steer_max), 0, 1) : 0;
+    bind = 0;
     for (int k = 0; k < 4; ++k) {
         VehicleWheel &wh = wheel[k];
         if (!wh.contact) {
@@ -148,6 +152,15 @@ void Vehicle::step(float dt, VehicleWorld &world)
         float flat = -vlat * (ctl.aired ? 7500.f : 9000.f), flon = 0;
         if (cap[k] > 0) {
             flat /= 1 + fabsf(flat) / (cap[k] * 1.6f);
+        }
+        float scrub = 0;
+        if (ctl.diff_lock && turn > 0 && fabsf(vlon) > 0.4f && load[k] > 0) {
+            const float mu = cap[k] / load[k], b = turn * smoothstep(0.62f, 0.9f, mu) * clampf(fabsf(vlon) / 3, 0, 1);
+            bind = std::max(bind, b);
+            scrub = cap[k] * 0.32f * b;          // (the tyre dragged round: speed lost)
+            if (k < 2) {
+                flat *= 1 - 0.4f * b;  // (the front pushed on: a wider turn)
+            }
         }
         if (ctl.throttle != 0) {
             const float sgn = ctl.throttle > 0 ? 1.f : -1.f, vdir = vlon * sgn;  // the speed the way it drives
@@ -191,6 +204,7 @@ void Vehicle::step(float dt, VehicleWorld &world)
             wh.held = false;
         }
         flon -= vlon * (60 + world.drag(wh.surface) + (wh.water ? 600 : 0) + (ctl.aired ? 40 : 0) + 5000 * wh.sink);  // (a rut holds it back)
+        flon -= clampf(vlon * 4, -1, 1) * scrub;
         // dug in past a fifth of a metre: the bog's suck, however slowly it creeps (a weak drive stays put); the
         // ground's, not the tyre's, so past the grip's limit below
         const float bog_max = 7000 * std::max(0.f, wh.sink - 0.2f), bog = -clampf(vlon * 20000, -bog_max, bog_max);

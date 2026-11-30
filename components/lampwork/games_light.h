@@ -81,15 +81,49 @@ struct Light {
         const float r = dist / lamp_reach;
         return lamp_k * smoothstep(0.74f, 0.92f, c) * (1 - r * r) / (1 + 6 * r * r);
     }
-    // A colour already lit (565) with the lamp's light on it: brighter, warmer (the ground, whose own light is kept).
+    // Point lights at night (a camp's lanterns, a lit cabin, a meteorite, the truck's tail lamps): each lights what is
+    // within its reach as the lamp does, falling off with distance; none by day.
+    struct Glow {
+        V3 p;
+        C3 col;
+        float reach, k;
+    };
+    static constexpr int MAX_GLOWS = 4;
+    Glow glows[MAX_GLOWS] = {};
+    int n_glows = 0;
+    void add_glow(V3 p, C3 col, float reach, float k)
+    {
+        if (n_glows < MAX_GLOWS && k > 0.01f && reach > 0.5f) {
+            glows[n_glows++] = {p, col, reach, k};
+        }
+    }
+    bool lamps_on() const  // anything lighting the scene besides the sun and sky
+    {
+        return lamp_k > 0 || n_glows > 0;
+    }
+    float glow_at(const Glow &g, V3 at) const
+    {
+        const float dx = at.x - g.p.x, dy = at.y - g.p.y, dz = at.z - g.p.z, d2 = dx * dx + dy * dy + dz * dz, r2 = d2 / (g.reach * g.reach);
+        return r2 >= 1 ? 0 : g.k * (1 - r2) / (1 + 5 * r2);
+    }
+    // A colour already lit (565) with the lamp's and the glows' light on it: brighter, warmer, in their colour (the
+    // ground, whose own light is kept).
     uint16_t lamp565(uint16_t c, V3 at) const
     {
         const float k = lamp_at(at);
-        if (k <= 0.01f) {
+        float gk = 0;
+        C3 gc{0, 0, 0};
+        for (int i = 0; i < n_glows; ++i) {
+            const float g = glow_at(glows[i], at);
+            if (g > 0.005f) {
+                gk += g, gc = gc + glows[i].col * g;
+            }
+        }
+        if (k <= 0.01f && gk <= 0.01f) {
             return c;
         }
         const C3 x{float((c >> 11) << 3), float(((c >> 5) & 63) << 2), float((c & 31) << 3)};
-        return to565(x * (1 + 2.6f * k) + lamp_col * (0.22f * k));
+        return to565(x * (1 + 2.6f * k) + lamp_col * (0.22f * k) + modulate(x, gc) * 2.2f + gc * 0.22f);  // (gc: the glows' colours by their reach here)
     }
 
     float fog(float distance) const

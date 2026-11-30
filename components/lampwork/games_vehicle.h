@@ -102,6 +102,7 @@ public:
     // this step's worst knock (m/s into the ground at the hull) and the
     // tension in the cable (N)
     float impact = 0, tension = 0;
+    float bind = 0;  // 0..1: locked axles fighting a turn on grippy ground (they scrub, push wide, and strain the drivetrain)
 
     void place(V3 at, float yaw, float roll = 0);
     void step(float dt, VehicleWorld &world);

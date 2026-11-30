@@ -38,6 +38,13 @@ C3 Light::lit(uint32_t base, V3 n, V3 at, V3 eye, float gloss, float emissive) c
             col = col + modulate(b, lamp_col) * (1.5f * k * (0.25f + 0.75f * std::max(0.f, dot(n, to))));
         }
     }
+    for (int i = 0; i < n_glows; ++i) {  // the glows: as the lamp, from all round
+        const float k = glow_at(glows[i], at);
+        if (k > 0.01f) {
+            const V3 to = norm(glows[i].p - at);
+            col = col + modulate(b, glows[i].col) * (1.7f * k * (0.25f + 0.75f * std::max(0.f, dot(n, to))));
+        }
+    }
     if (emissive > 0) {
         col = mixc(col, b, emissive);
     }
