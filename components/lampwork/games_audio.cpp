@@ -188,7 +188,9 @@ void Mixer::control()
         static const int MAJ[5] = {0, 2, 4, 7, 9}, MIN[5] = {0, 3, 5, 7, 10};
         const int key = s.key & 3;
         const int *scale = key < 2 ? MAJ : MIN;
-        const bool night = s.music == 3, camp = s.music == 2, moment = s.music == 4;
+        // (music 5: a swell, a lesser moment: the region's motif at a moment's pace, no tune of the moment's spent)
+        const bool night = s.music == 3, camp = s.music == 2, swell = s.music == 5, moment_now = s.music == 4;
+        const bool moment = phrase_left_ > 0 ? phrase_slow_ : moment_now || swell;  // (a phrase keeps the pace it began at)
         auto hz_of = [&](int degree, int octave) {
             const int d = std::clamp(degree, 0, 9);
             return ROOT[key] * powf(2.f, float(scale[d % 5] + 12 * (d / 5 + octave)) / 12.f);
@@ -255,7 +257,7 @@ void Mixer::control()
                 } else {
                     degree_ = 2;  // (a rest; the walk goes on from the middle)
                 }
-                phrase_gap_ = tune_ >= 0 ? RATE * len * (night ? 330 : moment ? 380 : 240) / 1000 : RATE * (night ? 600 + int(next() % 300) : 280 + int(next() % 240)) / 1000;
+                phrase_gap_ = tune_ >= 0 ? RATE * len * (night ? 330 : moment ? 380 : 240) / 1000 : RATE * (night ? 600 + int(next() % 300) : moment ? 420 : 280 + int(next() % 240)) / 1000;
                 if (--phrase_left_ == 0) {
                     tune_ = -1;
                     music_wait_ = RATE * (moment ? 3 : camp ? 4 + int(next() % 6) : night ? 10 + int(next() % 11) : 6 + int(next() % 9));
@@ -266,8 +268,11 @@ void Mixer::control()
             degree_ = int(next() % 3) * 2;  // from the root, the third or the fifth
             motif_ = next() % 2 == 0 ? 0 : -1;  // half the phrases open with the region's own motif
             tune_ = next() % 5 < 2 ? int(next() % NTUNES) : -1, tune_i_ = 0;  // two in five: one of the region's tunes, whole
-            if (moment) {  // a moment: the region's tunes in turn, slower, ringing longer
+            phrase_slow_ = moment_now || swell;
+            if (moment_now) {  // a moment: the region's tunes in turn, slower, ringing longer
                 tune_ = moment_tune_, moment_tune_ = (moment_tune_ + 1) % NTUNES;
+            } else if (swell) {  // a swell: the region's motif, slow, and done
+                tune_ = -1, motif_ = 0, phrase_left_ = 4;
             }
             if (tune_ >= 0) {
                 phrase_left_ = TUNE_LEN, motif_ = -1;
@@ -480,7 +485,7 @@ int32_t Mixer::sample()
     // the music: a soft drone under it (the key's root and fifth, swelling slowly), up to four plucks ringing
     // over it (a soft tone with a little second and third harmonic)
     // (a moment: the drone swells; between phrases it sinks to a breath, so the music rests)
-    const int32_t d_target = st_.music == 4 ? 9000 : st_.music ? (phrase_left_ > 0 ? 4096 : 700) : 0;
+    const int32_t d_target = st_.music == 4 || st_.music == 5 || (phrase_slow_ && phrase_left_ > 0) ? 9000 : st_.music ? (phrase_left_ > 0 ? 4096 : 700) : 0;
     drone_gain_ += drone_gain_ < d_target ? 1 : drone_gain_ > d_target ? -1 : 0;  // about 85 ms in or out
     if (drone_gain_ > 0) {
         static const uint32_t ROOT_HZ[4] = {196, 147, 165, 220};
