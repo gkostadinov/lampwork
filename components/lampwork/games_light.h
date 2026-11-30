@@ -123,7 +123,7 @@ struct Light {
             return c;
         }
         const C3 x{float((c >> 11) << 3), float(((c >> 5) & 63) << 2), float((c & 31) << 3)};
-        return to565(x * (1 + 2.6f * k) + lamp_col * (0.22f * k) + modulate(x, gc) * 2.2f + gc * 0.22f);  // (gc: the glows' colours by their reach here)
+        return to565(x * (1 + 2.6f * k) + lamp_col * (0.22f * k) + modulate(x, gc) * 1.5f + gc * 0.18f);  // (gc: the glows' colours by their reach here)
     }
 
     float fog(float distance) const
