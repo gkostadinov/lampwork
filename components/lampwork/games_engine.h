@@ -103,6 +103,14 @@ struct Menu {
     uint8_t title_icon = ICON_NONE;
 };
 
+// A mark on the map, drawn by the app over the game's map (sharp, its picture in a badge, its name beside it).
+struct MapMark {
+    int16_t x = 0, y = 0;                    // panel pixels
+    uint8_t icon = ICON_NONE, tone = 0;      // tone: 0 known, 1 done, 2 the job's, 3 the pin, 4 not yet visited, 5 a camp
+    char name[24] = "";                      // empty: no label
+};
+constexpr int MAP_MARKS = 28;
+
 // What the app shows over the frame.
 struct Hud {
     int score = 0;
@@ -118,6 +126,10 @@ struct Hud {
     char line[64] = "";            // a short status: "Depth 2 · 3 of 6 shards"
     HudButton button[HUD_BUTTONS];  // the game's own buttons (Input::button)
     char toast[96] = "";            // a short message shown for a moment when toast_seq changes (two lines at most)
+    float night = 0;                // 0 day .. 1 night: the HUD's light parts dimmed so they don't glare
+    float hiss = 0, pump = 0;       // the tyres' air: being let out, being pumped in (0..1, their sounds)
+    MapMark map_mark[MAP_MARKS];    // the map's marks (with map), map_marks of them
+    int map_marks = 0;
     uint32_t toast_seq = 0;
     // A running engine (Ridgeback's truck): its revs and load, 0..1, which the
     // app hums on the speaker while the game is played (-1: none); with a

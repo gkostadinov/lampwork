@@ -38,6 +38,8 @@ struct AudioState {
     float wade = 0;      // water at the wheels while moving
     float reel = 0;      // a winch reeling in (its pace)
     float strain = 0;    // the cable's tension (of the winch's pull)
+    float hiss = 0;      // air let out of the tyres
+    float pump = 0;      // the compressor pumping them up
     uint8_t music = 0;   // the mood: 0 none, 1 the open land, 2 at a camp, 3 night, 4 a moment (a summit's view, a cabin reopened), 5 a swell
     uint8_t key = 0;     // whose tunes: 0..3 (a region's scale)
 };
@@ -72,7 +74,7 @@ private:
     static const Effect EFFECTS[SND_COUNT];
     struct Gains {  // each layer's gains for this chunk (worked out in control(), used per sample)
         uint32_t e_step, w_step, e_res_step, t_step;
-        int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music;
+        int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;
         int32_t e_decay, e_pulse, e_breath, e_clatter, e_turbo;  // the engine's voice this chunk
     };
     Gains g_{};
@@ -104,7 +106,8 @@ private:
     int chirps_ = 0, note_len_ = 0, note_t_ = 0, gap_ = 0;
     uint32_t chirp_phase_ = 0, f0_ = 0, f1_ = 0, cricket_t_ = 0, cricket_phase_ = 0;
     // the tyres, the water, the winch
-    int32_t crunch_ = 0, wade_ = 0, reel_ = 0, strain_ = 0;
+    int32_t crunch_ = 0, wade_ = 0, reel_ = 0, strain_ = 0, hiss_ = 0, pump_ = 0;
+    uint32_t pump_phase_ = 0, pump_lfo_ = 0;
     int32_t g_lp1_ = 0, g_lp2_ = 0, grain_env_ = 0, slosh_ = 0, slosh_to_ = 0, slosh_wait_ = 0;
     int32_t suck_env_ = 0;
     uint32_t suck_phase_ = 0, suck_step_ = 0;

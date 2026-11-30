@@ -149,7 +149,8 @@ void Vehicle::step(float dt, VehicleWorld &world)
         const V3 vc = v + cross(w, wh.cp - p);
         const float vlon = dot(vc, lon), vlat = dot(vc, lat);
         // sideways: stiff at first, giving way as it nears the grip (a slide builds instead of snapping)
-        float flat = -vlat * (ctl.aired ? 7500.f : 9000.f), flon = 0;
+        // (soft tyres squirm at speed: their sides give, the steering goes vague)
+        float flat = -vlat * (ctl.aired ? 7500.f * (1 - 0.35f * clampf((fabsf(vlon) - 4) / 6, 0, 1)) : 9000.f), flon = 0;
         if (cap[k] > 0) {
             flat /= 1 + fabsf(flat) / (cap[k] * 1.6f);
         }

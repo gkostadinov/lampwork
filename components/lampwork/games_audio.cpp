@@ -79,7 +79,7 @@ void Mixer::set(const AudioState &s)
 
 bool Mixer::busy() const
 {
-    if (voice_[0].fx || voice_[1].fx || e_gain_ > 0 || b_gain_ > 0 || crunch_ > 0 || wade_ > 0 || reel_ > 0 || strain_ > 0 || click_env_ > 0 ||
+    if (voice_[0].fx || voice_[1].fx || e_gain_ > 0 || b_gain_ > 0 || crunch_ > 0 || wade_ > 0 || reel_ > 0 || strain_ > 0 || hiss_ > 0 || pump_ > 0 || click_env_ > 0 ||
             creak_env_ > 0 || suck_env_ > 0 || drone_gain_ > 0) {
         return true;
     }
@@ -175,6 +175,10 @@ void Mixer::control()
     wade_ += (lvl(s.wade) - wade_) / 4;
     reel_ += (lvl(s.reel) - reel_) / 2;
     strain_ += (lvl(s.strain) - strain_) / 3;
+    hiss_ += (lvl(s.hiss) - hiss_) / 3;
+    pump_ += (lvl(s.pump) - pump_) / 3;
+    g_.hiss = amp_ * hiss_ / 255;
+    g_.pump = amp_ * pump_ / 255;
     g_.crunch = amp_ * crunch_ / 255;
     g_.wade = amp_ * wade_ / 255;
     g_.click = amp_ * std::min<int32_t>(255, 120 + reel_) / 255 * (reel_ > 4 ? 1 : 0);
@@ -474,6 +478,15 @@ int32_t Mixer::sample()
         click_phase_ += 2700u * HZ;
         out += ((int32_t(sine_[click_phase_ >> 24]) / 2 + hi / 2) * (g_.click / 4) >> 15) * click_env_ >> 12;
         click_env_ -= (click_env_ >> 5) + 1;
+    }
+    // the tyres' air: let out, a high hiss; pumped in, a little compressor's buzz thumping with its piston
+    if (g_.hiss) {
+        out += (hi * g_.hiss >> 15) / 3;
+    }
+    if (g_.pump) {
+        pump_phase_ += 96u * HZ, pump_lfo_ += 19u * HZ;
+        const int32_t buzz = int32_t(pump_phase_ >> 16) - 32768, thump = 2560 + (sine_[pump_lfo_ >> 24] >> 5);
+        out += ((buzz / 2 + hi / 8) * (g_.pump / 3) >> 15) * thump >> 12;
     }
     if (g_.creak && creak_env_ <= 0 && --creak_wait_ <= 0) {  // stick and slip
         creak_env_ = 4096, creak_step_ = (110 + next() % 90) * HZ, creak_wait_ = 2500 + int32_t(next() % 9000);
