@@ -71,7 +71,7 @@ enum : uint32_t {
 enum Icon : uint8_t {
     ICON_NONE, ICON_ENGINE, ICON_TYRE, ICON_SPRING, ICON_LOCK, ICON_HOOK, ICON_WATER, ICON_CAN, ICON_LAMP, ICON_SHIELD, ICON_CRATE,
     ICON_PAINT, ICON_TRUCK, ICON_JOB, ICON_WRENCH, ICON_SIGN, ICON_MOON, ICON_BOOK, ICON_CAMERA, ICON_PAW, ICON_FLAG, ICON_PEAK,
-    ICON_PIN, ICON_COIN, ICON_CLOSE, ICON_BACK, ICON_NEXT, ICON_COG, ICON_ZOOM_IN, ICON_ZOOM_OUT, ICON_TENT, ICON_STAKE, ICON_COUNT
+    ICON_PIN, ICON_COIN, ICON_CLOSE, ICON_BACK, ICON_NEXT, ICON_COG, ICON_ZOOM_IN, ICON_ZOOM_OUT, ICON_TENT, ICON_STAKE, ICON_TREE, ICON_COUNT
 };
 
 constexpr int HUD_BUTTONS = 4;
@@ -109,7 +109,7 @@ struct MapMark {
     uint8_t icon = ICON_NONE, tone = 0;      // tone: 0 known, 1 done, 2 the job's, 3 the pin, 4 not yet visited, 5 a camp
     char name[24] = "";                      // empty: no label
 };
-constexpr int MAP_MARKS = 28;
+constexpr int MAP_MARKS = 40;
 
 // What the app shows over the frame.
 struct Hud {
@@ -128,8 +128,11 @@ struct Hud {
     char toast[96] = "";            // a short message shown for a moment when toast_seq changes (two lines at most)
     float night = 0;                // 0 day .. 1 night: the HUD's light parts dimmed so they don't glare
     float hiss = 0, pump = 0;       // the tyres' air: being let out, being pumped in (0..1, their sounds)
+    bool quiet = false;             // the HUD stands back (a part's reveal): only a message over the view
     MapMark map_mark[MAP_MARKS];    // the map's marks (with map), map_marks of them
     int map_marks = 0;
+    int16_t map_truck_x = -1, map_truck_y = 0;  // the truck on the map (panel pixels; -1: off it), and its heading
+    float map_truck_yaw = 0;                    // (0: up the map, radians clockwise)
     uint32_t toast_seq = 0;
     // A running engine (Ridgeback's truck): its revs and load, 0..1, which the
     // app hums on the speaker while the game is played (-1: none); with a
