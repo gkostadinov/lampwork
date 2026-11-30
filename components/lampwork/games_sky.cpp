@@ -159,7 +159,7 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
             landc[i] = to565(land * rim);
             // a snowy peak's cap (grey-blue in the dark, as the far ridge's caps), hazed a little more down it
             const float lum = (st.haze.r + st.haze.g + st.haze.b) / 765;
-            C3 snow = mixc(mixc(st.landmark * 1.4f, C3{240, 244, 250}, clampf(lum * 1.5f, 0.2f, 1)), st.haze, 0.15f + 0.15f * smoothstep(0, 0.05f, dn));
+            C3 snow = mixc(mixc(st.landmark * 1.4f, C3{246, 248, 252}, clampf(lum * 1.7f, 0.25f, 1)), st.haze, 0.06f + 0.12f * smoothstep(0, 0.05f, dn));
             snow = mixc(snow, st.dusk_glow, 0.4f * st.dusk_k);  // (a low sun warms it, as it does the land's snow)
             lands[i] = to565(snow * (1 + 0.05f * (rim - 1) / 0.14f));
         }
