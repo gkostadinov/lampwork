@@ -8,7 +8,7 @@ namespace games {
 // band of faint ones across the sky; the moon, a disc with darker seas and a halo.
 void Sky::draw_night(uint16_t *fb, const Camera &cam, const SkyStyle &st, float time) const
 {
-    auto put = [&](const V3 &d, float k, C3 col) {
+    auto put = [&](const V3 & d, float k, C3 col) {
         P2 s;
         if (!cam.screen(cam.pos + d * 1000, &s)) {
             return;
