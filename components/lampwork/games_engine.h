@@ -67,16 +67,26 @@ enum : uint32_t {
 };
 
 // A game's own buttons, in a row along the bottom (toggles light up when on).
+// Small pictures the app draws beside a card's rows and on the HUD's buttons (its own pixel art, by these names).
+enum Icon : uint8_t {
+    ICON_NONE, ICON_ENGINE, ICON_TYRE, ICON_SPRING, ICON_LOCK, ICON_HOOK, ICON_WATER, ICON_CAN, ICON_LAMP, ICON_SHIELD, ICON_CRATE,
+    ICON_PAINT, ICON_TRUCK, ICON_JOB, ICON_WRENCH, ICON_SIGN, ICON_MOON, ICON_BOOK, ICON_CAMERA, ICON_PAW, ICON_FLAG, ICON_PEAK,
+    ICON_PIN, ICON_COIN, ICON_CLOSE, ICON_BACK, ICON_NEXT, ICON_COG, ICON_ZOOM_IN, ICON_ZOOM_OUT, ICON_TENT, ICON_STAKE, ICON_COUNT
+};
+
 constexpr int HUD_BUTTONS = 4;
 struct HudButton {
     char label[12] = "";  // empty: not shown
     bool on = false;
+    uint8_t icon = ICON_NONE;
 };
 
 // A card the app shows over the frame while it is open (a camp's garage, a
 // job board): a title, a line or two, up to six rows (each its words and a
 // note on the right; a row not enabled is shown but can't be tapped) and a
-// way out. The game changes seq whenever its words change.
+// way out. The game changes seq whenever its words change. A row may also have
+// a picture, a second line saying what it is for, a paint chip (swatch: 0xRRGGBB
+// with the top byte set) and pips (tiers: low nibble how many, high how many there are).
 constexpr int MENU_ROWS = 6;
 struct Menu {
     uint32_t seq = 0;
@@ -86,6 +96,11 @@ struct Menu {
     char row[MENU_ROWS][40] = {}, note[MENU_ROWS][20] = {};
     bool enabled[MENU_ROWS] = {};
     char close[16] = "Close";
+    uint8_t icon[MENU_ROWS] = {};
+    char sub[MENU_ROWS][48] = {};
+    uint32_t swatch[MENU_ROWS] = {};
+    uint8_t pips[MENU_ROWS] = {};
+    uint8_t title_icon = ICON_NONE;
 };
 
 // What the app shows over the frame.
