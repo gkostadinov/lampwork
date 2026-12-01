@@ -110,7 +110,7 @@ public:
     // tension in the cable (N)
     float impact = 0, tension = 0;
     float bind = 0;  // 0..1: locked axles fighting a turn on grippy ground (they scrub, push wide, and strain the drivetrain)
-    V3 push{0, 0, 0};  // a force from outside (N, world: a storm's gusts), on the body's side above its middle
+    V3 push{0, 0, 0};  // a force from outside (N, world: a storm's gusts), on the body's side, high (a sway)
 
     void place(V3 at, float yaw, float roll = 0);
     void step(float dt, VehicleWorld &world);

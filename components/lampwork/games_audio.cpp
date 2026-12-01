@@ -164,8 +164,12 @@ void Mixer::control()
     const int tier = std::min<int>(s.engine_tier, 3);
     const float deeper = tier >= 2 ? 0.92f : 1.f;
     lope_phase_ += uint32_t(1.4f * float(CHUNK) * float(HZ));
-    const float idle_k = std::max(0.f, 1 - float(revs_) / 90);
-    const float rpm = (L.idle + (L.red - L.idle) * float(revs_) / 255) * deeper * (1 + L.lope * idle_k * float(sine_[lope_phase_ >> 24]) / 32768);
+    // (the game's revs start at 0.14, its idle: the engine's own idle there, so a V8 lopes at 650 rpm, not twice that)
+    const float r01 = std::clamp((float(revs_) - 36) / (255 - 36), 0.f, 1.f), idle_k = std::max(0.f, 1 - 4 * r01);
+    const float rpm = (L.idle + (L.red - L.idle) * r01) * deeper * (1 + L.lope * idle_k * float(sine_[lope_phase_ >> 24]) / 32768);
+    for (int c = 0; c < L.n; ++c) {
+        g_.e_at[c] = uint32_t(uint64_t(L.angle[c]) * 0x100000000ull / 720);
+    }
     const float fire = rpm / 60 * float(L.n) / 2;  // firings a second
     g_.e_step = uint32_t(rpm / 120 * float(HZ));   // the cycle: once every two turns
     for (int b = 0; b < 2; ++b) {
@@ -365,7 +369,7 @@ int32_t Mixer::sample()
         e_cycle_ = was + step;
         w_phase_ += g_.w_step;
         const int c = std::min(e_next_, L.n - 1);
-        if (uint32_t(uint32_t(uint64_t(L.angle[c]) * 0x100000000ull / 720) - was) < step) {
+        if (uint32_t(g_.e_at[c] - was) < step) {
             // a cylinder fires: a pulse into its bank's pipe (each a little different), a diesel's knock with it, a pop
             // in the pipe now and then on the overrun
             const uint32_t r = next();

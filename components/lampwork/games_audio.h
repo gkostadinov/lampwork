@@ -80,6 +80,7 @@ private:
         // the engine's voice this chunk: each firing's ring and strength, its body's length (samples), the exhaust's
         // 2nd and 3rd harmonics (of 256), the far bank's level (of 256), pops on the overrun (a chance of 256 a firing)
         int32_t e_decay, e_pulse, e_body, e_h2, e_h3, e_far, e_pops, e_breath, e_clatter, e_turbo, e_bov;
+        uint32_t e_at[8];  // each firing's point in the cycle (of 2^32), for this chunk's engine
     };
     Gains g_{};
     struct Voice {

@@ -47,7 +47,7 @@ void Vehicle::step(float dt, VehicleWorld &world)
         T = T + cross(at_point - p, f);
     };
     F = F - v * (1.4f * length(v));
-    apply(p + by * 0.4f, push);
+    apply(p + by * 0.8f, push);  // (high on the body: it sways the truck as well as shoving it)
     {
         const float want = ctl.steer * s.steer_max, rate = (fabsf(want) < fabsf(steer) ? s.steer_return : s.steer_rate) * dt;
         steer += clampf(want - steer, -rate, rate);
