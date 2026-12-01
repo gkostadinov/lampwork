@@ -31,6 +31,13 @@ class VehicleWorld {
 public:
     virtual ~VehicleWorld() = default;
     virtual Contact touch(float x, float z) const = 0;
+    // A solid standing on the ground (a rock) that a point of the body is inside: how deep, and the way out (its
+    // surface's normal there). The body is pushed out along it: off a rock's side sideways, never up over the rock as
+    // its height would. By default there are none.
+    virtual bool solid(V3, float *, V3 *) const
+    {
+        return false;
+    }
     // Grip (about 0.15 ice .. 1 rock) and rolling drag (N per m/s) on a surface;
     // aired: the tyres are aired down.
     virtual float grip(uint8_t surface, bool aired) const = 0;

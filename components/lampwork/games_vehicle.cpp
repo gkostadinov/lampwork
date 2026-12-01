@@ -106,7 +106,9 @@ void Vehicle::step(float dt, VehicleWorld &world)
         if (!wh.contact) {
             continue;
         }
-        const float bump = std::max(0.f, s.ext_min - wh.best);
+        // (the bump stop: firm, but a tyre jammed against a rock taller than its travel is stopped by it, not thrown up
+        // by the whole of its height)
+        const float bump = std::min(0.15f, std::max(0.f, s.ext_min - wh.best));
         fs[k] = clampf(s.spring * (s.free_len - wh.ext) + s.damper * (wh.ext_prev - wh.ext) / dt, 0, 24000);
         wh.hit = std::max(wh.hit, (wh.ext_prev - wh.ext) / dt);
         if (bump > 0) {
@@ -222,21 +224,26 @@ void Vehicle::step(float dt, VehicleWorld &world)
     impact = std::max(0.f, impact - dt * 4);
     for (int i = 0; i < s.hull_n; ++i) {
         const V3 P = at(s.hull[i]);
-        const Contact g = world.touch(P.x, P.z);
-        if (P.y >= g.h) {
-            continue;
+        float depth;
+        V3 n;
+        if (!world.solid(P, &depth, &n)) {  // (in a rock: out of it along its surface)
+            const Contact g = world.touch(P.x, P.z);
+            if (P.y >= g.h) {
+                continue;
+            }
+            depth = (g.h - P.y) * g.n.y, n = g.n;
         }
-        const float depth = (g.h - P.y) * g.n.y;
+        depth = std::min(depth, 0.3f);  // (deep in: a firm stop, not a launch)
         const V3 vp = v + cross(w, P - p);
-        const float vn = dot(vp, g.n);
+        const float vn = dot(vp, n);
         impact = std::max(impact, -vn);
         const float fn = std::max(0.f, 120000 * depth - 4000 * vn);
-        V3 ft = (vp - g.n * vn) * -3000;
+        V3 ft = (vp - n * vn) * -3000;
         const float ftl = length(ft);
         if (ftl > 0.7f * fn) {
             ft = ft * (0.7f * fn / ftl);
         }
-        apply(P, g.n * fn + ft);
+        apply(P, n * fn + ft);
     }
     // the winch: a cable from the bumper to the anchor, shortening while it reels
     tension = 0;
