@@ -18,6 +18,39 @@ inline int32_t lvl(float v)      // 0..1 as 0..255
 {
     return int32_t(std::clamp(v, 0.f, 1.f) * 255.f);
 }
+
+// The engines, cylinder by cylinder: each firing in turn through the cycle (720 degrees, two turns of the crank) into
+// its bank's pipe, which it rings. A four's and a straight six's firings come evenly into one pipe or two alike: a
+// buzz, a smooth hum. A cross-plane V8's banks each fire unevenly (90, 180 and 270 degrees apart): two pipes of
+// uneven beats, its burble. A V6's banks each fire like a three: its growl. A diesel's every firing knocks.
+struct Layout {
+    int n;
+    uint16_t angle[8];  // each firing in turn, degrees into the cycle
+    uint8_t bank[8];    // its bank: 0 the near pipe, 1 the far one
+    uint8_t var[8];     // its strength (no engine's cylinders are quite even)
+    float idle, red;    // rpm
+    float res[2];       // each pipe's ring (Hz: where a small speaker gives it back, not the bass under it)
+    float decay;        // a firing's ring, of the time to the next
+    uint8_t far;        // the far pipe's level (of 256): near the near one's for one engine's two collectors
+    float lope;         // the idle's wobble (a cam's lope)
+    int32_t breath, clatter, turbo;
+    uint8_t pops;  // pops on the overrun: a chance (of 256) at each firing
+};
+const Layout LAYOUTS[6] = {
+    // a straight six (1-5-3-6-2-4) into two three-into-one collectors alike: even beats, smooth
+    {6, {0, 120, 240, 360, 480, 600}, {0, 1, 0, 1, 0, 1}, {255, 247, 252, 249, 254, 246}, 700, 5600, {300, 312}, 0.55f, 240, 0.012f, 2600, 0, 0, 22},
+    // a four (1-3-4-2), four into one: a firing every half turn, a buzz
+    {4, {0, 180, 360, 540}, {0, 0, 0, 0}, {255, 238, 250, 234}, 800, 5800, {340, 340}, 0.5f, 0, 0.02f, 3200, 0, 0, 26},
+    // a cross-plane V8 (1-8-4-3-6-5-7-2), the odd cylinders on the near bank: each bank's beats uneven, the burble
+    {8, {0, 90, 180, 270, 360, 450, 540, 630}, {0, 1, 1, 0, 1, 0, 0, 1}, {255, 250, 245, 252, 248, 243, 253, 246}, 650, 5200, {205, 245}, 0.62f, 175, 0.045f, 2400, 0, 0, 60},
+    // a turbo four: the four, its whistle, keener on the overrun
+    {4, {0, 180, 360, 540}, {0, 0, 0, 0}, {255, 240, 251, 236}, 850, 6500, {380, 380}, 0.5f, 0, 0.015f, 3600, 0, 3200, 70},
+    // a diesel six (1-5-3-6-2-4): slow, every firing a knock
+    {6, {0, 120, 240, 360, 480, 600}, {0, 1, 0, 1, 0, 1}, {255, 246, 251, 248, 253, 245}, 600, 3600, {190, 204}, 0.45f, 230, 0.008f, 2000, 9000, 0, 0},
+    // a 60-degree V6 (1-2-3-4-5-6, the odd cylinders near): each bank fires like a three, its growl
+    {6, {0, 120, 240, 360, 480, 600}, {0, 1, 0, 1, 0, 1}, {255, 244, 250, 247, 252, 241}, 700, 5600, {255, 300}, 0.55f, 165, 0.025f, 2800, 0, 0, 38},
+};
+constexpr int NLAYOUTS = int(sizeof(LAYOUTS) / sizeof(LAYOUTS[0]));
 }  // namespace
 
 // The effects: notes (f0, f1 Hz, ms, level %, kind: 0 tone, 1 noise, 2 low noise).
@@ -123,34 +156,47 @@ void Mixer::control()
     revs_ += (lvl(s.revs) - revs_) / 4;
     whine_ += (lvl(s.whine) - whine_) / 3;
     const int32_t load = lvl(s.load), slip = lvl(s.slip);
-    // the engine's voice: its revs (idle to redline), the firing rate (revs x cylinders / 2), the exhaust's ring
-    static const struct {
-        float idle, red, cyl, res, decay;
-        int32_t breath, clatter, turbo;
-    } KIND[5] = {
-        // (the exhaust's ring sits where a small speaker gives it back: 200-400 Hz and its harmonics, not the bass under it)
-        {750, 5200, 6, 300, 0.55f, 2600, 0, 0},     // a straight six: smooth, even
-        {900, 6200, 4, 380, 0.5f, 3400, 0, 0},      // a four: buzzier, higher
-        {650, 4800, 8, 220, 0.62f, 2400, 0, 0},     // a V8: low, its uneven burble
-        {850, 6000, 4, 360, 0.5f, 3600, 0, 3200},   // a turbo four: and its whistle
-        {600, 3600, 6, 200, 0.45f, 2000, 9000, 0},  // a diesel: slow, its clatter
-    };
-    const auto &K = KIND[std::min<int>(s.engine_kind, 4)];
-    // the garage's engine on top of the truck's own: ported, it breathes louder; bigger, it turns lower and pulls harder;
-    // a turbo whistles whatever the engine
+    // the engine's voice: its revs (idle to redline, a wobble at idle), the cycle's pace, each pipe's ring
+    const Layout &L = LAYOUTS[std::min<int>(s.engine_kind, NLAYOUTS - 1)];
+    // the garage's engine on top of the truck's own: ported, it breathes louder and rasps; bigger, it turns lower and
+    // rings deeper; a turbo whistles (and blows off) whatever the engine
     const int tier = std::min<int>(s.engine_tier, 3);
-    const float deeper = tier >= 2 ? 0.9f : 1.f;
-    const float rpm = (K.idle + (K.red - K.idle) * float(revs_) / 255) * deeper, fire = rpm / 60 * K.cyl / 2;
-    g_.e_step = uint32_t(fire * float(HZ));
-    g_.e_res_step = uint32_t(K.res * (1 + 0.35f * float(revs_) / 255) * float(HZ));
-    // each pulse rings for about half a firing interval (it overlaps the next at high revs)
-    g_.e_decay = int32_t(65536.f * expf(-1.f / (K.decay / fire * float(RATE) * 0.45f)));
+    const float deeper = tier >= 2 ? 0.92f : 1.f;
+    lope_phase_ += uint32_t(1.4f * float(CHUNK) * float(HZ));
+    const float idle_k = std::max(0.f, 1 - float(revs_) / 90);
+    const float rpm = (L.idle + (L.red - L.idle) * float(revs_) / 255) * deeper * (1 + L.lope * idle_k * float(sine_[lope_phase_ >> 24]) / 32768);
+    const float fire = rpm / 60 * float(L.n) / 2;  // firings a second
+    g_.e_step = uint32_t(rpm / 120 * float(HZ));   // the cycle: once every two turns
+    for (int b = 0; b < 2; ++b) {
+        g_.e_res_step[b] = uint32_t(L.res[b] * deeper * (1 + 0.15f * float(revs_) / 255) * float(HZ));
+    }
+    // each firing rings for about half the time to the next (it overlaps the next at high revs)
+    g_.e_decay = int32_t(65536.f * expf(-1.f / (L.decay / fire * float(RATE) * 0.45f)));
+    g_.e_body = int32_t(0.35f * float(RATE) / fire);
     g_.e_pulse = 19000 + 13000 * load / 255;  // (idling it is still heard: under a card or the map it must not seem cut)
-    g_.e_breath = K.breath * (100 + 25 * std::min(tier, 2)) / 100 * (60 + 195 * load / 255) / 255;
-    g_.e_clatter = K.clatter * (90 + 165 * load / 255) / 255;
-    const int32_t turbo = K.turbo ? K.turbo + (tier >= 3 ? 800 : 0) : tier >= 3 ? 2800 : 0;
+    g_.e_h2 = 70 + 70 * load / 255;           // (under load the pipe is brighter, on the overrun muffled)
+    g_.e_h3 = 16 + 40 * load / 255 + (tier == 1 || tier == 3 ? 36 : 0);  // (a freer exhaust: a rasp)
+    g_.e_far = L.far;
+    g_.e_breath = L.breath * (100 + 25 * std::min(tier, 2)) / 100 * (60 + 195 * load / 255) / 255;
+    g_.e_clatter = L.clatter * (200 + 55 * load / 255) / 255 * (255 - revs_ / 2) / 255;  // (a diesel knocks most near idle)
+    // the overrun (the throttle shut at speed, the wheels turning the engine): pops in the pipe, more with a freer
+    // exhaust; a turbo's blow-off
+    load_was_ += (load - load_was_) / 3;
+    if (load < 40 && load_was_ - load > 90 && revs_ > 100) {
+        overrun_ = 255;
+        if (boost_ > 80) {
+            bov_ = std::max(bov_, boost_);
+        }
+    } else if (load < 20 && revs_ > 130) {
+        overrun_ = std::max<int32_t>(overrun_, 80);  // (down a hill on a shut throttle: now and then)
+    }
+    overrun_ = std::max<int32_t>(0, overrun_ - 6);
+    bov_ = std::max<int32_t>(0, bov_ - 12);
+    g_.e_pops = L.pops ? (L.pops + (tier == 1 || tier == 3 ? 30 : 0)) * overrun_ / 255 : 0;
+    const int32_t turbo = L.turbo ? L.turbo + (tier >= 3 ? 800 : 0) : tier >= 3 ? 2800 : 0;
     boost_ += ((turbo ? load * revs_ / 255 : 0) - boost_) / 12;  // (the turbo spools up and down slowly)
     g_.e_turbo = turbo * boost_ / 255;
+    g_.e_bov = turbo ? 6000 * bov_ / 255 : 0;
     g_.t_step = uint32_t((2600 + 4200 * float(boost_) / 255) * float(HZ));
     g_.w_step = uint32_t(330 * 16 + 300 * 16 * whine_ / 255) * (HZ / 16);
     // (idling it sits back: the land's sounds come through; cruising under a phrase of music, or in a moment, it sits back further)
@@ -313,25 +359,39 @@ int32_t Mixer::sample()
     // the engine: a firing pulse with grit, the winch's whine over it
     const int32_t e_target = st_.engine ? 4096 : 0;
     if (e_gain_ > 0 || e_target > 0) {
-        const uint32_t was = e_phase_;
-        e_phase_ += g_.e_step;
+        const Layout &L = LAYOUTS[std::min<int>(st_.engine_kind, NLAYOUTS - 1)];
+        const uint32_t was = e_cycle_, step = uint32_t(int64_t(g_.e_step) + int64_t(g_.e_step >> 8) * e_jit_);
+        e_cycle_ = was + step;
         w_phase_ += g_.w_step;
-        if (e_phase_ < was) {  // a firing: a pulse (a V8's uneven, the rest nearly even), a diesel's knock with it
-            static const uint8_t PATTERN[5][8] = {
-                {255, 250, 255, 248, 255, 252, 255, 249}, {255, 236, 252, 232, 255, 238, 250, 234},
-                {255, 182, 240, 170, 250, 192, 232, 176}, {255, 238, 252, 236, 255, 240, 250, 236},
-                {255, 232, 250, 240, 255, 228, 248, 238},
-            };
-            e_env_ = g_.e_pulse * PATTERN[std::min<int>(st_.engine_kind, 4)][e_fires_++ & 7] / 255;
-            e_res_phase_ = 0x40000000u;  // (from its peak)
+        const int c = std::min(e_next_, L.n - 1);
+        if (uint32_t(uint32_t(uint64_t(L.angle[c]) * 0x100000000ull / 720) - was) < step) {
+            // a cylinder fires: a pulse into its bank's pipe (each a little different), a diesel's knock with it, a pop
+            // in the pipe now and then on the overrun
+            const uint32_t r = next();
+            const int b = L.bank[c];
+            e_next_ = (c + 1) % L.n;
+            e_env_[b] = g_.e_pulse * L.var[c] / 255 * int32_t(232 + (r & 31)) / 255;
+            e_res_phase_[b] = 0x40000000u, e_since_[b] = 0;  // (its ring from its peak)
+            e_jit_ = int((r >> 8) % 5) - 2;                  // (the next firing a hair early or late)
             e_clat_ = g_.e_clatter;
+            if (g_.e_pops && int32_t(r >> 16 & 255) < g_.e_pops) {
+                pop_env_ = 26000;
+            }
         }
-        e_env_ = int32_t((int64_t(e_env_) * g_.e_decay) >> 16);
-        e_res_phase_ += g_.e_res_step;
-        // the pulse rings the exhaust (its second harmonic brightens it), the firing's own beat under it
-        int32_t x = (int32_t(sine_[e_res_phase_ >> 24]) * e_env_ >> 15) + (int32_t(sine_[(e_res_phase_ * 2) >> 24]) * e_env_ >> 16) +
-                    (int32_t(sine_[(e_res_phase_ * 3) >> 24]) * e_env_ >> 18);
-        x += e_phase_ < 0x60000000u ? e_env_ / 3 : -e_env_ / 8;
+        // each pipe rung by its pulses (its 2nd and 3rd harmonics brighten it), the firing's own beat under it; the far
+        // pipe a little quieter
+        int32_t x = 0;
+        for (int b = 0; b < 2; ++b) {
+            if (e_env_[b] < 8) {
+                continue;
+            }
+            e_env_[b] = int32_t((int64_t(e_env_[b]) * g_.e_decay) >> 16);
+            const uint32_t ph = e_res_phase_[b] += g_.e_res_step[b];
+            int32_t y = (int32_t(sine_[ph >> 24]) * e_env_[b] >> 15) + ((int32_t(sine_[(ph * 2) >> 24]) * e_env_[b] >> 15) * g_.e_h2 >> 8) +
+                        ((int32_t(sine_[(ph * 3) >> 24]) * e_env_[b] >> 15) * g_.e_h3 >> 8);
+            y += ++e_since_[b] < g_.e_body ? e_env_[b] / 3 : -e_env_[b] / 8;
+            x += b ? y * g_.e_far >> 8 : y;
+        }
         // breath (intake and exhaust hiss, low-passed noise), grit when the tyres spin, a diesel's clatter (bright noise, short)
         e_breath_lp_ += ((n * g_.e_breath >> 15) - e_breath_lp_) >> 3;
         x += e_breath_lp_ + ((n & 1) ? g_.grit : -g_.grit) / 3;
@@ -340,9 +400,17 @@ int32_t Mixer::sample()
             x += (e_hp_ * e_clat_) >> 16;
             e_clat_ -= e_clat_ >> 7;
         }
+        if (pop_env_ > 64) {  // a pop: a crack of noise on a thump, gone in a few ms
+            x += ((n >> 1) * pop_env_ >> 15) + pop_env_ / 3;
+            pop_env_ -= pop_env_ >> 8;
+        }
         if (g_.e_turbo > 0) {  // a turbo's whistle, faint
             t_phase_ += g_.t_step;
             x += int32_t(sine_[t_phase_ >> 24]) * g_.e_turbo >> 16;
+        }
+        if (g_.e_bov > 0) {  // its blow-off as the throttle shuts: a hiss falling away
+            bov_lp_ += (n - bov_lp_) >> 2;
+            x += ((n - bov_lp_) * g_.e_bov) >> 16;
         }
         e_low_ += (x - e_low_) >> 1;
         const int32_t saw = int32_t(w_phase_ >> 16) - 32768, tri = 2 * (saw < 0 ? -saw : saw) - 32768;
