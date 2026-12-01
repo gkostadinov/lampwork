@@ -173,6 +173,29 @@ void Fx::step(float dt, V3 wind, FxWorld &world)
     n_ = k;
 }
 
+float Fx::cloud_scale(const Camera &cam, float budget_px) const
+{
+    float area = 0;
+    for (int i = 0; i < n_; ++i) {
+        const FxBit &q = b_[i];
+        if (q.kind > FX_MIST) {
+            continue;
+        }
+        const V3 c = cam.to_cam(q.p);
+        if (c.z < 0.35f) {
+            continue;
+        }
+        const float r = clampf(q.size * cam.focal / c.z * (0.6f + fmodf(q.seed * 0.371f, 1.f)), 0.6f, 34.f);
+        const P2 s = cam.project(c);
+        if (s.x < -r || s.y < -r || s.x > 2 * cam.cx + r || s.y > 2 * cam.cy + r) {
+            continue;  // (off the screen)
+        }
+        area += r * r;
+    }
+    area *= PI;
+    return area > budget_px ? sqrtf(budget_px / area) : 1.f;
+}
+
 void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const FxView &view) const
 {
     const FxBit &q = b_[i];
@@ -198,7 +221,7 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
             cover *= q.alpha;
         }
         r *= 0.6f + fmodf(q.seed * 0.371f, 1.f);  // puffs of different sizes
-        r = clampf(r, 0.6f, 34.f);
+        r = std::max(0.6f, clampf(r, 0.6f, 34.f) * view.cloud_scale);
         C3 lit, shade;
         const C3 base = c3(q.color);
         switch (q.kind) {

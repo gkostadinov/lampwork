@@ -48,6 +48,7 @@ public:
 struct FxView {
     P2 light{0, -1};
     float avoid_x = -1e9f, avoid_y = 0, avoid_r = 0, avoid_depth = 0;
+    float cloud_scale = 1;  // every cloud's size this frame (Fx::cloud_scale: within the budget)
 };
 P2 light_screen(const Camera &cam, V3 sun);
 
@@ -76,6 +77,9 @@ public:
         return b_[i];
     }
     void draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const FxView &view) const;
+    // What the clouds in view would cover this frame (pixels, overlaps counted), and the scale on their size that
+    // keeps that within budget_px (1: within it already): a plume as thick as it was, its puffs smaller, its cost bounded.
+    float cloud_scale(const Camera &cam, float budget_px) const;
     Rng rng{11};
     // How much of what is emitted is kept (0..1): a game thins its effects where frames run long.
     float density = 1;
