@@ -30,6 +30,7 @@ enum : uint32_t {
     EV_DISCOVER = 1u << 10,  // a place found (with EV_LEVEL or EV_PICKUP for apps that know only those)
     EV_FANFARE = 1u << 11,   // a big step: a trail run, a cabin open again, a pass open, a truck (with EV_LEVEL)
     EV_SHIMMER = 1u << 12,   // a treasure: a meteorite out (with EV_LEVEL)
+    EV_THUNDER = 1u << 13,   // thunder: a storm's lightning heard
 };
 
 // Steering in -1..1 (x right, y forward or up the screen) from a finger or a

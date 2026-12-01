@@ -23,6 +23,7 @@ enum Sound : uint8_t {
     SND_DISCOVER,  // a place found: three soft rising notes
     SND_FANFARE,   // a trail run, a cabin open again, a pass open: a bright arpeggio
     SND_SHIMMER,   // a meteorite out: a quick sparkle
+    SND_THUNDER,   // a storm's thunder: a crack, then a long low roll dying away
     SND_COUNT
 };
 

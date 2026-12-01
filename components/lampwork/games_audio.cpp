@@ -68,10 +68,11 @@ NOTES FX_THUD[] = {{0, 0, 40, 100, 2}, {95, 42, 170, 100, 0}};
 NOTES FX_DISCOVER[] = {{587, 587, 120, 70, 0}, {740, 740, 120, 75, 0}, {880, 880, 260, 80, 0}};
 NOTES FX_FANFARE[] = {{392, 392, 90, 90, 0}, {523, 523, 90, 90, 0}, {659, 659, 90, 95, 0}, {784, 784, 110, 100, 0}, {1047, 1047, 300, 100, 0}};
 NOTES FX_SHIMMER[] = {{1760, 2640, 90, 70, 0}, {2093, 3136, 90, 60, 0}, {2637, 3520, 140, 50, 0}, {1319, 1319, 220, 45, 0}};
+NOTES FX_THUNDER[] = {{0, 0, 45, 70, 1}, {0, 0, 420, 100, 2}, {0, 0, 520, 75, 2}, {0, 0, 640, 48, 2}, {0, 0, 760, 26, 2}, {0, 0, 900, 12, 2}};
 #undef NOTES
 const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {{FX_PICKUP, 2}, {FX_HIT, 2},   {FX_LEVEL, 4},  {FX_OVER, 4},  {FX_POWER, 1},
     {FX_WARN, 3},   {FX_START, 3}, {FX_SPLASH, 3}, {FX_CLUNK, 3}, {FX_THUD, 2},
-    {FX_DISCOVER, 3}, {FX_FANFARE, 5}, {FX_SHIMMER, 4}
+    {FX_DISCOVER, 3}, {FX_FANFARE, 5}, {FX_SHIMMER, 4}, {FX_THUNDER, 6}
 };
 
 void Mixer::init(int amp)
