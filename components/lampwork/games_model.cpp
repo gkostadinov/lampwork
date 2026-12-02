@@ -280,7 +280,7 @@ Turn operator*(Turn a, Turn b)
 void add_wheel(ModelSink &out, const WheelStyle &st, V3 centre, V3 axle, V3 fwd, V3 up, float spin, float radius, float width, float dy, bool dress_inside)
 {
     const int N = std::clamp(st.segments & ~1, 6, 24);
-    const float rg = st.lugs ? radius * 0.93f : radius;  // the grooves
+    const float rg = st.lugs ? radius * st.groove_r : radius;  // the grooves
     const Turn sp = turn_of(spin);
     Turn t[25];
     {
@@ -430,12 +430,12 @@ void ModelFrame::add_decal(int face, const V3 *w, int n, uint32_t color, float g
     ++f.decal_count;
 }
 
-void ModelFrame::end_part(const Xf &xf)
+void ModelFrame::end_part(const Xf &xf, float cut, uint32_t lip, uint32_t lip_shadow)
 {
     if (np_ >= MAX_PARTS || nf_ == part_face0_) {
         return;
     }
-    P p{part_face0_, nf_ - part_face0_, {1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};
+    P p{part_face0_, nf_ - part_face0_, {1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}, cut, lip, lip_shadow};
     for (int f = p.face_first; f < nf_; ++f) {
         for (int i = f_[f].first; i < f_[f].first + f_[f].count; ++i) {
             const V3 d = xf.local(v_[i]);
@@ -570,20 +570,23 @@ void poly_cut(uint16_t *fb, const Camera &cam, const Light &light, const V3 *v, 
         }
         return;
     }
-    if (mask) {
+    if (mask && !o.cut_hide) {
         cam.poly_world(mask, v, n, 0xFFFF);
     }
     V3 part[32];
     int m = clip_y(v, n, part, o.cut_y, true);
     if (m >= 3) {
         cam.poly_world(fb, part, std::min(m, 16), dry);
+        if (mask && o.cut_hide) {  // (buried: the outline goes round what shows)
+            cam.poly_world(mask, part, std::min(m, 16), 0xFFFF);
+        }
     }
     m = clip_y(v, n, part, o.cut_y, false);
     if (m < 3) {
         return;
     }
-    if (o.cut_hide) {  // buried: nothing under the surface, a white lip and its blue shadow above
-        const uint16_t white = to565(light.lit(0xF6F9FC, {0, 1, 0}, v[0], cam.pos)), shadow = to565(light.lit(0x9AAAC0, {0, 1, 0}, v[0], cam.pos));
+    if (o.cut_hide) {  // buried: nothing under the surface, a lip (snow's white) and its shadow (blue) above
+        const uint16_t white = to565(light.lit(o.cut_lip, {0, 1, 0}, v[0], cam.pos)), shadow = to565(light.lit(o.cut_lip_shadow, {0, 1, 0}, v[0], cam.pos));
         for (int i = 0; i < m; ++i) {
             const V3 &a = part[i], &b = part[(i + 1) % m];
             if (fabsf(a.y - o.cut_y) < 1e-3f && fabsf(b.y - o.cut_y) < 1e-3f) {
@@ -657,10 +660,12 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
     const uint16_t haze = to565(c3(light.haze));
     const int fog = int(light.fog(length(xf.o - cam.pos)) * 32 + 0.5f);  // a model is small: fogged as one
     V3 wv[16];
+    const ModelDrawOpts *po = &opts;  // (a frame's part may be cut by itself: a wheel dug in)
+    ModelDrawOpts part_opts = opts;
     auto paint = [&](const V3 * v, int cnt, V3 nw, V3 c, float dy, uint32_t color, float gloss, float emissive, bool decal, uint16_t *in_mask = nullptr) {
         ShadeIn in{nw, c, dy, dot(nw, xf.y), color, gloss, emissive, decal};
         const uint16_t col = to565(shader.shade(in, cam));
-        poly_cut(fb, cam, light, v, cnt, fog > 0 ? mix565(col, haze, fog) : col, opts, in_mask);
+        poly_cut(fb, cam, light, v, cnt, fog > 0 ? mix565(col, haze, fog) : col, *po, in_mask);
     };
     for (int oi = 0; oi < n; ++oi) {
         const int pi = order.out[oi];
@@ -710,6 +715,12 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
             }
         } else {
             const ModelFrame::P &p = fr.p_[pi - ns];
+            po = &opts;
+            if (p.cut > opts.cut_y) {
+                part_opts = opts;
+                part_opts.cut_y = p.cut, part_opts.cut_hide = true, part_opts.cut_lip = p.lip, part_opts.cut_lip_shadow = p.lip_shadow;
+                po = &part_opts;
+            }
             for (int fi = p.face_first; fi < p.face_first + p.face_count; ++fi) {
                 const ModelFrame::F &f = fr.f_[fi];
                 const V3 *v = fr.v_ + f.first;
@@ -727,6 +738,7 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
                     paint(fr.v_ + d.first, std::min(d.count, 16), f.n, c, f.dy, d.color, d.gloss, d.emissive, true);
                 }
             }
+            po = &opts;
         }
     }
     lap(1);

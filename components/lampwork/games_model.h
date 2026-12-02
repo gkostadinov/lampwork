@@ -147,7 +147,9 @@ public:
     void begin_part();
     int add_face(const V3 *world, int n, V3 inside, uint32_t color, float gloss, float dy);
     void add_decal(int face, const V3 *world, int n, uint32_t color, float gloss = 0, float emissive = 0);
-    void end_part(const Xf &xf);  // its box from its corners
+    // its box from its corners; cut: below this height (world) the part is buried (a wheel dug into mud, sand or snow):
+    // hidden, a lip of lip over a line of lip_shadow along the cut
+    void end_part(const Xf &xf, float cut = -1e9f, uint32_t lip = 0, uint32_t lip_shadow = 0);
     // A decal on one of the model's faces (model space), for this frame only.
     void extra(int model_face, const V3 *pts, int n, uint32_t color, float gloss = 0, float emissive = 0);
     int poly(const V3 *pts, int n, V3 inside, uint32_t color, float gloss, float dy) override
@@ -179,6 +181,8 @@ private:
     struct P {
         int face_first, face_count;
         V3 lo, hi;
+        float cut;
+        uint32_t lip, lip_shadow;
     };
     V3 v_[MAX_VERTS];
     F f_[MAX_FACES];
@@ -213,6 +217,7 @@ struct WheelStyle {
     uint32_t lip = 0x9C7442, rim = 0xDCAA5E, windows = 0x1C1B1A, cap = 0x3C3A36;
     int segments = 16;  // even
     bool lugs = true, letters_on = true;
+    float groove_r = 0.93f;  // the grooves' radius, times the tyre's (shallower: a rounder outline)
 };
 void add_wheel(ModelSink &out, const WheelStyle &style, V3 centre, V3 axle, V3 fwd, V3 up, float spin, float radius, float width, float dy,
                bool dress_inside = false);
@@ -223,6 +228,7 @@ struct ModelDrawOpts {
     // with a line of cut_line on the cut (water and its foam).
     float cut_y = -1e9f;
     bool cut_hide = false;
+    uint32_t cut_lip = 0xF6F9FC, cut_lip_shadow = 0x9AAAC0;  // a buried cut's lip, and the line under it (snow: white, blue)
     uint32_t cut_tint = 0, cut_line = 0xCFEFF8;
     int cut_k = 0;
     int outline = 14;  // how dark the silhouette line is (0..32; 0 none)
