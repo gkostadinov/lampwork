@@ -77,6 +77,7 @@ private:
     struct Gains {  // each layer's gains for this chunk (worked out in control(), used per sample)
         uint32_t e_step, w_step, e_res_step[2], t_step;
         int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;
+        int32_t w_open;  // how far the wind's band opens (its filter's step, of 256), with the gust
         // the engine's voice this chunk: each firing's ring and strength, its body's length (samples), the exhaust's
         // 2nd and 3rd harmonics (of 256), the far bank's level (of 256), pops on the overrun (a chance of 256 a firing)
         int32_t e_decay, e_pulse, e_body, e_h2, e_h3, e_far, e_pops, e_breath, e_clatter, e_turbo, e_bov;
@@ -111,6 +112,7 @@ private:
     int32_t e_low_ = 0, revs_ = 0, whine_ = 0, e_gain_ = 0, e_clat_ = 0, e_breath_lp_ = 0, e_hp_ = 0, boost_ = 0;
     int32_t load_was_ = 0, overrun_ = 0, pop_env_ = 0, bov_ = 0, bov_lp_ = 0;
     // the bed
+    int32_t w_lp1_ = 0, w_lp2_ = 0;  // the wind's own band
     int32_t b_lp1_ = 0, b_lp2_ = 0, b_gain_ = 0, wind_ = 0, rain_ = 0, birds_ = 0, crickets_ = 0, gust_ = 128, gust_to_ = 128, gust_wait_ = 0;
     int chirps_ = 0, note_len_ = 0, note_t_ = 0, gap_ = 0;
     uint32_t chirp_phase_ = 0, f0_ = 0, f1_ = 0, cricket_t_ = 0, cricket_phase_ = 0;

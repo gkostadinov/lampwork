@@ -214,10 +214,13 @@ void Mixer::control()
     // the bed
     wind_ += (lvl(s.bed ? s.wind : 0) - wind_) / 4, rain_ += (lvl(s.bed ? s.rain : 0) - rain_) / 4;
     birds_ += (lvl(s.bed ? s.birds : 0) - birds_) / 4, crickets_ += (lvl(s.bed ? s.crickets : 0) - crickets_) / 4;
-    if (--gust_wait_ <= 0) {  // a gust now and then: the wind rises and falls
-        gust_to_ = 70 + int32_t(next() % 186), gust_wait_ = 80 + int32_t(next() % 220);
+    if (--gust_wait_ <= 0) {  // gusts: the wind rises and falls over a few seconds, now and then to a lull
+        gust_to_ = next() % 4 == 0 ? 25 + int32_t(next() % 50) : 110 + int32_t(next() % 146);
+        gust_wait_ = 110 + int32_t(next() % 300);
     }
-    gust_ += (gust_to_ - gust_) / 20;
+    const int32_t gd = gust_to_ - gust_;
+    gust_ += gd / 28 + (gd > 0) - (gd < 0);
+    g_.w_open = 20 + 52 * gust_ / 255;  // (about 600 Hz in a lull to 2.1 kHz at a gust's height: a whoosh, not a hum)
     if (s.bed && !chirps_ && birds_ && int32_t(next() % 1000) < birds_ / 5) {  // a bird: a phrase of 2-5 notes
         chirps_ = 2 + int(next() % 4), note_t_ = 0, gap_ = 0;
         note_len_ = 1700 + int(next() % 1200);
@@ -465,10 +468,12 @@ int32_t Mixer::sample()
     b_gain_ += b_gain_ < b_target ? 1 : b_gain_ > b_target ? -1 : 0;  // about 85 ms in or out
     b_lp1_ += (n - b_lp1_) >> 3;    // about 1 kHz
     b_lp2_ += (b_lp1_ - b_lp2_) >> 5;  // about 240 Hz
+    w_lp1_ += (n - w_lp1_) * g_.w_open >> 8;  // (the wind's top: opening as a gust rises)
+    w_lp2_ += (w_lp1_ - w_lp2_) >> 5;         // (its floor, about 240 Hz)
     if (b_gain_) {
         int32_t b = 0;
         if (g_.wind) {
-            b += ((b_lp1_ - b_lp2_) * g_.wind >> 15) * 3 / 2;
+            b += (w_lp1_ - w_lp2_) * g_.wind >> 15;  // (as loud on the whole as the old steady band was)
         }
         if (g_.rain) {
             b += ((n - b_lp1_) * g_.rain >> 15) / 5;
