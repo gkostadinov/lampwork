@@ -106,6 +106,8 @@ void Mixer::set(const AudioState &s)
             music_wait_ = s.music == 4 ? RATE / 3 : RATE * 3 / 4, phrase_left_ = 0, tune_ = -1;
         } else if (s.music == 5 && !(phrase_slow_ && phrase_left_ > 0)) {  // a swell: its motif at once (a moment's tune under way goes on)
             music_wait_ = std::min(music_wait_, int(RATE / 3)), phrase_left_ = 0, tune_ = -1;
+        } else if (s.music == 6) {  // the title: its first tune soon
+            music_wait_ = RATE * 2 / 3, phrase_left_ = 0, tune_ = -1;
         }
     }
     st_ = s;
@@ -131,8 +133,8 @@ void Mixer::start_voice(Voice &v, int sound)
     // (the tuned ones, written in C (the discovery's in D), played in the music's key: G, D, and for E and A minor
     // their relative majors G and C; so a fanfare over the moment's music is in tune with it)
     static const int SHIFT[4] = {-5, 2, -5, 0};
-    const int shift = sound == SND_FANFARE || sound == SND_LEVEL || sound == SND_START ? SHIFT[st_.key & 3]
-                      : sound == SND_DISCOVER ? SHIFT[st_.key & 3] - 2 : 0;
+    const int shift = sound == SND_FANFARE || sound == SND_LEVEL || sound == SND_START ? SHIFT[key_now()]
+                      : sound == SND_DISCOVER ? SHIFT[key_now()] - 2 : 0;
     v.tune = uint32_t(65536.f * powf(2.f, float(shift) / 12.f));
     v.frames = std::max<uint32_t>(1, RATE * v.fx->notes[0].ms / 1000);
 }
@@ -252,10 +254,10 @@ void Mixer::control()
     if (s.music && amp_) {
         static const float ROOT[4] = {196.0f, 146.83f, 164.81f, 220.0f};  // G, D (major); E, A (minor)
         static const int MAJ[5] = {0, 2, 4, 7, 9}, MIN[5] = {0, 3, 5, 7, 10};
-        const int key = s.key & 3;
+        const int key = key_now();
         const int *scale = key < 2 ? MAJ : MIN;
         // (music 5: a swell, a lesser moment: the region's motif at a moment's pace, no tune of the moment's spent)
-        const bool night = s.music == 3, camp = s.music == 2, swell = s.music == 5, moment_now = s.music == 4;
+        const bool night = s.music == 3, camp = s.music == 2, swell = s.music == 5, moment_now = s.music == 4, title = s.music == 6;
         const bool moment = phrase_left_ > 0 ? phrase_slow_ : moment_now || swell;  // (a phrase keeps the pace it began at)
         auto hz_of = [&](int degree, int octave) {
             const int d = std::clamp(degree, 0, 9);
@@ -306,13 +308,13 @@ void Mixer::control()
                 };
                 int len = 0;
                 if (tune_ >= 0) {  // a tune: its next note (or rest), and at each bar's start its bass
-                    const Tune &t = TUNES[s.key & 3][tune_];
+                    const Tune &t = TUNES[key][tune_];
                     if (tune_i_ % 4 == 0) {
                         pluck(hz_of(t.bass[tune_i_ / 4], night ? -1 : 0), (58 << 20) / 100, moment ? 3.f : 2.2f);
                     }
                     degree_ = t.deg[tune_i_], len = t.len[tune_i_], ++tune_i_;
                 } else if (motif_ >= 0 && motif_ < 4) {
-                    degree_ = MOTIF[s.key & 3][motif_++];
+                    degree_ = MOTIF[key][motif_++];
                 } else {
                     degree_ = std::clamp(degree_ + STEP[next() % 6], 0, 9);
                 }
@@ -326,7 +328,7 @@ void Mixer::control()
                 phrase_gap_ = tune_ >= 0 ? RATE * len * (night ? 330 : moment ? 380 : 240) / 1000 : RATE * (night ? 600 + int(next() % 300) : moment ? 420 : 280 + int(next() % 240)) / 1000;
                 if (--phrase_left_ == 0) {
                     tune_ = -1;
-                    music_wait_ = RATE * (moment ? 3 : camp ? 4 + int(next() % 6) : night ? 10 + int(next() % 11) : 6 + int(next() % 9));
+                    music_wait_ = RATE * (title ? 2 : moment ? 3 : camp ? 4 + int(next() % 6) : night ? 10 + int(next() % 11) : 6 + int(next() % 9));
                 }
             }
         } else if (music_wait_ <= 0) {
@@ -339,6 +341,9 @@ void Mixer::control()
                 tune_ = moment_tune_, moment_tune_ = (moment_tune_ + 1) % NTUNES;
             } else if (swell) {  // a swell: the region's motif, slow, and done
                 tune_ = -1, motif_ = 0, phrase_left_ = 4;
+            } else if (title) {  // the title: every region's tunes back to back, two in each key, round the four and again
+                title_key_ = (title_tune_ / 2) % 4, tune_ = (title_tune_ + title_tune_ / 8 * 2) % NTUNES;
+                title_tune_ = (title_tune_ + 1) % (4 * NTUNES);
             }
             if (tune_ >= 0) {
                 phrase_left_ = TUNE_LEN, motif_ = -1;
@@ -588,7 +593,7 @@ int32_t Mixer::sample()
     drone_gain_ += drone_gain_ < d_target ? 1 : drone_gain_ > d_target ? -1 : 0;  // about 85 ms in or out
     if (drone_gain_ > 0) {
         static const uint32_t ROOT_HZ[4] = {196, 147, 165, 220};
-        const uint32_t root = ROOT_HZ[st_.key & 3];
+        const uint32_t root = ROOT_HZ[key_now()];
         drone_phase_[0] += root * HZ, drone_phase_[1] += root * 3 / 2 * HZ, swell_ += 1;
         const int32_t sw = 3072 + (sine_[(swell_ >> 14) & 255] >> 5);  // a swell every ~87 s, from half to full
         const int32_t d = (int32_t(sine_[drone_phase_[0] >> 24]) + int32_t(sine_[drone_phase_[1] >> 24]) / 2) * sw >> 12;

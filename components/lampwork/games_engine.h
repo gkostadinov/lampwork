@@ -153,8 +153,8 @@ struct Hud {
     float ambient_wind = 0, ambient_rain = 0, ambient_birds = 0, ambient_crickets = 0;
     // Round the truck, 0..1: its tyres rolling (crunch) and on what (ground: games_audio.h's AudioState),
     // water at the wheels, a winch reeling and its cable's strain; the music's mood (0 none, 1 the open land,
-    // 2 a camp, 3 night, 4 a moment: a summit's view, a cabin reopened; 5 a swell, a lesser opening on the way)
-    // and key (whose tunes, 0..3).
+    // 2 a camp, 3 night, 4 a moment: a summit's view, a cabin reopened; 5 a swell, a lesser opening on the way;
+    // 6 the title's, its tunes round the keys) and key (whose tunes, 0..3).
     float crunch = 0, wade = 0, reel = 0, strain = 0;
     uint8_t ground = 0, music = 0, key = 0;
     // A view the game wants seen bare (Ridgeback's summits), 0..1: past 0.5 the app hides its words, meters and

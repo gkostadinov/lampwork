@@ -42,7 +42,8 @@ struct AudioState {
     float strain = 0;    // the cable's tension (of the winch's pull)
     float hiss = 0;      // air let out of the tyres
     float pump = 0;      // the compressor pumping them up
-    uint8_t music = 0;   // the mood: 0 none, 1 the open land, 2 at a camp, 3 night, 4 a moment (a summit's view, a cabin reopened), 5 a swell
+    uint8_t music = 0;   // the mood: 0 none, 1 the open land, 2 at a camp, 3 night, 4 a moment (a summit's view, a cabin reopened), 5 a swell,
+    // 6 the title (the regions' tunes back to back, round their keys: key is not used)
     uint8_t key = 0;     // whose tunes: 0..3 (a region's scale)
 };
 
@@ -131,6 +132,11 @@ private:
     Pluck pluck_[PLUCKS];
     int music_wait_ = 48000 * 6, phrase_left_ = 0, phrase_gap_ = 0, degree_ = 0, motif_ = -1, tune_ = -1, tune_i_ = 0, moment_tune_ = 0;
     bool phrase_slow_ = false;  // the phrase began in a moment or a swell: its pace and ring kept to the end
+    int title_tune_ = 0, title_key_ = 0;  // the title's music: the tune next, and the key of the one playing
+    int key_now() const  // whose scale the music is in now (the title's own round of them, else the region's)
+    {
+        return st_.music == 6 ? title_key_ : st_.key & 3;
+    }
     int32_t duck_ = 0;  // the engine sitting back while a phrase plays (0..255)
     int chunk_ = 0;  // samples into the current 512-sample control chunk
 
