@@ -212,6 +212,14 @@ public:
     {
         return false;
     }
+    // A played run going on from a save: as reset(seed, false) then load(), but a game may set up only what the
+    // save asks for (Ridgeback: the land the save is in, made once, not the first land on the way). false: the save
+    // not taken, a new run.
+    virtual bool resume(uint32_t seed, const uint8_t *save, int size)
+    {
+        reset(seed, false);
+        return load(save, size);
+    }
     // How much of the game is done, per mille (-1: the game doesn't keep count).
     virtual int progress() const
     {
