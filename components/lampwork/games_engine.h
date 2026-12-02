@@ -210,6 +210,11 @@ public:
     {
         return false;
     }
+    // How much of the game is done, per mille (-1: the game doesn't keep count).
+    virtual int progress() const
+    {
+        return -1;
+    }
     // Where drawing time went since the last call, when a clock is set (tuning).
     virtual void profile(char *out, int capacity)
     {
