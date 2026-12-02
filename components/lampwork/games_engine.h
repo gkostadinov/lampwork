@@ -146,6 +146,7 @@ struct Hud {
     // How near the vehicle is to rolling over, 0..1 (Ridgeback's truck: its worst lean, roll or pitch, from 24
     // degrees to 38, where its tilt gauge blinks red), for the app's lights; 0 for a game without one.
     float tip = 0;
+    bool reversing = false;  // the vehicle driven backwards (its reversing lamps lit)
     // The world's sound bed while the game is played, 0..1 each: wind (with its
     // gusts), rain, birds (day, woods), crickets (night).
     float ambient_wind = 0, ambient_rain = 0, ambient_birds = 0, ambient_crickets = 0;
