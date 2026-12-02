@@ -57,6 +57,7 @@ struct Input {
     float look_x = 0, look_y = 0;
     int tap_x = -1, tap_y = -1;  // a quick tap anywhere (even one that isn't the action, with two thumbs): where it was, in the frame's pixels (-1: none)
     bool pad = false;            // a game controller is connected (its R1 is the action: prompts say so)
+    bool camera = false;         // the app has a camera to take a colour from (Hud::scan asks for one)
 };
 
 // What a game asks of the controls (Game::wants()).
@@ -132,6 +133,7 @@ struct Hud {
     float night = 0;                // 0 day .. 1 night: the HUD's light parts dimmed so they don't glare
     float hiss = 0, pump = 0;       // the tyres' air: being let out, being pumped in (0..1, their sounds)
     bool quiet = false;             // the HUD stands back (a part's reveal): only a message over the view
+    bool scan = false;              // the game wants a colour from the app's camera: the app shows its view, then calls scanned()
     float cargo = -1;               // a load being carried: its worth 0..1 (a gauge with a crate); -1: none
     MapMark map_mark[MAP_MARKS];    // the map's marks (with map), map_marks of them
     int map_marks = 0;
@@ -215,6 +217,8 @@ public:
     {
         return -1;
     }
+    // The colour the app's camera took for Hud::scan (0xRRGGBB), or -1: none (put away, no camera).
+    virtual void scanned(int32_t) {}
     // Where drawing time went since the last call, when a clock is set (tuning).
     virtual void profile(char *out, int capacity)
     {
