@@ -58,6 +58,7 @@ struct Input {
     int tap_x = -1, tap_y = -1;  // a quick tap anywhere (even one that isn't the action, with two thumbs): where it was, in the frame's pixels (-1: none)
     bool pad = false;            // a game controller is connected (its R1 is the action: prompts say so)
     bool camera = false;         // the app has a camera to take a colour from (Hud::scan asks for one)
+    uint8_t level = 1;           // the player's level, in a game that has them: 0 easy, 1 normal, 2 hard
 };
 
 // What a game asks of the controls (Game::wants()).
