@@ -59,6 +59,7 @@ struct Input {
     bool pad = false;            // a game controller is connected (its R1 is the action: prompts say so)
     bool camera = false;         // the app has a camera to take a colour from (Hud::scan asks for one)
     uint8_t level = 1;           // the player's level, in a game that has them: 0 easy, 1 normal, 2 hard
+    uint32_t day = 0;            // today, as days since 1970 (UTC); 0 while the board doesn't know the date
 };
 
 // What a game asks of the controls (Game::wants()).
