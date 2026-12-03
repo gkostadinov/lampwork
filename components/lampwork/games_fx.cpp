@@ -73,6 +73,19 @@ void cloud_px(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float
         return ramp[ui][ti];
     };
     const float tx = contrast * L.x * inv;  // the light's slope across a row
+    // the lobes reach no further out than this (and no further in than inner): pixels past it aren't looked at
+    const float outer = std::min(1.3f, 1 + fabsf(a1) + fabsf(a2) + fabsf(a3)), outer2 = outer * outer;
+    // A pixel between inner and outer: in the outline or not, and the colour if it is (the outline's test: no divide
+    // or root, the board's dearest steps).
+    auto rim_px = [&](uint16_t *row, int x, int y, float dx, float dy, float d2, float t, float under) {
+        const float id = rsqrt_fast(d2), d = d2 * id;
+        const float sn = dy * id, cs = dx * id, c2s2 = cs * cs - sn * sn;
+        const float lobe = 1 + a1 * sn * (3 - 4 * sn * sn) + a2 * c2s2 + a3 * 4 * sn * cs * c2s2;
+        if (d >= lobe || (d > edge0 * lobe && hash2(x + int(seed * 97), y, 41) < 0.25f)) {  // outside, or a gap in the ragged rim
+            return;
+        }
+        row[x] = colour(t, under, rim > 0 ? d / lobe : 0);
+    };
     for (int y = y0; y <= y1; ++y) {
         float dy = (float(y) + 0.5f - cy) * invs;
         const float under = flat_base ? clampf(dy, 0, 1) : 0;
@@ -80,29 +93,42 @@ void cloud_px(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float
             dy *= 1.35f;
         }
         const float dy2 = dy * dy;
-        if (dy2 >= 1.69f) {
+        if (dy2 >= outer2) {
             continue;
         }
         uint16_t *row = fb + y * W;
-        float dx = (float(x0) + 0.5f - cx) * inv;
-        float t = 0.5f + contrast * (dx * L.x + dy * L.y);
-        for (int x = x0; x <= x1; ++x, dx += inv, t += tx) {
-            const float d2 = dx * dx + dy2;
-            if (d2 >= 1.69f) {
-                continue;
+        const float t0 = 0.5f + contrast * (((float(x0) + 0.5f - cx) * inv) * L.x + dy * L.y);  // (the light at x0)
+        // this row's pixels within outer, and within inner (none if the row passes above or below it)
+        const float wo = sqrtf(outer2 - dy2) * r;
+        const int xa = std::max(x0, int(ceilf(cx - 0.5f - wo))), xb = std::min(x1, int(floorf(cx - 0.5f + wo)));
+        int ia = xb + 1, ib = xb;
+        if (dy2 < inner2) {
+            const float wi = sqrtf(inner2 - dy2) * r;
+            ia = std::max(xa, int(ceilf(cx - 0.5f - wi + 0.01f))), ib = std::min(xb, int(floorf(cx - 0.5f + wi - 0.01f)));
+        }
+        for (int x = xa; x < std::min(ia, xb + 1); ++x) {  // the rim on the left (or the whole row, above and below)
+            const float dx = (float(x) + 0.5f - cx) * inv;
+            rim_px(row, x, y, dx, dy, dx * dx + dy2, t0 + float(x - x0) * tx, under);
+        }
+        // inside inner: solid, in runs of one colour (the light's steps across the row)
+        for (int x = ia; x <= ib;) {
+            const float t = t0 + float(x - x0) * tx;
+            int run = ib - x + 1;
+            if (!flat && tx != 0) {
+                const int ti = std::clamp(int(t * 15.99f), 0, 15);
+                if (tx > 0 ? ti < 15 : ti > 0) {  // the next step's edge, ahead
+                    const float edge = float(tx > 0 ? ti + 1 : ti) / 15.99f;
+                    run = std::clamp(int(ceilf((edge - t) / tx)), 1, run);
+                }
             }
-            if (d2 < inner2) {
-                row[x] = colour(t, under, 0);
-                continue;
+            const uint16_t c = colour(t, under, 0);
+            for (const int end = x + run; x < end; ++x) {
+                row[x] = c;
             }
-            const float d = sqrtf(d2);
-            const float sn = dy / d, cs = dx / d;
-            const float lobe = 1 + a1 * sn * (3 - 4 * sn * sn) + a2 * (cs * cs - sn * sn) + a3 * 4 * sn * cs * (cs * cs - sn * sn);
-            const float dn = d / lobe;
-            if (dn >= 1 || (dn > edge0 && hash2(x + int(seed * 97), y, 41) < 0.25f)) {  // outside, or a gap in the ragged rim
-                continue;
-            }
-            row[x] = colour(t, under, dn);
+        }
+        for (int x = std::max(ib + 1, ia); x <= xb; ++x) {  // the rim on the right
+            const float dx = (float(x) + 0.5f - cx) * inv;
+            rim_px(row, x, y, dx, dy, dx * dx + dy2, t0 + float(x - x0) * tx, under);
         }
     }
 }
@@ -207,6 +233,13 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
     const float age = q.life / q.total, fk = light.fog(c.z);
     float r = q.size * cam.focal / c.z;
     const C3 haze = c3(light.haze);
+    // how much light there is where it is: as bright as by day in the day, as dim as the land by night (a quarter),
+    // brighter where the headlamps or a camp's lanterns catch it
+    float lk = light.intensity(V3{0, 1, 0}) * 1.18f + 1.4f * light.lamp_at(q.p);
+    for (int g = 0; g < light.n_glows && lk < 1; ++g) {
+        lk += 1.2f * light.glow_at(light.glows[g], q.p);
+    }
+    lk = clampf(lk, 0.08f, 1.f);
     switch (q.kind) {
     case FX_DUST:
     case FX_SMOKE:
@@ -241,11 +274,11 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
             lit = lit * base_k, shade = shade * base_k;
         }
         }
-        lit = mixc(lit, haze, fk);
-        shade = mixc(shade, haze, fk);
+        lit = mixc(lit * lk, haze, fk);
+        shade = mixc(shade * lk, haze, fk);
         const float back = dot(cam.fwd, light.sun);  // looking into a low sun: the rims glow
         const float rim = light.sun.y < 0.45f && back > 0.3f ? 0.7f * (back - 0.3f) / 0.7f : 0;
-        const C3 rimc = mixc(lit, light.sun_col, 0.6f);
+        const C3 rimc = mixc(lit, light.sun_col * lk, 0.6f);
         const bool flat_base = q.kind != FX_DUST;  // dust: no underside of its own, the puffs merge
         if (age >= 0.4f) {
             cloud_px(fb, s.x, s.y, r, lit, shade, cover, view.light, q.seed, 0.4f, rimc, rim, 1, flat_base);
@@ -271,7 +304,7 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
         const float l = std::max(0.5f, sqrtf(dx * dx + dy * dy));
         dx /= l, dy /= l;
         P2 tri[3] = {{s.x - dy * w, s.y + dx * w}, {s.x + dy * w, s.y - dx * w}, tail};
-        fill_poly(fb, tri, 3, to565(mixc(C3{248, 252, 255}, haze, fk * 0.5f)));
+        fill_poly(fb, tri, 3, to565(mixc(C3{248, 252, 255} * lk, haze, fk * 0.5f)));
         break;
     }
     default: {  // a chunk or a drop
@@ -281,12 +314,12 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
         r = clampf(r * (q.kind == FX_DROP ? 1.15f : 1.f), q.kind == FX_DROP ? 0.7f : 0.75f, q.kind == FX_MUD ? 4.f : 2.5f);
         const bool snowy = (q.color & 0xE0E0E0) == 0xE0E0E0;
         const C3 own = c3(q.color) * (q.kind == FX_GRIT ? 0.6f : 0.85f);
-        const C3 warm = mixc(own, modulate(own, light.sun_col), 0.3f);
+        const C3 warm = mixc(own, modulate(own, light.sun_col), 0.3f) * lk;
         C3 lit = mixc(warm * 1.15f, haze, fk), dark = mixc(warm * 0.75f, haze, fk);
         if (q.kind == FX_DROP) {
-            lit = mixc(C3{255, 255, 255}, haze, fk * 0.5f), dark = mixc(c3(0xA8C8DC), haze, fk * 0.5f);
+            lit = mixc(C3{255, 255, 255} * lk, haze, fk * 0.5f), dark = mixc(c3(0xA8C8DC) * lk, haze, fk * 0.5f);
         } else if (snowy) {
-            lit = mixc(C3{240, 245, 255}, haze, fk * 0.5f), dark = mixc(C3{185, 198, 222}, haze, fk * 0.5f);
+            lit = mixc(C3{240, 245, 255} * lk, haze, fk * 0.5f), dark = mixc(C3{185, 198, 222} * lk, haze, fk * 0.5f);
         }
         P2 tail;  // a short streak behind some, when fast: solid, 1 px, at most 4 px
         if ((q.kind != FX_GRIT || fmodf(q.seed, 1.f) < 0.3f) && length(q.v) > 3 && cam.screen(q.p - q.v * 0.025f, &tail)) {
@@ -513,6 +546,7 @@ void Motes::reset(V3 eye, uint32_t seed)
 void Motes::step(float dt, V3 eye, float fall, V3 wind, float now, int count)
 {
     const float s1 = sinf(now * 1.3f), c1 = cosf(now * 1.3f), s2 = sinf(now), c2 = cosf(now);  // the sway's clocks, once a step
+    streak_ = V3{-wind.x, fall, -wind.z} * (0.42f / std::max(fall, 1.f));
     for (int i = 0; i < std::min(count, MAX); ++i) {
         M &m = m_[i];
         // sin(now 1.3 + phase) and cos(now + phase) by the angle sums
@@ -563,13 +597,14 @@ void Motes::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, Mot
         fill_poly(fb, q, 4, to565(mixc(light.lit(lc, {0, 1, 0}, m.p, cam.pos, 0) * (0.75f + 0.25f * sinf(a * 1.7f)), c3(light.haze), fk)));
         break;
     }
-    case MOTE_RAIN: {  // a streak along its fall, paler against the dark
-        const V3 tail = cam.to_cam(m.p + V3{-0.05f, 0.42f, -0.03f});
+    case MOTE_RAIN: {  // a streak along its fall (slanting in the wind), paler against the dark, dimmer by night
+        const V3 tail = cam.to_cam(m.p + streak_);
         if (tail.z < 1.2f) {
             break;
         }
         const P2 t = cam.project(tail);
-        line(fb, s.x, s.y, t.x, t.y, to565(mixc(mixc(C3{205, 215, 228}, light.amb_col, 0.3f), c3(light.haze), fk * 0.7f)), cam.transposed);
+        const float lk = clampf(light.intensity(V3{0, 1, 0}) * 1.18f + 1.4f * light.lamp_at(m.p), 0.35f, 1.f);
+        line(fb, s.x, s.y, t.x, t.y, to565(mixc(mixc(C3{205, 215, 228}, light.amb_col, 0.3f) * lk, c3(light.haze), fk * 0.7f)), cam.transposed);
         break;
     }
     case MOTE_DUST:

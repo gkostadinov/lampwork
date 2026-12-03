@@ -218,6 +218,7 @@ private:
         V3 p;
         float phase, sp, cp;  // its phase, and the phase's sine and cosine (the sway without trig per mote)
     } m_[MAX];
+    V3 streak_{-0.05f, 0.42f, -0.03f};  // a raindrop's streak, back up the way it falls (leaning with the wind)
 };
 
 }  // namespace games

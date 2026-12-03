@@ -280,7 +280,8 @@ Turn operator*(Turn a, Turn b)
 void add_wheel(ModelSink &out, const WheelStyle &st, V3 centre, V3 axle, V3 fwd, V3 up, float spin, float radius, float width, float dy, bool dress_inside)
 {
     const int N = std::clamp(st.segments & ~1, 6, 24);
-    const float rg = st.lugs ? radius * st.groove_r : radius;  // the grooves
+    const bool lugs = st.lugs && !st.flat_lugs;
+    const float rg = lugs ? radius * st.groove_r : radius;  // the grooves
     const Turn sp = turn_of(spin);
     Turn t[25];
     {
@@ -295,13 +296,13 @@ void add_wheel(ModelSink &out, const WheelStyle &st, V3 centre, V3 axle, V3 fwd,
     };
     // back to front: the grooves, the lugs' ends, their tops, then the sides
     for (int k = 0; k < N; ++k) {
-        if (st.lugs && (k & 1) == 0) {
+        if (lugs && (k & 1) == 0) {
             continue;
         }
         const V3 q[4] = {rimp(rg, k, -1), rimp(rg, k, 1), rimp(rg, k + 1, 1), rimp(rg, k + 1, -1)};
-        out.poly(q, 4, centre, st.lugs ? st.groove : st.tread, 0.05f, dy);
+        out.poly(q, 4, centre, lugs || (st.lugs && (k & 1)) ? st.groove : st.tread, 0.05f, dy);  // (flat lugs: bands)
     }
-    if (st.lugs) {
+    if (lugs) {
         for (int k = 0; k < N; k += 2) {
             for (int e = 0; e < 2; ++e) {
                 const int kk = k + e;
@@ -660,6 +661,12 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
     const uint16_t haze = to565(c3(light.haze));
     const int fog = int(light.fog(length(xf.o - cam.pos)) * 32 + 0.5f);  // a model is small: fogged as one
     V3 wv[16];
+    // faces turned away are dropped in the model's own space, before any of their corners is moved into the world
+    const V3 eye_m = xf.local(cam.pos);
+    int extra_lo = 1 << 30, extra_hi = -1;  // the model faces this frame's decals are on (most faces have none)
+    for (int ei = 0; ei < fr.ne_; ++ei) {
+        extra_lo = std::min(extra_lo, fr.extra_[ei].face), extra_hi = std::max(extra_hi, fr.extra_[ei].face);
+    }
     const ModelDrawOpts *po = &opts;  // (a frame's part may be cut by itself: a wheel dug in)
     ModelDrawOpts part_opts = opts;
     auto paint = [&](const V3 * v, int cnt, V3 nw, V3 c, float dy, uint32_t color, float gloss, float emissive, bool decal, uint16_t *in_mask = nullptr) {
@@ -681,6 +688,9 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
             }
             for (int fi = p.face_first; fi < p.face_first + p.face_count; ++fi) {
                 const MFace &f = m.faces[size_t(fi)];
+                if (dot(f.n, eye_m - m.verts[size_t(f.first)]) <= 0) {
+                    continue;
+                }
                 const V3 nw = xf.dir(f.n);
                 const int cnt = std::min(f.count, 16);
                 V3 c{0, 0, 0};
@@ -689,9 +699,6 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
                     c = c + wv[k];
                 }
                 c = c * (1.f / float(cnt));
-                if (dot(nw, cam.pos - c) <= 0) {
-                    continue;
-                }
                 paint(wv, cnt, nw, c, f.dy, f.color, f.gloss, f.emissive, false, mask && opts.outline > 0 && outlined ? mask : nullptr);
                 for (int di = f.decal_first; di < f.decal_first + f.decal_count; ++di) {
                     const MDecal &d = m.decals[size_t(di)];
@@ -701,7 +708,7 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
                     }
                     paint(wv, dc, nw, c, f.dy, d.color, d.gloss, d.emissive, true);
                 }
-                for (int ei = 0; ei < fr.ne_; ++ei) {  // this frame's decals on the face
+                for (int ei = fi < extra_lo || fi > extra_hi ? fr.ne_ : 0; ei < fr.ne_; ++ei) {  // this frame's decals on the face
                     const ModelFrame::D &d = fr.extra_[ei];
                     if (d.face != fi) {
                         continue;
@@ -724,14 +731,14 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
             for (int fi = p.face_first; fi < p.face_first + p.face_count; ++fi) {
                 const ModelFrame::F &f = fr.f_[fi];
                 const V3 *v = fr.v_ + f.first;
+                if (dot(f.n, cam.pos - v[0]) <= 0) {
+                    continue;
+                }
                 V3 c{0, 0, 0};
                 for (int k = 0; k < f.count; ++k) {
                     c = c + v[k];
                 }
                 c = c * (1.f / float(f.count));
-                if (dot(f.n, cam.pos - c) <= 0) {
-                    continue;
-                }
                 paint(v, std::min(f.count, 16), f.n, c, f.dy, f.color, f.gloss, 0, false, mask && opts.outline > 0 ? mask : nullptr);
                 for (int di = f.decal_first; di < f.decal_first + f.decal_count; ++di) {
                     const ModelFrame::D &d = fr.d_[di];

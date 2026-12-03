@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <algorithm>
 
@@ -34,6 +35,17 @@ inline float ipow(float x, int n)
         n >>= 1;
     }
     return r;
+}
+// 1/sqrt(x) for x > 0 to about 0.2 %, with multiplies only (the board's divide and root are slow: one each costs
+// about as much as filling 30 pixels).
+inline float rsqrt_fast(float x)
+{
+    uint32_t u;
+    memcpy(&u, &x, 4);
+    u = 0x5F3759DFu - (u >> 1);
+    float y;
+    memcpy(&y, &u, 4);
+    return y * (1.5f - 0.5f * x * y * y);
 }
 inline float smoothstep(float e0, float e1, float x)
 {

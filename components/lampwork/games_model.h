@@ -217,6 +217,9 @@ struct WheelStyle {
     uint32_t lip = 0x9C7442, rim = 0xDCAA5E, windows = 0x1C1B1A, cap = 0x3C3A36;
     int segments = 16;  // even
     bool lugs = true, letters_on = true;
+    // the lugs as bands of the groove's colour on a round tread, their ends and sides left out: for a wheel drawn
+    // small, its grooves under a pixel deep (a third of the faces, the same look)
+    bool flat_lugs = false;
     float groove_r = 0.93f;  // the grooves' radius, times the tyre's (shallower: a rounder outline)
 };
 void add_wheel(ModelSink &out, const WheelStyle &style, V3 centre, V3 axle, V3 fwd, V3 up, float spin, float radius, float width, float dy,
