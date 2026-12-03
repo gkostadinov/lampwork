@@ -24,6 +24,7 @@ void emit(Rng &r, float rate, float dt, F make)
 void VehicleFx::clear()
 {
     dirt = dust = snow = wet = tide = 0;
+    pedal_was_ = soot_ = 0;
     n_spots = 0;
     ant_x = ant_z = ant_vx_ = ant_vz_ = 0;
     for (WheelMark &m : marks_) {
@@ -38,7 +39,8 @@ void VehicleFx::wheel_fx(int k, float dt, const Vehicle &v, WheelFxWorld &world,
     V3 ax, fw, up;
     v.wheel_axes(k, &ax, &fw, &up);
     const float spd = v.speed(), sp = fabsf(spd), dir = spd >= 0 ? 1.f : -1.f;
-    const float spin = std::min(1.f, sp / 12) + std::max(0.f, w.slip - 0.7f) * 1.5f;  // how hard the tyre throws
+    const float moving = marks_[k].moving;  // (a tyre standing still throws nothing, whatever the forces on it)
+    const float spin = (std::min(1.f, sp / 12) + std::max(0.f, w.slip - 0.7f) * 1.5f) * moving;  // how hard the tyre throws
     const V3 patch = w.cp - fw * (0.12f * dir) + w.n * 0.04f;                         // the back of the contact patch
     const float dry = 1 - wet;                                                        // wet tyres raise no dust
     auto thrown = [&](float lo, float hi, float a0 = 0.52f, float a1 = 1.05f) {      // off the tread: back and up
@@ -139,19 +141,61 @@ void VehicleFx::wheel_fx(int k, float dt, const Vehicle &v, WheelFxWorld &world,
         });
         break;
     case SURF_ICE:  // spinning on ice: shards
-        emit(rng, std::max(0.f, w.slip - 0.6f) * 16, dt, [&] {
+        emit(rng, std::max(0.f, w.slip - 0.6f) * 16 * moving, dt, [&] {
             fx.emit(FX_GRIT, patch, thrown(2.f, 3.f), rng.range(0.015f, 0.03f), 0.8f, 0xEEF8FF);
         });
         break;
     case SURF_TURF:  // turf torn up when spinning
         if (w.slip > 0.9f && sp > 1) {
-            emit(rng, (w.slip - 0.9f) * 14, dt, [&] {
+            emit(rng, (w.slip - 0.9f) * 14 * moving, dt, [&] {
                 fx.emit(FX_GRIT, patch, thrown(2.5f, 4.f), rng.range(0.02f, 0.04f), 1.f, vary(rng, s.soil, 0.2f));
             });
         }
         break;
     default:
         break;
+    }
+}
+
+// The engine's breath: at the tailpipe, white vapour from a cold engine or into cold air, a diesel's soot as the pedal
+// goes down (less with a turbo's air, more cold), a petrol's faint haze when it labours; boiling over, steam from the
+// grille.
+void VehicleFx::breathe(float dt, const Vehicle &v, Fx &fx, bool wading)
+{
+    Rng &rng = fx.rng;
+    const Breath &b = breath;
+    const float pedal = fabsf(v.ctl.throttle), warm = clampf(b.heat, 0, 1);
+    soot_ = soot_ * expf(-dt * 2.2f) + (b.diesel ? std::max(0.f, pedal - pedal_was_) * (b.turbo ? 0.5f : 1.f) * (1.5f - 0.5f * warm) : 0.f);
+    pedal_was_ = pedal;
+    if (!b.running) {
+        soot_ = 0;
+        return;
+    }
+    const V3 tail = v.at(exhaust), out = v.v * 0.6f - v.bz * 0.9f;  // (blown back off the pipe, carried on with the truck)
+    const float vapour = (1 - warm) * 0.9f + b.cold * 0.8f;
+    if (vapour > 0.05f && !wading) {
+        emit(rng, vapour * (4.f + 6 * pedal), dt, [&] {
+            fx.emit(FX_SMOKE, tail, out + V3{rng.range(-0.25f, 0.25f), rng.range(0.2f, 0.4f), 0}, rng.range(0.07f, 0.1f), rng.range(0.7f, 1.f) + 0.8f * b.cold,
+                                                                                                     0xEEF0F2, 0.45f + 0.35f * std::min(1.f, vapour), 0.5f);
+        });
+    }
+    if (b.diesel) {
+        const float haze = pedal > 0.6f ? (pedal - 0.6f) * (b.turbo ? 1.5f : 3.f) : 0.f;
+        emit(rng, soot_ * 26 + haze * 5, dt, [&] {
+            fx.emit(FX_SMOKE, tail, out + V3{rng.range(-0.2f, 0.2f), rng.range(0.25f, 0.5f), 0}, rng.range(0.08f, 0.12f), rng.range(1.f, 1.5f),
+                                                                                                    mixhex(0x262422, 0x55524E, rng.f()), 0.75f, 0.55f);
+        });
+    } else if (pedal > 0.7f) {
+        emit(rng, 5 * (pedal - 0.7f), dt, [&] {
+            fx.emit(FX_SMOKE, tail, out + V3{rng.range(-0.2f, 0.2f), 0.25f, 0}, 0.04f, rng.range(0.4f, 0.6f), 0xB8BCC0, 0.4f, 0.25f);
+        });
+    }
+    if (b.heat > 1.12f) {
+        const float k = std::min(1.f, (b.heat - 1.12f) / 0.12f);
+        emit(rng, 3 + 9 * k, dt, [&] {
+            fx.emit(FX_SMOKE, v.at({rng.range(-0.35f, 0.35f), rng.range(0.45f, 0.7f), front_z + 0.05f}), v.v * 0.8f + v.by * rng.range(0.6f, 1.2f) + v.bz * 0.3f,
+                                                                                                          rng.range(0.07f, 0.11f), rng.range(0.7f, 1.1f), 0xF4F6F8, 0.55f + 0.3f * k, 0.6f);
+        });
     }
 }
 
@@ -164,6 +208,13 @@ void VehicleFx::step(float dt, const Vehicle &v, WheelFxWorld &world, Fx &fx, Tr
     for (int k = 0; k < 4; ++k) {
         const VehicleWheel &w = v.wheel[k];
         WheelMark &m = marks_[k];
+        {
+            // the tread over the ground: the patch's own speed, or the tyre spinning in place
+            const float tread = fabsf(w.spin - m.spin_was) * v.spec.radius / std::max(dt, 1e-3f);
+            m.spin_was = w.spin;
+            const float patch = length(v.v + cross(v.w, w.cp - v.p));
+            m.moving = smoothstep(0.15f, 0.8f, std::min(std::max(patch, tread), 30.f));
+        }
         if (!w.contact) {
             m.ok = false;
             continue;
@@ -249,11 +300,7 @@ void VehicleFx::step(float dt, const Vehicle &v, WheelFxWorld &world, Fx &fx, Tr
             fx.emit(FX_DROP, p, v.v * 0.9f + V3{0, -0.4f, 0}, rng.range(0.02f, 0.035f), 1.f, 0xEAF4FA);
         });
     }
-    if (v.ctl.throttle > 0.7f) {  // exhaust: a faint, small, pale puff when it labours
-        emit(rng, 6 * (v.ctl.throttle - 0.7f), dt, [&] {
-            fx.emit(FX_SMOKE, v.at(exhaust), v.v * 0.6f - v.bz * 0.9f + V3{rng.range(-0.2f, 0.2f), 0.25f, 0}, 0.04f, rng.range(0.4f, 0.6f), 0xB4B4B0, 0.5f, 0.25f);
-        });
-    }
+    breathe(dt, v, fx, wading);
     // the antenna's whip: a spring pushed by how the body accelerates and turns
     const float ax = dot(v.accel, v.bx), az = dot(v.accel, v.bz);
     const V3 turn = cross(v.w, v.by);

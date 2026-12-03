@@ -187,9 +187,16 @@ public:
     BodySpot spots[MAX_SPOTS];
     int n_spots = 0;
     float ant_x = 0, ant_z = 0;  // the antenna tip's whip
-    // the body: its half width and where its back is (model), the exhaust
-    float half_w = 0.76f, back_z = -1.92f, track_w = 0.4f;
+    // the body: its half width and where its back and front are (model), the exhaust
+    float half_w = 0.76f, back_z = -1.92f, front_z = 1.88f, track_w = 0.4f;
     V3 exhaust{0.55f, 0.08f, -2.12f};
+    // the engine's breath, as the game sets it each step: what burns in it, how warm it is, how cold the air
+    struct Breath {
+        bool running = true;
+        bool diesel = false, turbo = false;
+        float heat = 1;  // the engine: 0 stone cold, 1 at its working heat, past 1.12 boiling over
+        float cold = 0;  // the air: 0 mild, 1 freezing (its breath shows white)
+    } breath;
 
     void clear();
     // snowing: snow settles on the body; water_y: the water's level where it
@@ -200,8 +207,11 @@ private:
     struct WheelMark {
         V3 l{0, 0, 0}, r{0, 0, 0};
         bool ok = false, was_water = false;
+        float spin_was = 0, moving = 0;  // the wheel's turn last step; how much its tread moves over the ground (0..1)
     } marks_[4];
     float ant_vx_ = 0, ant_vz_ = 0;
+    float pedal_was_ = 0, soot_ = 0;  // the throttle last step; a diesel's soot, owed as the pedal goes down
+    void breathe(float dt, const Vehicle &v, Fx &fx, bool wading);
     void wheel_fx(int k, float dt, const Vehicle &v, WheelFxWorld &world, Fx &fx, Splats &splats, float now);
 };
 

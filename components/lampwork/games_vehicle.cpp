@@ -190,6 +190,7 @@ void Vehicle::step(float dt, VehicleWorld &world)
         // Standing still, a tyre holds where it stands (static friction): a spring to that spot, sideways always
         // and along it as far as the brake holds; without it the forces above only resist motion, and a parked
         // truck crept down a slope. A slip past the spring (or moving off) lets go.
+        bool holding = false;
         if (ctl.throttle == 0 && fabsf(vlon) < 0.3f && fabsf(vlat) < 0.3f) {
             if (!wh.held) {
                 wh.anchor = wh.cp, wh.held = true;
@@ -199,6 +200,7 @@ void Vehicle::step(float dt, VehicleWorld &world)
             if (olon * olon + olat * olat > 0.2f * 0.2f) {
                 wh.anchor = wh.cp;  // it slipped: hold from here
             } else {
+                holding = true;
                 flat += -olat * 60000 - vlat * 4000;
                 if (ctl.brake > 0) {
                     flon += clampf(-olon * 60000 - vlon * 4000, -ctl.brake * s.brake, ctl.brake * s.brake);
@@ -214,6 +216,9 @@ void Vehicle::step(float dt, VehicleWorld &world)
         const float bog_max = 7000 * std::max(0.f, wh.sink - 0.2f), bog = -clampf(vlon * 20000, -bog_max, bog_max);
         const float dem = sqrtf(flat * flat + flon * flon);
         wh.slip = std::max(cap[k] > 0 ? dem / cap[k] : 0, ctl.throttle != 0 && wh.free_spin > 0 ? 1 + wh.free_spin : 0.f);  // (the light wheel spinning: slipping)
+        if (holding) {  // (held where it stands, the spring's pull on a lightly loaded tyre is no slide: nothing thrown, dug or shown red)
+            wh.slip = std::min(wh.slip, 0.5f);
+        }
         if (dem > cap[k] && dem > 0) {
             const float kinetic = 1 - 0.15f * clampf((dem / cap[k] - 1) * 2, 0, 1);  // sliding grips a little less than rolling: a slide stays loose
             flat *= cap[k] * kinetic / dem;
