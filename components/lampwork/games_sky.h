@@ -40,6 +40,13 @@ public:
     {
         profile_ = p, ctx_ = ctx;
     }
+    // The same, all four layers in one call (out: far, near, landmark or -1 without landmarks, its snowline or 9
+    // where there is none): one call a column, not four. Used when set; set_profile's p stays the fallback.
+    using Profile4 = void (*)(void *ctx, float azimuth, bool landmarks, float out[4]);
+    void set_profile4(Profile4 p4)
+    {
+        profile4_ = p4;
+    }
     void make_clouds(uint32_t seed, int count);
     // Where the land will surely cover the sky: per 2-pixel column (W / 2), the
     // elevation (as the sky measures it) below which nothing need be drawn.
@@ -51,8 +58,11 @@ public:
     void draw(uint16_t *fb, const Camera &cam, const Light &light, const SkyStyle &style, float time);
     int64_t us[2] = {};  // with a clock: time in the gradient and ridges, and in the clouds (added up)
 
+    int tables_made = 0;  // (how often the colour tables were made again: the style changed)
+
 private:
     Profile profile_ = nullptr;
+    Profile4 profile4_ = nullptr;
     const float *cover_ = nullptr;
     void *ctx_ = nullptr;
     struct Cloud {
@@ -62,6 +72,16 @@ private:
     float pf_[W / 2 + 1], pn_[W / 2 + 1], pl_[W / 2 + 1];
     float psl_[W / 2 + 1];  // the landmark's snowline in this column
     float warm_[W / 2 + 1];  // per block column: how much of the low sun's glow (0..1)
+    float top_[W / 2 + 1];   // per block column: the highest of its ridge lines (sky above it)
+    float col_a_[W / 2 + 1]; // per block column: its ray's slope across the view (the block loop's a)
+    // what this frame's colour tables were made from: made again only when it changes
+    struct TableKey {
+        C3 haze, zenith, near_hills, far_hills, glow, dusk_glow, landmark;
+        float face_glow, snow_caps, dusk_k;
+        bool landmarks, warm;
+        bool operator==(const TableKey &o) const;
+    } tables_key_{};
+    bool tables_set_ = false;
     static constexpr int WARM_LV = 6;  // the low sun's glow in sixths (dithered between neighbours: no bands, no dots)
     uint16_t lut_[128 + 32 + 32 + 128 + WARM_LV * 128 + 2 * 32];  // this frame's colours: the sky, the near and far ridges, the sky half a step up (dither), the sky in each level of the sun's glow, the far landmarks
     struct Star {

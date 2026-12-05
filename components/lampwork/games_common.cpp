@@ -190,8 +190,11 @@ void glow(uint16_t *fb, float cx, float cy, float r, uint16_t color, float core,
         }
         return;
     }
-    const int x1 = std::max(0, int(cx - r)), x2 = std::min(W - 1, int(cx + r));
-    const int y1 = std::max(0, int(cy - r)), y2 = std::min(H - 1, int(cy + r));
+    // (past d2 = 1 - 1/sqrt(32) = 0.8232, int(k * 32) is 0 and nothing is added: the box only as wide as what shows,
+    // 0.9074 r and a pixel's margin, or the core if that is wider)
+    const float rv = r * std::max(0.9074f, core) + 1;
+    const int x1 = std::max(0, int(cx - std::min(r, rv))), x2 = std::min(W - 1, int(cx + std::min(r, rv)));
+    const int y1 = std::max(0, int(cy - std::min(r, rv))), y2 = std::min(H - 1, int(cy + std::min(r, rv)));
     const float inv = 1.0f / (r * r), c2 = core * core;
     for (int y = y1; y <= y2; ++y) {
         const float dy = float(y) + 0.5f - cy;
