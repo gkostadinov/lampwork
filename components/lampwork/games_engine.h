@@ -203,6 +203,12 @@ public:
     {
         return nullptr;
     }
+    // Asked after step(): render() would draw the frame it drew last (a card or a map up, nothing behind it
+    // moving), so the app may keep that one.
+    virtual bool still() const
+    {
+        return false;
+    }
     // Progress kept between runs: the game's blob (at most capacity bytes;
     // returns its size, 0: nothing to keep), and back (after reset(), for a
     // played run; false: not taken, the run starts afresh).
