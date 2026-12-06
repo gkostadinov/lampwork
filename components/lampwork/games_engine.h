@@ -31,6 +31,14 @@ enum : uint32_t {
     EV_FANFARE = 1u << 11,   // a big step: a trail run, a cabin open again, a pass open, a truck (with EV_LEVEL)
     EV_SHIMMER = 1u << 12,   // a treasure: a meteorite out (with EV_LEVEL)
     EV_THUNDER = 1u << 13,   // thunder: a storm's lightning heard
+    EV_RUMBLE = 1u << 14,    // the thunder far off (with EV_THUNDER): a low rumble, not a crack
+    EV_STAR = 1u << 15,      // a falling star came down (with EV_POWER for apps that know only that)
+    EV_RADIO = 1u << 16,     // a radio call (with EV_POWER)
+    EV_WRECK = 1u << 17,     // the vehicle wrecked: its engine dies (a clank)
+    EV_CRANK = 1u << 18,     // the engine started again (the starter, then its catch): fuel back after running dry, a repair
+    EV_AHEAD = 1u << 19,     // a run's flag passed ahead of the ghost raced (with EV_PICKUP)
+    EV_BEHIND = 1u << 20,    // a run's flag passed behind the ghost (with EV_PICKUP)
+    EV_CALL = 1u << 21,      // an animal heard: its call, or one bolting (Hud::call, Hud::call_level)
 };
 
 // Steering in -1..1 (x right, y forward or up the screen) from a finger or a
@@ -146,21 +154,35 @@ struct Hud {
     // app hums on the speaker while the game is played (-1: none); with a
     // winch motor's whine and the grit of spinning tyres, 0..1.
     float engine = -1, engine_load = 0, engine_whine = 0, engine_slip = 0;
+    // Its firings missed, 0..1: the fuel all but gone (a stumble), the engine coughing as it stalls (below its idle,
+    // engine falling to 0 before it is -1).
+    float engine_miss = 0;
     uint8_t engine_kind = 0;  // its voice (games_audio.h's AudioState::engine_kind): which engine the truck has
     // How near the vehicle is to rolling over, 0..1 (Ridgeback's truck: its worst lean, roll or pitch, from 24
     // degrees to 38, where its tilt gauge blinks red), for the app's lights; 0 for a game without one.
     float tip = 0;
     bool reversing = false;  // the vehicle driven backwards (its reversing lamps lit)
     float jolt = 0;          // the vehicle shaken (rough ground, a knock, a landing), 0..1, for the app's rumble
+    float thud = 0;          // this step's landing (EV_THUD), how hard, 0..1 (by its air time or its blow): the motor's strength
     // The world's sound bed while the game is played, 0..1 each: wind (with its
-    // gusts), rain, birds (day, woods), crickets (night).
+    // gusts), rain, birds (the day's small life: the woods' birds, the desert's
+    // insects), crickets (night); and whose bed (0 the woods, 1 the desert, 2 the
+    // snow: games_audio.h's AudioState::land).
     float ambient_wind = 0, ambient_rain = 0, ambient_birds = 0, ambient_crickets = 0;
+    uint8_t ambient_land = 0;
+    // An animal heard this step (EV_CALL): its call or its bolting (games_audio.h's Call) and how near, 0..1 (1 within
+    // 18 m, about 0.18 at 100 m).
+    uint8_t call = 0;
+    float call_level = 0;
     // Round the truck, 0..1: its tyres rolling (crunch) and on what (ground: games_audio.h's AudioState),
     // water at the wheels, a winch reeling and its cable's strain; the music's mood (0 none, 1 the open land,
     // 2 a camp, 3 night, 4 a moment: a summit's view, a cabin reopened; 5 a swell, a lesser opening on the way;
     // 6 the title's, its tunes round the keys) and key (whose tunes, 0..3).
     float crunch = 0, wade = 0, reel = 0, strain = 0;
     uint8_t ground = 0, music = 0, key = 0;
+    // A run under way (Ridgeback's trail runs): the music's soft bass pulse, its pace by the truck's speed (0 none;
+    // else 0.01 stopped .. 1 at its top speed).
+    float pulse = 0;
     // A view the game wants seen bare (Ridgeback's summits), 0..1: past 0.5 the app hides its words, meters and
     // buttons (a tap anywhere is then the game's tap), and shows title large across the lower frame with
     // subtitle under it, when given.
