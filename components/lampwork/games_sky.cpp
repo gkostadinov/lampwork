@@ -150,7 +150,9 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
     const float f_over = front.top + 0.06f + 6 / ((SKY_N - 1) / (E1 - E0));  // (above its highest top: none of it)
     const TableKey key{st.haze,      st.zenith,    st.near_hills, st.far_hills, st.glow,      st.dusk_glow, st.landmark, front_q ? st.front : C3{},
                        st.face_glow, st.snow_caps, st.dusk_k,     st.landmarks, warm,         front_q,      flash_q};
-    if (!tables_set_ || !(key == tables_key_)) {  // (the colour tables: made again only when what they are made from changes)
+    // (the colour tables: made again only when what they are made from has moved further than they would show; at dawn
+    // and dusk the light changes every frame, by that much only a few times a second)
+    if (!tables_set_ || !key.close_to(tables_key_)) {
         tables_key_ = key, tables_set_ = true;
         ++tables_made;
         make_tables(st, front, warm, front_q);
@@ -289,13 +291,17 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
 }  // namespace games
 
 namespace games {
-bool Sky::TableKey::operator==(const TableKey &o) const
+bool Sky::TableKey::close_to(const TableKey &o) const
 {
-    auto eq = [](C3 a, C3 b) {
-        return a.r == b.r && a.g == b.g && a.b == b.b;
+    auto eq = [](C3 a, C3 b) {  // (each within 2 of its 255: half a step of the 565 green, a quarter of the red and blue)
+        return fabsf(a.r - b.r) < 2 && fabsf(a.g - b.g) < 2 && fabsf(a.b - b.b) < 2;
+    };
+    auto eq_k = [](float a, float b) {  // (a share within a 64th)
+        return fabsf(a - b) < 1.f / 64;
     };
     return eq(haze, o.haze) && eq(zenith, o.zenith) && eq(near_hills, o.near_hills) && eq(far_hills, o.far_hills) && eq(glow, o.glow) &&
-           eq(dusk_glow, o.dusk_glow) && eq(landmark, o.landmark) && eq(front, o.front) && face_glow == o.face_glow && snow_caps == o.snow_caps &&
-           dusk_k == o.dusk_k && landmarks == o.landmarks && warm == o.warm && front_q == o.front_q && flash_q == o.flash_q;
+           eq(dusk_glow, o.dusk_glow) && eq(landmark, o.landmark) && eq(front, o.front) && eq_k(face_glow, o.face_glow) &&
+           eq_k(snow_caps, o.snow_caps) && eq_k(dusk_k, o.dusk_k) && landmarks == o.landmarks && warm == o.warm && front_q == o.front_q &&
+           flash_q == o.flash_q;
 }
 }  // namespace games

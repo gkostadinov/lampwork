@@ -89,7 +89,7 @@ private:
         float face_glow, snow_caps, dusk_k;
         bool landmarks, warm;
         int front_q, flash_q;  // (a front's nearness in 24ths, its lightning in quarters: 0 none)
-        bool operator==(const TableKey &o) const;
+        bool close_to(const TableKey &o) const;  // (no further from o than the tables would show)
     } tables_key_{};
     bool tables_set_ = false;
     static constexpr int WARM_LV = 6;  // the low sun's glow in sixths (dithered between neighbours: no bands, no dots)
