@@ -770,7 +770,7 @@ int32_t Mixer::sample()
         if (pulse_env_ > 0) {
             const uint32_t ph = pulse_tone_ += g_.pulse_hz;
             const int32_t s = (sine_[ph >> 24] / 2 + ((sine_[(ph * 2) >> 24] * 230 + sine_[(ph * 3) >> 24] * 230 + sine_[(ph * 4) >> 24] * 192 +
-                                                     sine_[(ph * 5) >> 24] * 154 + sine_[(ph * 6) >> 24] * 115) >> 8)) / 3;
+                                                       sine_[(ph * 5) >> 24] * 154 + sine_[(ph * 6) >> 24] * 115) >> 8)) / 3;
             out += (s * g_.pulse >> 15) * pulse_env_ >> 12;
             pulse_env_ -= (pulse_env_ >> 10) + 1;  // (~35 ms)
         }
