@@ -38,6 +38,7 @@ enum : uint32_t {
     EV_CRANK = 1u << 18,     // the engine started again (the starter, then its catch): fuel back after running dry, a repair
     EV_AHEAD = 1u << 19,     // a run's flag passed ahead of the ghost raced (with EV_PICKUP)
     EV_BEHIND = 1u << 20,    // a run's flag passed behind the ghost (with EV_PICKUP)
+    EV_CALL = 1u << 21,      // an animal heard: its call, or one bolting (Hud::call, Hud::call_level)
 };
 
 // Steering in -1..1 (x right, y forward or up the screen) from a finger or a
@@ -164,8 +165,15 @@ struct Hud {
     float jolt = 0;          // the vehicle shaken (rough ground, a knock, a landing), 0..1, for the app's rumble
     float thud = 0;          // this step's landing (EV_THUD), how hard, 0..1 (by its air time or its blow): the motor's strength
     // The world's sound bed while the game is played, 0..1 each: wind (with its
-    // gusts), rain, birds (day, woods), crickets (night).
+    // gusts), rain, birds (the day's small life: the woods' birds, the desert's
+    // insects), crickets (night); and whose bed (0 the woods, 1 the desert, 2 the
+    // snow: games_audio.h's AudioState::land).
     float ambient_wind = 0, ambient_rain = 0, ambient_birds = 0, ambient_crickets = 0;
+    uint8_t ambient_land = 0;
+    // An animal heard this step (EV_CALL): its call or its bolting (games_audio.h's Call) and how near, 0..1 (1 within
+    // 18 m, about 0.18 at 100 m).
+    uint8_t call = 0;
+    float call_level = 0;
     // Round the truck, 0..1: its tyres rolling (crunch) and on what (ground: games_audio.h's AudioState),
     // water at the wheels, a winch reeling and its cable's strain; the music's mood (0 none, 1 the open land,
     // 2 a camp, 3 night, 4 a moment: a summit's view, a cabin reopened; 5 a swell, a lesser opening on the way;

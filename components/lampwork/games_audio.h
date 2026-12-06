@@ -3,9 +3,10 @@
 // (short tunes of gliding notes and noise, two at once), a running engine
 // (revs, load, a winch's whine, the tyres' slip), what is under the tyres (a
 // crunch by surface, a slosh in water), a winch's ratchet and creak, the
-// world's bed (wind, rain's drops, birds, crickets) and a sparse music of
-// plucked notes, all summed and softly limited. Integer maths in the sample
-// loop.
+// world's bed (wind, rain's drops, birds, crickets; the desert's insects and a
+// hawk far off, the snow's sifting and creaks), animals heard about (on a
+// voice of their own) and a sparse music of plucked notes, all summed and
+// softly limited. Integer maths in the sample loop.
 //
 // Plain C++17 (no RTOS calls): the app's audio task owns a Mixer, gives it the
 // state a few times a second or more (set), cues effects (play) and calls
@@ -35,6 +36,21 @@ enum Sound : uint8_t {
     SND_COUNT
 };
 
+// The land's calls (Mixer::call()), on a voice of their own under the effects: an animal heard, near or far off; one
+// bolting. A game sends the first seven; the bed makes the rest itself.
+enum Call : uint8_t {
+    CALL_DEER,    // a red deer's bark: short and hoarse
+    CALL_FOX,     // a fox's yelps: three, high and rough
+    CALL_BOAR,    // a wild boar's grunts
+    CALL_COYOTE,  // a coyote's yips, then a short howl
+    CALL_GOAT,    // a goat's bleat, wavering
+    CALL_HOOVES,  // one bolting: a snort, then hooves galloping off
+    CALL_PATTER,  // a small one bolting: quick light feet
+    CALL_HAWK,    // the desert's by day: a hawk far off, a thin scream falling
+    CALL_CREAK,   // the snow's: a tree creaking in the cold wind
+    CALL_COUNT
+};
+
 // What sounds now, 0..1 unless said.
 struct AudioState {
     bool engine = false;
@@ -43,7 +59,10 @@ struct AudioState {
     uint8_t engine_kind = 0;  // its voice: 0 a straight six, 1 a four, 2 a V8, 3 a turbo four, 4 a diesel six, 5 a V6
     uint8_t engine_tier = 0;  // its upgrades: 1 ported (it breathes louder), 2 bigger (deeper, stronger), 3 a turbo (its whistle)
     bool bed = false;
-    float wind = 0, rain = 0, birds = 0, crickets = 0;
+    float wind = 0, rain = 0, birds = 0, crickets = 0;  // (birds: the day's small life, by the land)
+    // whose bed: 0 the woods (birds singing by day), 1 the desert (its dry insects by day, a hawk far off now and then),
+    // 2 the snow (a cold wind: snow sifting in its gusts, a whistle, a tree creaking now and then)
+    uint8_t land = 0;
     float crunch = 0;    // the tyres rolling (by speed)
     uint8_t ground = 0;  // on what: 0 nothing, 1 rock, 2 dirt, 3 mud, 4 sand, 5 snow, 6 ice, 7 grass
     float wade = 0;      // water at the wheels while moving
@@ -70,6 +89,10 @@ public:
     // stale after 0.6 s); a weightier one than a playing one cuts that one short (a 4 ms fade). The weights: RANK.
     void play(Sound s);
     bool sounding(Sound s) const;  // playing (not being cut short) or waiting its turn
+    // An animal's call (or one bolting) at a level (0..256: how near), on a voice of its own under the effects: one at
+    // a time, a nearer one in place of the one playing (a 4 ms fade). The bed's own (a hawk, a creak) come by themselves.
+    void call(Call c, int level);
+    bool calling(Call c) const;  // that call playing now
     void set(const AudioState &s);
     // Anything still sounding or fading out (the app may close the speaker when not).
     bool busy() const;
@@ -82,7 +105,8 @@ public:
         // 0 tone, 1 noise, 2 low noise (a thump's body), 3 a low tone heard through its 2nd to 4th harmonics (a small
         // speaker gives back little under 300 Hz: the ear hears the low note in them), 4 a mid-range hit (a short band
         // of noise, ~500 Hz to 2 kHz, at a low sound's start), 5 a far rumble (noise under ~500 Hz, dull: no crack, no
-        // hiss), 6 a pure tone (a whistle), 7 struck metal (the tone and a partial at 2.75 times it, dying first)
+        // hiss), 6 a pure tone (a whistle), 7 struck metal (the tone and a partial at 2.75 times it, dying first), 8 a rough
+        // tone (a sawtooth, its pitch jittered: a grunt, a bleat, a creak)
         uint8_t kind;
     };
     struct Effect {
@@ -92,12 +116,15 @@ public:
 
 private:
     static const Effect EFFECTS[SND_COUNT];
+    static const Effect CALLS[CALL_COUNT];
     struct Gains {  // each layer's gains for this chunk (worked out in control(), used per sample)
         uint32_t e_step, w_step, e_res_step[2], t_step;
         int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;
         int32_t drops, drop, pour;  // rain: a drop's chance every 16 samples (of 65536), its level, the hiss under them (a downpour's)
         int32_t shush;        // sand: its shush (of 256), swelling as the wheels spin
         int32_t whine;        // the winch motor's whine (0..255), ducked as the cable strains
+        int32_t bugs, sift;   // the desert's insects; the snow's sifting (and its wind's whistle, a part of it)
+        uint32_t whistle_step;
         int32_t pulse;        // a run's pulse: its level
         uint32_t pulse_step, pulse_hz;  // (its beat's phase step, of 2^32 a beat; its tone's)
         int32_t w_open;  // how far the wind's band opens (its filter's step, of 256), with the gust
@@ -116,7 +143,9 @@ private:
         int32_t lp = 0, lp2 = 0;
         int32_t bright = 256;  // a low tone's harmonics (of 256): they die away first, the low note under them
         uint8_t sound = 0;
-        int32_t cut = 0;  // cut short for a weightier one: its fade's samples left
+        int32_t cut = 0;     // cut short for a weightier one: its fade's samples left
+        int32_t gain = 256;  // (of 256: a call's, by how near)
+        int32_t amp = 0;     // (its note's level now, by the effects' level and its gain: worked out every 32 samples)
     };
     struct Pluck {  // a music note ringing out
         uint32_t phase = 0, step = 0;
@@ -130,7 +159,9 @@ private:
     AudioState st_;
     int16_t sine_[256];
     uint32_t rnd_ = 0x9E3779B9u;
-    Voice voice_[2];
+    static constexpr int CALL_VOICE = 2;
+    Voice voice_[3];  // two for the effects; the third the land's calls (sound: its Call)
+    int call_next_ = -1, call_next_gain_ = 0;  // (a nearer call, waiting for the one playing to fade)
     int queued_ = -1, queued_wait_ = 0;  // (the one waiting, and how long it has: samples)
     // the engine: its cylinders firing in their order through the cycle (two turns of the crank), each firing a pulse
     // into its bank's pipe (a V's two banks, each its own ring); breath, a diesel's clatter, a turbo's whistle and its
@@ -149,6 +180,8 @@ private:
     int32_t drop_env_ = 0;  // a raindrop's tick
     uint32_t drop_phase_ = 0, drop_step_ = 0;
     uint32_t chirp_phase_ = 0, f0_ = 0, f1_ = 0, cricket_t_ = 0, cricket_phase_ = 0;
+    int32_t i_lp_ = 0, bugs_ = 0, bugs_to_ = 0, bugs_wait_ = 0, land_wait_ = 2000;  // (the lands' own: their next call, in chunks)
+    uint32_t bug_phase_ = 0, whistle_phase_ = 0;
     // the tyres, the water, the winch
     int32_t crunch_ = 0, wade_ = 0, reel_ = 0, strain_ = 0, hiss_ = 0, pump_ = 0, slip_ = 0;
     uint32_t pump_phase_ = 0, pump_lfo_ = 0;
@@ -182,6 +215,7 @@ private:
     }
     void control();  // every 512 samples: levels eased, gusts, birds, music phrases
     void start_voice(Voice &v, int sound);
+    void start_call(int c, int32_t gain);
     void pluck(float hz, int level, float ring_s, int bar = 0);
     int32_t sample();
     int32_t plucks();  // the music's notes ringing (while any is: plucks_live_)

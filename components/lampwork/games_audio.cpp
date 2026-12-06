@@ -54,8 +54,8 @@ constexpr int NLAYOUTS = int(sizeof(LAYOUTS) / sizeof(LAYOUTS[0]));
 }  // namespace
 
 // The effects: notes (f0, f1 Hz, ms, level %, kind: 0 tone, 1 noise, 2 low noise, 3 a low tone and its harmonics,
-// 4 a mid-range hit, 5 a far rumble, 6 a pure tone, 7 struck metal). The low ones start with a hit and ring through
-// their harmonics: a small speaker gives back little under 300 Hz.
+// 4 a mid-range hit, 5 a far rumble, 6 a pure tone, 7 struck metal, 8 a rough tone). The low ones start with a hit
+// and ring through their harmonics: a small speaker gives back little under 300 Hz.
 #define NOTES static const Mixer::Note
 NOTES FX_PICKUP[] = {{880, 1320, 55, 100, 0}, {1760, 1760, 45, 100, 0}};
 NOTES FX_HIT[] = {{0, 0, 80, 100, 1}, {290, 85, 150, 100, 3}};
@@ -90,6 +90,30 @@ NOTES FX_CRANK[] = {{0, 0, 12, 60, 4}, {230, 175, 60, 75, 3}, {175, 230, 50, 55,
 // (a run's flag against the ghost: ahead, a chime rising; behind, one falling; in the music's key)
 NOTES FX_AHEAD[] = {{659, 659, 70, 75, 0}, {784, 784, 70, 80, 0}, {1047, 1047, 150, 85, 0}};
 NOTES FX_BEHIND[] = {{988, 988, 80, 70, 0}, {784, 784, 80, 65, 0}, {587, 587, 170, 60, 0}};
+// The land's calls, as the effects' notes. Animals: a red deer's bark (a breath, then a hoarse drop), a fox's three
+// yelps, a boar's grunts (low and rough, heard in their harmonics), a coyote's yips and its short howl, a goat's bleat
+// wavering; one bolting: a snort, then hooves galloping off (three beats a stride, fading), a small one's quick feet.
+// The land's own: a hawk's thin scream falling, far off; a tree creaking in the wind.
+NOTES CALL_DEER_N[] = {{0, 0, 14, 55, 4}, {460, 330, 120, 75, 8}, {330, 300, 60, 35, 8}};
+NOTES CALL_FOX_N[] = {{720, 980, 80, 65, 8}, {0, 0, 110, 0, 0}, {740, 1000, 80, 60, 8}, {0, 0, 120, 0, 0}, {700, 940, 100, 55, 8}};
+NOTES CALL_BOAR_N[] = {{0, 0, 10, 40, 4}, {175, 130, 150, 85, 8}, {0, 0, 140, 0, 0}, {165, 125, 120, 70, 8}, {0, 0, 160, 0, 0}, {160, 120, 100, 55, 8}};
+NOTES CALL_COYOTE_N[] = {{600, 1150, 60, 60, 0}, {0, 0, 70, 0, 0}, {650, 1200, 60, 60, 0}, {0, 0, 70, 0, 0}, {700, 1250, 60, 60, 0}, {0, 0, 90, 0, 0},
+    {850, 1250, 150, 65, 0}, {1250, 1180, 250, 60, 0}, {1180, 820, 200, 50, 0}
+};
+NOTES CALL_GOAT_N[] = {{0, 0, 8, 30, 4}, {540, 580, 60, 70, 8}, {580, 520, 60, 70, 8}, {520, 575, 60, 68, 8}, {575, 515, 60, 64, 8}, {515, 560, 70, 58, 8},
+    {560, 480, 110, 45, 8}
+};
+NOTES CALL_HOOVES_N[] = {{0, 0, 90, 55, 4}, {0, 0, 60, 0, 0},
+    {0, 0, 14, 60, 4}, {0, 0, 60, 0, 0}, {0, 0, 14, 60, 4}, {0, 0, 50, 0, 0}, {0, 0, 22, 70, 2}, {0, 0, 160, 0, 0},
+    {0, 0, 14, 48, 4}, {0, 0, 60, 0, 0}, {0, 0, 14, 48, 4}, {0, 0, 50, 0, 0}, {0, 0, 22, 56, 2}, {0, 0, 160, 0, 0},
+    {0, 0, 14, 36, 4}, {0, 0, 60, 0, 0}, {0, 0, 14, 36, 4}, {0, 0, 50, 0, 0}, {0, 0, 22, 42, 2}, {0, 0, 160, 0, 0},
+    {0, 0, 14, 24, 4}, {0, 0, 60, 0, 0}, {0, 0, 14, 24, 4}, {0, 0, 50, 0, 0}, {0, 0, 22, 28, 2}
+};
+NOTES CALL_PATTER_N[] = {{0, 0, 8, 40, 4}, {0, 0, 55, 0, 0}, {0, 0, 8, 38, 4}, {0, 0, 50, 0, 0}, {0, 0, 8, 34, 4}, {0, 0, 55, 0, 0}, {0, 0, 8, 30, 4},
+    {0, 0, 50, 0, 0}, {0, 0, 8, 25, 4}, {0, 0, 55, 0, 0}, {0, 0, 8, 20, 4}, {0, 0, 50, 0, 0}, {0, 0, 8, 15, 4}
+};
+NOTES CALL_HAWK_N[] = {{1900, 2600, 110, 45, 0}, {2600, 2500, 120, 50, 0}, {2500, 1750, 650, 40, 0}};
+NOTES CALL_CREAK_N[] = {{240, 205, 380, 55, 8}, {0, 0, 140, 0, 0}, {215, 250, 240, 40, 8}};
 #undef NOTES
 #define FX(notes) {notes, int(sizeof(notes) / sizeof(notes[0]))}
 const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(FX_LEVEL), FX(FX_OVER), FX(FX_POWER), FX(FX_WARN), FX(FX_START),
@@ -97,6 +121,9 @@ const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(F
                                                  FX(FX_RUMBLE), FX(FX_STAR), FX(FX_RADIO), FX(FX_WRECK), FX(FX_CRANK), FX(FX_AHEAD),
                                                  FX(FX_BEHIND)
                                                 };
+const Mixer::Effect Mixer::CALLS[CALL_COUNT] = {FX(CALL_DEER_N), FX(CALL_FOX_N), FX(CALL_BOAR_N), FX(CALL_COYOTE_N), FX(CALL_GOAT_N), FX(CALL_HOOVES_N),
+                                                FX(CALL_PATTER_N), FX(CALL_HAWK_N), FX(CALL_CREAK_N)
+                                               };
 #undef FX
 // Each effect's weight: what tells the driver most about the run comes first (the run over, damage, a big step, a
 // hard landing), then what the truck does (a splash, the hook), then the world (thunder), then news and chimes.
@@ -142,9 +169,9 @@ void Mixer::play(Sound s)
     if (s >= SND_COUNT || !amp_) {
         return;
     }
-    for (Voice &v : voice_) {
-        if (!v.fx) {
-            start_voice(v, s);
+    for (int i = 0; i < CALL_VOICE; ++i) {
+        if (!voice_[i].fx) {
+            start_voice(voice_[i], s);
             return;
         }
     }
@@ -155,21 +182,49 @@ void Mixer::play(Sound s)
     queued_ = s, queued_wait_ = 0;
     // weightier than one playing: that one is cut short (the lighter of the two; none while one is being cut already)
     Voice *light = &voice_[0];
-    for (Voice &v : voice_) {
-        if (v.cut) {
+    for (int i = 0; i < CALL_VOICE; ++i) {
+        if (voice_[i].cut) {
             return;
         }
-        light = RANK[v.sound] < RANK[light->sound] ? &v : light;
+        light = RANK[voice_[i].sound] < RANK[light->sound] ? &voice_[i] : light;
     }
     if (RANK[s] > RANK[light->sound]) {
         light->cut = CUT;
     }
 }
 
+void Mixer::call(Call c, int level)
+{
+    if (c >= CALL_COUNT || !amp_ || level <= 0) {
+        return;
+    }
+    const int32_t gain = std::min(level, 256) * 2 / 5;  // (under the effects: one near by about as loud as a bird's song)
+    Voice &v = voice_[CALL_VOICE];
+    if (!v.fx) {
+        start_call(c, gain);
+    } else if (gain > (v.cut ? call_next_gain_ : v.gain)) {  // a nearer one: the one playing fades, then this
+        v.cut = v.cut ? v.cut : CUT, call_next_ = c, call_next_gain_ = gain;
+    }
+}
+
+bool Mixer::calling(Call c) const
+{
+    const Voice &v = voice_[CALL_VOICE];
+    return v.fx && !v.cut && v.sound == c;
+}
+
+void Mixer::start_call(int c, int32_t gain)
+{
+    Voice &v = voice_[CALL_VOICE];
+    v = Voice{};
+    v.fx = &CALLS[c], v.sound = uint8_t(c), v.gain = gain;
+    v.frames = std::max<uint32_t>(1, RATE * v.fx->notes[0].ms / 1000);
+}
+
 bool Mixer::sounding(Sound s) const
 {
-    for (const Voice &v : voice_) {
-        if (v.fx && !v.cut && v.sound == s) {
+    for (int i = 0; i < CALL_VOICE; ++i) {
+        if (voice_[i].fx && !voice_[i].cut && voice_[i].sound == s) {
             return true;
         }
     }
@@ -192,7 +247,7 @@ void Mixer::set(const AudioState &s)
 
 bool Mixer::busy() const
 {
-    if (voice_[0].fx || voice_[1].fx || e_gain_ > 0 || b_gain_ > 0 || crunch_ > 0 || wade_ > 0 || reel_ > 0 || strain_ > 0 || hiss_ > 0 || pump_ > 0 || click_env_ > 0 ||
+    if (voice_[0].fx || voice_[1].fx || voice_[2].fx || e_gain_ > 0 || b_gain_ > 0 || crunch_ > 0 || wade_ > 0 || reel_ > 0 || strain_ > 0 || hiss_ > 0 || pump_ > 0 || click_env_ > 0 ||
             creak_env_ > 0 || suck_env_ > 0 || drone_gain_ > 0 || pulse_gain_ > 0) {
         return true;
     }
@@ -310,7 +365,7 @@ void Mixer::control()
     const int32_t gd = gust_to_ - gust_;
     gust_ += gd / 28 + (gd > 0) - (gd < 0);
     g_.w_open = 20 + 52 * gust_ / 255;  // (about 600 Hz in a lull to 2.1 kHz at a gust's height: a whoosh, not a hum)
-    if (s.bed && !chirps_ && birds_ && int32_t(next() % 1000) < birds_ / 5) {  // a bird: a phrase of 2-5 notes
+    if (s.bed && s.land == 0 && !chirps_ && birds_ && int32_t(next() % 1000) < birds_ / 5) {  // a bird: a phrase of 2-5 notes
         chirps_ = 2 + int(next() % 4), note_t_ = 0, gap_ = 0;
         note_len_ = 1700 + int(next() % 1200);
         f0_ = 2600 + next() % 1500, f1_ = 2400 + next() % 1900;
@@ -321,6 +376,24 @@ void Mixer::control()
     g_.pour = amp_ * std::max<int32_t>(0, rain_ - 150) / 105;     // (a hiss only past 0.6: a downpour)
     g_.birds = amp_ * birds_ / 255;
     g_.crickets = amp_ * crickets_ / 255;
+    // the lands' own: the desert's insects by day (a dry buzz swelling and dying away over seconds, now and then
+    // still) and a hawk far off now and then; the snow's wind sifting snow in its gusts, whistling thin, a tree creaking
+    const int land = s.bed ? s.land : 0;
+    if (--bugs_wait_ <= 0) {
+        bugs_to_ = next() % 3 == 0 ? 0 : 90 + int32_t(next() % 166), bugs_wait_ = 190 + int32_t(next() % 380);
+    }
+    bugs_ += (bugs_to_ - bugs_) / 32 + (bugs_to_ > bugs_) - (bugs_to_ < bugs_);
+    g_.bugs = land == 1 ? amp_ * birds_ / 255 * bugs_ / 255 : 0;
+    g_.sift = land == 2 ? amp_ * wind_ / 255 * gust_ / 255 * gust_ / 255 : 0;
+    g_.whistle_step = uint32_t(560 + 2 * gust_) * HZ;  // (rising with the gust)
+    if (--land_wait_ <= 0) {
+        if (land == 1 && birds_ > 0) {  // (every 45 s to 2 minutes)
+            call(CALL_HAWK, 50 + int(next() % 40));
+        } else if (land == 2 && wind_ > 0) {  // (every 8 to 25 s; louder in a gust)
+            call(CALL_CREAK, 70 + int(gust_ / 2));
+        }
+        land_wait_ = land == 1 ? 4200 + int32_t(next() % 7000) : 750 + int32_t(next() % 1600);
+    }
     // under the tyres, the water, the winch (each eased: no clicks when they start or stop)
     crunch_ += (lvl(s.crunch) - crunch_) / 3;
     slip_ += (slip - slip_) / 3;
@@ -538,7 +611,7 @@ int32_t Mixer::sample()
         e_gain_ += e_gain_ < e_target ? 2 : e_gain_ > e_target ? -2 : 0;
         out += e * e_gain_ >> 12;
     }
-    // the effects: two voices
+    // the effects (two voices), and the land's calls (a voice of their own, under them)
     for (Voice &v : voice_) {
         if (!v.fx) {
             continue;
@@ -548,6 +621,7 @@ int32_t Mixer::sample()
             const uint32_t hz = nt.f0 + uint32_t((int32_t(nt.f1) - int32_t(nt.f0)) * int32_t(v.done) / int32_t(v.frames));
             v.step = uint32_t((uint64_t(hz) * v.tune >> 16) * HZ);
             v.bright = 256 - int32_t(128 * v.done / v.frames);
+            v.amp = amp_ * nt.level / 100 * v.gain >> 8;
         }
         v.phase += v.step;
         int32_t x;
@@ -580,6 +654,10 @@ int32_t Mixer::sample()
             v.phase2 += (v.step >> 2) * 11;
             x = (sine_[v.phase >> 24] * 3 + (sine_[v.phase2 >> 24] * 2 * (v.bright - 128) >> 7)) / 5;
             break;
+        case 8:  // a rough tone: a sawtooth, its pitch jittered by the noise, about its note (a grunt, a bleat, a creak)
+            v.phase += uint32_t(n * 64);
+            x = (int32_t(v.phase >> 16) - 32768) * 3 / 4;
+            break;
         default:
             x = sine_[v.phase >> 24] + sine_[(v.phase * 3) >> 24] / 3;
         }
@@ -590,7 +668,7 @@ int32_t Mixer::sample()
             env = env * v.cut / CUT;
             over = --v.cut == 0;
         }
-        out += ((x * (amp_ * nt.level / 100)) >> 15) * env >> 12;
+        out += ((x * v.amp) >> 15) * env >> 12;
         if (!over && ++v.done >= v.frames) {
             v.done = 0;
             if (++v.note >= v.fx->count) {
@@ -599,7 +677,13 @@ int32_t Mixer::sample()
                 v.frames = std::max<uint32_t>(1, RATE * v.fx->notes[v.note].ms / 1000);
             }
         }
-        if (over) {
+        if (over && &v == &voice_[CALL_VOICE]) {  // (a call over: a nearer one waiting, if any)
+            v.fx = nullptr, v.cut = 0;
+            if (call_next_ >= 0) {
+                start_call(call_next_, call_next_gain_);
+                call_next_ = -1;
+            }
+        } else if (over) {
             if (v.sound == SND_CRANK) {  // (the starter done: the engine catches, its revs flaring)
                 cranking_ = false, flare_ = 110;
             }
@@ -648,6 +732,18 @@ int32_t Mixer::sample()
                     note_t_ = 0, gap_ = 1200 + int(next() % 2400), --chirps_;
                     f0_ = f1_, f1_ = 2400 + next() % 1900;
                 }
+            }
+        }
+        if (g_.bugs | g_.sift) {  // (the one or the other: the land's)
+            i_lp_ += (n - i_lp_) >> 1;
+            const int32_t thin = n - i_lp_;  // (the hiss over ~4 kHz)
+            if (g_.bugs) {  // the desert's insects: a dry buzz (the thin hiss pulsing 47 times a second)
+                bug_phase_ += 47u * HZ;
+                const int32_t p = sine_[bug_phase_ >> 24];
+                b += p > 0 ? (thin * g_.bugs >> 15) * p >> 16 : 0;
+            } else {  // the snow's: snow sifting in the gusts (the thin hiss), the cold wind's whistle under it
+                whistle_phase_ += g_.whistle_step;
+                b += (thin * g_.sift >> 15) / 5 + (int32_t(sine_[whistle_phase_ >> 24]) * g_.sift >> 15) / 24;
             }
         }
         if (g_.crickets) {  // three 12 ms pulses of 4.3 kHz every 0.9 s
