@@ -54,8 +54,8 @@ constexpr int NLAYOUTS = int(sizeof(LAYOUTS) / sizeof(LAYOUTS[0]));
 }  // namespace
 
 // The effects: notes (f0, f1 Hz, ms, level %, kind: 0 tone, 1 noise, 2 low noise, 3 a low tone and its harmonics,
-// 4 a mid-range hit, 5 a far rumble, 6 a pure tone). The low ones start with a hit and ring through their harmonics: a
-// small speaker gives back little under 300 Hz.
+// 4 a mid-range hit, 5 a far rumble, 6 a pure tone, 7 struck metal). The low ones start with a hit and ring through
+// their harmonics: a small speaker gives back little under 300 Hz.
 #define NOTES static const Mixer::Note
 NOTES FX_PICKUP[] = {{880, 1320, 55, 100, 0}, {1760, 1760, 45, 100, 0}};
 NOTES FX_HIT[] = {{0, 0, 80, 100, 1}, {290, 85, 150, 100, 3}};
@@ -79,11 +79,19 @@ NOTES FX_RUMBLE[] = {{0, 0, 200, 12, 5}, {0, 0, 300, 30, 5}, {0, 0, 500, 48, 5},
 NOTES FX_STAR[] = {{2700, 700, 1000, 38, 6}, {0, 0, 140, 0, 0}, {0, 0, 14, 25, 4}, {100, 55, 320, 45, 3}, {0, 0, 450, 22, 5}};
 // (a radio call: the squelch opening, then its two-tone call)
 NOTES FX_RADIO[] = {{0, 0, 120, 55, 4}, {0, 0, 40, 0, 0}, {1050, 1050, 110, 55, 0}, {0, 0, 30, 0, 0}, {1400, 1400, 170, 55, 0}};
+// (wrecked: the crack of the blow, a clank ringing, a part falling, the engine's last thump)
+NOTES FX_WRECK[] = {{0, 0, 10, 100, 1}, {0, 0, 22, 85, 4}, {640, 610, 150, 80, 7}, {0, 0, 12, 45, 1}, {1180, 1150, 90, 40, 7}, {110, 60, 260, 65, 3}};
+// (the starter: its solenoid's clack, then the motor turning the engine over, slowed at each compression and picking
+// up between them; the engine's catch is the engine's own, after it)
+NOTES FX_CRANK[] = {{0, 0, 12, 60, 4}, {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3}, {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3},
+    {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3}, {230, 175, 60, 75, 3}, {175, 235, 50, 55, 3}, {235, 180, 60, 75, 3},
+    {180, 240, 50, 60, 3}, {240, 185, 55, 75, 3}, {185, 250, 45, 60, 3}
+};
 #undef NOTES
 #define FX(notes) {notes, int(sizeof(notes) / sizeof(notes[0]))}
 const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(FX_LEVEL), FX(FX_OVER), FX(FX_POWER), FX(FX_WARN), FX(FX_START),
                                                  FX(FX_SPLASH), FX(FX_CLUNK), FX(FX_THUD), FX(FX_DISCOVER), FX(FX_FANFARE), FX(FX_SHIMMER), FX(FX_THUNDER),
-                                                 FX(FX_RUMBLE), FX(FX_STAR), FX(FX_RADIO)
+                                                 FX(FX_RUMBLE), FX(FX_STAR), FX(FX_RADIO), FX(FX_WRECK), FX(FX_CRANK)
                                                 };
 #undef FX
 // Each effect's weight: what tells the driver most about the run comes first (the run over, damage, a big step, a
@@ -107,6 +115,8 @@ constexpr uint8_t RANK[] = {
     5,   // rumble
     5,   // star
     6,   // radio
+    14,  // wreck
+    10,  // crank
 };
 static_assert(sizeof(RANK) == SND_COUNT, "each effect its weight");
 constexpr int CUT = RATE * 4 / 1000;  // (a voice cut short: its fade, samples)
@@ -190,7 +200,8 @@ bool Mixer::busy() const
 
 void Mixer::start_voice(Voice &v, int sound)
 {
-    v.fx = &EFFECTS[sound], v.note = 0, v.done = 0, v.lp = v.lp2 = 0, v.bright = 256, v.sound = uint8_t(sound), v.cut = 0;
+    v.fx = &EFFECTS[sound], v.note = 0, v.done = 0, v.lp = v.lp2 = 0, v.bright = 256, v.sound = uint8_t(sound), v.cut = 0, v.phase2 = 0;
+    cranking_ = cranking_ || sound == SND_CRANK;
     // (the tuned ones, written in C (the discovery's in D), played in the music's key: G, D, and for E and A minor
     // their relative majors G and C; so a fanfare over the moment's music is in tune with it)
     static const int SHIFT[4] = {-5, 2, -5, 0};
@@ -222,7 +233,8 @@ void Mixer::control()
     if (queued_ >= 0 && (queued_wait_ += CHUNK) > RATE * 3 / 5) {  // (an effect waiting too long is stale: dropped)
         queued_ = -1;
     }
-    revs_ += (lvl(s.revs) - revs_) / 4;
+    revs_ += (std::min<int32_t>(255, lvl(s.revs) + flare_) - revs_) / 4;
+    flare_ -= (flare_ >> 4) + (flare_ > 0);  // (the catch's flare settling over half a second)
     whine_ += (lvl(s.whine) - whine_) / 3;
     const int32_t load = lvl(s.load), slip = lvl(s.slip);
     // the engine's voice: its revs (idle to redline, a wobble at idle), the cycle's pace, each pipe's ring
@@ -234,7 +246,8 @@ void Mixer::control()
     lope_phase_ += uint32_t(1.4f * float(CHUNK) * float(HZ));
     // (the game's revs start at 0.14, its idle: the engine's own idle there, so a V8 lopes at 650 rpm, not twice that)
     const float r01 = std::clamp((float(revs_) - 36) / (255 - 36), 0.f, 1.f), idle_k = std::max(0.f, 1 - 4 * r01);
-    const float rpm = (L.idle + (L.red - L.idle) * r01) * deeper * (1 + L.lope * idle_k * float(sine_[lope_phase_ >> 24]) / 32768);
+    const float under = std::clamp(float(revs_) / 24, 0.f, 1.f);  // (under its idle: stalling, it turns slower and slower)
+    const float rpm = (L.idle + (L.red - L.idle) * r01) * deeper * (1 + L.lope * idle_k * float(sine_[lope_phase_ >> 24]) / 32768) * (0.3f + 0.7f * under);
     for (int c = 0; c < L.n; ++c) {
         g_.e_at[c] = uint32_t(uint64_t(L.angle[c]) * 0x100000000ull / 720);
     }
@@ -278,6 +291,8 @@ void Mixer::control()
     g_.e_amp = amp_ * (290 + 250 * load / 255) / 1000 * (140 + 115 * revs_ / 255) / 255 * (255 - duck_) / 255;
     g_.e_amp = g_.e_amp * (1075 - 742 * revs_ / 255) / 256;  // (the pulses' energy is low at low revs: as loud as the old hum at each)
     g_.e_amp = g_.e_amp * (100 + 6 * tier) / 100;            // (a bigger engine: a little louder)
+    g_.e_amp = g_.e_amp * int32_t(64 + 192 * under) / 256;   // (dying: quieter)
+    g_.e_miss = lvl(s.miss);
     g_.grit = 1500 + 3500 * load / 255 + 9000 * slip / 255;
     // the bed
     wind_ += (lvl(s.bed ? s.wind : 0) - wind_) / 4, rain_ += (lvl(s.bed ? s.rain : 0) - rain_) / 4;
@@ -443,7 +458,7 @@ int32_t Mixer::sample()
     int32_t out = 0;
     const int32_t n = int32_t(next() >> 16) - 32768;  // white noise
     // the engine: a firing pulse with grit, the winch's whine over it
-    const int32_t e_target = st_.engine ? 4096 : 0;
+    const int32_t e_target = st_.engine && !cranking_ ? 4096 : 0;
     if (e_gain_ > 0 || e_target > 0) {
         const Layout &L = LAYOUTS[std::min<int>(st_.engine_kind, NLAYOUTS - 1)];
         const uint32_t was = e_cycle_, step = uint32_t(int64_t(g_.e_step) + int64_t(g_.e_step >> 8) * e_jit_);
@@ -456,12 +471,16 @@ int32_t Mixer::sample()
             const uint32_t r = next();
             const int b = L.bank[c];
             e_next_ = (c + 1) % L.n;
-            e_env_[b] = g_.e_pulse * L.var[c] / 255 * int32_t(232 + (r & 31)) / 255;
-            e_res_phase_[b] = 0x40000000u, e_since_[b] = 0;  // (its ring from its peak)
-            e_jit_ = int((r >> 8) % 5) - 2;                  // (the next firing a hair early or late)
-            e_clat_ = g_.e_clatter;
-            if (g_.e_pops && int32_t(r >> 16 & 255) < g_.e_pops) {
-                pop_env_ = 26000;
+            e_jit_ = int((r >> 8) % 5) - 2;  // (the next firing a hair early or late)
+            if (int32_t(r >> 24) < g_.e_miss) {  // a missed firing: no pulse (the unburnt fuel now and then a pop in the pipe)
+                pop_env_ = (r & 3) == 0 ? 16000 : pop_env_;
+            } else {
+                e_env_[b] = g_.e_pulse * L.var[c] / 255 * int32_t(232 + (r & 31)) / 255;
+                e_res_phase_[b] = 0x40000000u, e_since_[b] = 0;  // (its ring from its peak)
+                e_clat_ = g_.e_clatter;
+                if (g_.e_pops && int32_t(r >> 16 & 255) < g_.e_pops) {
+                    pop_env_ = 26000;
+                }
             }
         }
         // each pipe rung by its pulses (its 2nd and 3rd harmonics brighten it), the firing's own beat under it; the far
@@ -542,6 +561,10 @@ int32_t Mixer::sample()
         case 6:  // a pure tone
             x = sine_[v.phase >> 24];
             break;
+        case 7:  // struck metal: the tone, and a partial at 2.75 times it dying away first
+            v.phase2 += (v.step >> 2) * 11;
+            x = (sine_[v.phase >> 24] * 3 + (sine_[v.phase2 >> 24] * 2 * (v.bright - 128) >> 7)) / 5;
+            break;
         default:
             x = sine_[v.phase >> 24] + sine_[(v.phase * 3) >> 24] / 3;
         }
@@ -562,6 +585,9 @@ int32_t Mixer::sample()
             }
         }
         if (over) {
+            if (v.sound == SND_CRANK) {  // (the starter done: the engine catches, its revs flaring)
+                cranking_ = false, flare_ = 110;
+            }
             v.fx = nullptr, v.cut = 0;
             if (queued_ >= 0) {
                 const int q = queued_;

@@ -28,13 +28,16 @@ enum Sound : uint8_t {
     SND_RUMBLE,    // thunder far off: a low rumble swelling and dying away
     SND_STAR,      // a falling star: a whistle falling away, a far thump
     SND_RADIO,     // a radio call: a squelch, a two-tone beep
+    SND_WRECK,     // the truck wrecked: a clank of metal, a part falling, the engine's last thump
+    SND_CRANK,     // the starter turning the engine over (a running engine held till it ends, then its catch)
     SND_COUNT
 };
 
 // What sounds now, 0..1 unless said.
 struct AudioState {
     bool engine = false;
-    float revs = 0, load = 0, whine = 0, slip = 0;
+    float revs = 0, load = 0, whine = 0, slip = 0;  // (revs under the idle's 0.14: dying, slower and quieter)
+    float miss = 0;           // its firings missed (the fuel all but gone; a cough as it stalls)
     uint8_t engine_kind = 0;  // its voice: 0 a straight six, 1 a four, 2 a V8, 3 a turbo four, 4 a diesel six, 5 a V6
     uint8_t engine_tier = 0;  // its upgrades: 1 ported (it breathes louder), 2 bigger (deeper, stronger), 3 a turbo (its whistle)
     bool bed = false;
@@ -76,7 +79,7 @@ public:
         // 0 tone, 1 noise, 2 low noise (a thump's body), 3 a low tone heard through its 2nd to 4th harmonics (a small
         // speaker gives back little under 300 Hz: the ear hears the low note in them), 4 a mid-range hit (a short band
         // of noise, ~500 Hz to 2 kHz, at a low sound's start), 5 a far rumble (noise under ~500 Hz, dull: no crack, no
-        // hiss), 6 a pure tone (a whistle)
+        // hiss), 6 a pure tone (a whistle), 7 struck metal (the tone and a partial at 2.75 times it, dying first)
         uint8_t kind;
     };
     struct Effect {
@@ -96,13 +99,14 @@ private:
         // the engine's voice this chunk: each firing's ring and strength, its body's length (samples), the exhaust's
         // 2nd and 3rd harmonics (of 256), the far bank's level (of 256), pops on the overrun (a chance of 256 a firing)
         int32_t e_decay, e_pulse, e_body, e_h2, e_h3, e_far, e_pops, e_breath, e_clatter, e_turbo, e_bov;
+        int32_t e_miss;  // a firing's chance of missing (of 256)
         uint32_t e_at[8];  // each firing's point in the cycle (of 2^32), for this chunk's engine
     };
     Gains g_{};
     struct Voice {
         const Effect *fx = nullptr;
         int note = 0;
-        uint32_t done = 0, frames = 0, phase = 0, step = 0;
+        uint32_t done = 0, frames = 0, phase = 0, step = 0, phase2 = 0;  // (phase2: a struck metal's partial)
         uint32_t tune = 65536;  // its pitch, times this / 65536 (a tune in the music's key)
         int32_t lp = 0, lp2 = 0;
         int32_t bright = 256;  // a low tone's harmonics (of 256): they die away first, the low note under them
@@ -131,6 +135,8 @@ private:
     int e_next_ = 0, e_jit_ = 0;
     int32_t e_low_ = 0, revs_ = 0, whine_ = 0, e_gain_ = 0, e_clat_ = 0, e_breath_lp_ = 0, e_hp_ = 0, boost_ = 0;
     int32_t load_was_ = 0, overrun_ = 0, pop_env_ = 0, bov_ = 0, bov_lp_ = 0;
+    bool cranking_ = false;  // the starter turning it over: a running engine held silent till it ends
+    int32_t flare_ = 0;      // the engine catching: its revs flaring up a moment (added to them, of 255)
     // the bed
     int32_t w_lp1_ = 0, w_lp2_ = 0;  // the wind's own band
     int32_t b_lp1_ = 0, b_lp2_ = 0, b_gain_ = 0, wind_ = 0, rain_ = 0, birds_ = 0, crickets_ = 0, gust_ = 128, gust_to_ = 128, gust_wait_ = 0;

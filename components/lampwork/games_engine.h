@@ -34,6 +34,8 @@ enum : uint32_t {
     EV_RUMBLE = 1u << 14,    // the thunder far off (with EV_THUNDER): a low rumble, not a crack
     EV_STAR = 1u << 15,      // a falling star came down (with EV_POWER for apps that know only that)
     EV_RADIO = 1u << 16,     // a radio call (with EV_POWER)
+    EV_WRECK = 1u << 17,     // the vehicle wrecked: its engine dies (a clank)
+    EV_CRANK = 1u << 18,     // the engine started again (the starter, then its catch): fuel back after running dry, a repair
 };
 
 // Steering in -1..1 (x right, y forward or up the screen) from a finger or a
@@ -149,6 +151,9 @@ struct Hud {
     // app hums on the speaker while the game is played (-1: none); with a
     // winch motor's whine and the grit of spinning tyres, 0..1.
     float engine = -1, engine_load = 0, engine_whine = 0, engine_slip = 0;
+    // Its firings missed, 0..1: the fuel all but gone (a stumble), the engine coughing as it stalls (below its idle,
+    // engine falling to 0 before it is -1).
+    float engine_miss = 0;
     uint8_t engine_kind = 0;  // its voice (games_audio.h's AudioState::engine_kind): which engine the truck has
     // How near the vehicle is to rolling over, 0..1 (Ridgeback's truck: its worst lean, roll or pitch, from 24
     // degrees to 38, where its tilt gauge blinks red), for the app's lights; 0 for a game without one.
