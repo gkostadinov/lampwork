@@ -118,6 +118,18 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
         } else {
             warm_[bx] = 0;
         }
+        front_[bx] = 0, front_up_[bx] = 0;
+        if (st.front_k > 0.01f) {  // (a storm front: the half of the sky toward it, whole straight on; its top ragged)
+            const float c = (d.x * st.front_dir.x + d.z * st.front_dir.z) / (sqrtf(d.x * d.x + d.z * d.z) + 1e-4f);
+            if (c > -0.15f) {
+                auto tri = [](float x) {  // (-1..1 and back each 1; x > 0)
+                    return 4 * fabsf(x - float(int(x)) - 0.5f) - 1;
+                };
+                const float w = az * (1 / TAU) + 1;  // (0.5..1.5 round the sky)
+                front_[bx] = smoothstep(-0.15f, 0.75f, c);
+                front_up_[bx] = int8_t(6 * st.front_k * (0.6f * tri(w * 9) + 0.4f * tri(w * 23 + 0.3f)));  // (in table rows)
+            }
+        }
     }
     col_a_[BW] = (float(BW * 2) + 1 - cam.cx) * inv_f;  // (the last span's far end)
     P2 sun_px;
@@ -130,11 +142,23 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
     uint16_t *sky_warm = lut_ + 2 * SKY_N + 2 * RIDGE_N;  // (the glow's levels, SKY_N apart)
     uint16_t *landc = sky_warm + WARM_LV * SKY_N;           // (the far landmarks, by depth under their line)
     uint16_t *lands = landc + RIDGE_N;                      // (and a snowy one's)
+    uint16_t *sky_front = lands + RIDGE_N;                  // (a front's levels, SKY_N apart)
     bool warm = false;
     for (int bx = 0; bx < BW && !warm; ++bx) {
         warm = warm_[bx] > 0.02f;
     }
-    const TableKey key{st.haze, st.zenith, st.near_hills, st.far_hills, st.glow, st.dusk_glow, st.landmark, st.face_glow, st.snow_caps, st.dusk_k, st.landmarks, warm};
+    const int front_q = st.front_k > 0.01f ? std::max(1, int(st.front_k * 24 + 0.5f)) : 0, flash_q = front_q ? int(st.front_flash * 4 + 0.5f) : 0;
+    // a storm front: its cloud darkest low down, higher and darker as it comes, lit by lightning in it
+    const float f_near = float(front_q) / 24, f_top = 0.03f + 0.24f * f_near, f_k = std::min(1.f, 1.3f * f_near) * 0.92f;
+    auto front_cloud = [&](float e) {
+        return mixc(mixc(st.front * 0.78f, st.front, smoothstep(-0.05f, f_top, e)), C3{196, 204, 236}, 0.55f * float(flash_q) / 4);
+    };
+    auto front_g = [&](float e) {  // (how much of it at an elevation, straight on)
+        return f_k * (1 - smoothstep(f_top - 0.1f, f_top + 0.05f, e));
+    };
+    const float f_over = f_top + 0.06f + 6 / ((SKY_N - 1) / (E1 - E0));  // (above its highest top: none of it)
+    const TableKey key{st.haze,      st.zenith,    st.near_hills, st.far_hills, st.glow,      st.dusk_glow, st.landmark, front_q ? st.front : C3{},
+                       st.face_glow, st.snow_caps, st.dusk_k,     st.landmarks, warm,         front_q,      flash_q};
     if (!tables_set_ || !(key == tables_key_)) {  // (the colour tables: made again only when what they are made from changes)
         tables_key_ = key, tables_set_ = true;
         ++tables_made;
@@ -151,6 +175,13 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
                 const C3 rose = mixc(st.dusk_glow, pink, smoothstep(0.02f, 0.25f, e));
                 for (int lv = 0; lv < WARM_LV; ++lv) {
                     sky_warm[lv * SKY_N + i] = to565(mixc(c, rose, 0.85f * g * float(lv + 1) / WARM_LV));
+                }
+            }
+            if (front_q) {  // a storm front (over its top: the sky as it is)
+                const float g = e < f_top + 0.05f ? front_g(e) : 0.f;
+                const C3 cloud = g > 0 ? front_cloud(e) : c;
+                for (int lv = 0; lv < FRONT_LV; ++lv) {
+                    sky_front[lv * SKY_N + i] = g > 0 ? to565(mixc(c, cloud, g * float(lv + 1) / FRONT_LV)) : sky[i];
                 }
             }
         }
@@ -224,16 +255,25 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
                         px = sky_warm[(lv - 1) * SKY_N + si];
                     }
                 }
+                if (front_q && e < f_over && front_[bx] > 0.02f) {  // (a storm front over it: the same, its top raised or lowered a little)
+                    const float f = front_[bx];
+                    const int lv = f >= 1 ? FRONT_LV : std::min(FRONT_LV, int(f * FRONT_LV + bayer(bx, by)));
+                    if (lv > 0) {
+                        px = sky_front[(lv - 1) * SKY_N + std::clamp(si - front_up_[bx], 0, SKY_N - 1)];
+                    }
+                }
                 if (sun_row) {  // the sun's glow, only near it
                     const float dx = float(bx * 2) - sun_px.x, dy = float(by * 2) - sun_px.y;
                     if (dx * dx + dy * dy < 120 * 120) {
                         const float s = std::max(0.f, dot(cam.right * a + cam.up * b + cam.fwd, light.sun) / sqrtf(b2 + a * a));
                         const float s4 = ipow(s, 4), s12 = s4 * s4 * s4, s90 = ipow(s12, 7) * ipow(s, 6);
                         C3 c = mixc(st.haze, st.zenith, smoothstep(0.0f, 0.55f, e)) + sunc * (0.55f * s90 + 0.22f * s12 * (0.4f + st.face_glow));
-                        if (s > 0.9993f - 0.0006f * st.dusk_k) {  // (a low sun: a bigger disc)
+                        // (behind a storm front: hidden as far as it is)
+                        const float ef = e - float(front_up_[bx]) / sky_k, veil = front_q ? front_[bx] * front_g(ef) : 0.f;
+                        if (s > 0.9993f - 0.0006f * st.dusk_k && veil < 0.5f) {  // (a low sun: a bigger disc)
                             c = mixc(c, C3{255, 248, 232}, 0.9f);
                         }
-                        px = to565(c);
+                        px = to565(veil > 0 ? mixc(c, front_cloud(ef), veil) : c);
                     }
                 }
             }
@@ -255,10 +295,14 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
     us[0] += t1 - t0;
     // clouds: a flat, shaded base and a few billows, the biggest in the middle
     const P2 L = light_screen(cam, light.sun);
-    const C3 lit = mixc(st.cloud, st.cloud + sunc * 0.25f, 0.6f), shadow = mixc(st.cloud * 0.74f, st.zenith, 0.28f + 0.2f * st.snow_caps);
+    const C3 lit0 = mixc(st.cloud, st.cloud + sunc * 0.25f, 0.6f), shadow0 = mixc(st.cloud * 0.74f, st.zenith, 0.28f + 0.2f * st.snow_caps);
     for (int ci = 0; ci < n_clouds_; ++ci) {
         const Cloud &k = clouds_[ci];
         const float az = k.az + time * 0.006f, sz = k.size * st.cloud_scale;
+        // (toward a storm front, its cloud: dark, lit as it is)
+        const float fk = front_q ? std::min(1.f, st.front_k * 1.3f) * smoothstep(0.f, 0.8f, sinf(az) * st.front_dir.x + cosf(az) * st.front_dir.z) : 0.f;
+        const C3 dark = mixc(st.front, C3{196, 204, 236}, 0.55f * float(flash_q) / 4);
+        const C3 lit = mixc(lit0, dark * 1.15f, 0.8f * fk), shadow = mixc(shadow0, dark * 0.85f, 0.8f * fk);
         auto at = [&](float da, float de, P2 * sp) {
             const float el = k.el + de;
             const V3 d{cosf(el) * sinf(az + da), sinf(el), cosf(el) * cosf(az + da)};
@@ -307,7 +351,7 @@ bool Sky::TableKey::operator==(const TableKey &o) const
         return a.r == b.r && a.g == b.g && a.b == b.b;
     };
     return eq(haze, o.haze) && eq(zenith, o.zenith) && eq(near_hills, o.near_hills) && eq(far_hills, o.far_hills) && eq(glow, o.glow) &&
-           eq(dusk_glow, o.dusk_glow) && eq(landmark, o.landmark) && face_glow == o.face_glow && snow_caps == o.snow_caps && dusk_k == o.dusk_k &&
-           landmarks == o.landmarks && warm == o.warm;
+           eq(dusk_glow, o.dusk_glow) && eq(landmark, o.landmark) && eq(front, o.front) && face_glow == o.face_glow && snow_caps == o.snow_caps &&
+           dusk_k == o.dusk_k && landmarks == o.landmarks && warm == o.warm && front_q == o.front_q && flash_q == o.flash_q;
 }
 }  // namespace games
