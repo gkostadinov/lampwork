@@ -169,9 +169,10 @@ struct Hud {
     // The world's sound bed while the game is played, 0..1 each: wind (with its
     // gusts), rain, birds (the day's small life: the woods' birds, the desert's
     // insects), crickets (night); and whose bed (0 the woods, 1 the desert, 2 the
-    // snow: games_audio.h's AudioState::land).
+    // snow: games_audio.h's AudioState::land); a falls roaring, by how near it is.
     float ambient_wind = 0, ambient_rain = 0, ambient_birds = 0, ambient_crickets = 0;
     uint8_t ambient_land = 0;
+    float ambient_falls = 0;
     // An animal heard this step (EV_CALL): its call or its bolting (games_audio.h's Call) and how near, 0..1 (1 within
     // 18 m, about 0.18 at 100 m).
     uint8_t call = 0;
