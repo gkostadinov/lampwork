@@ -332,12 +332,18 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
     float r = q.size * cam.focal / c.z;
     const C3 haze = c3(light.haze);
     // how much light there is where it is: as bright as by day in the day, as dim as the land by night (a quarter),
-    // brighter where the headlamps or a camp's lanterns catch it
-    float lk = light.intensity(V3{0, 1, 0}) * 1.18f + 1.4f * light.lamp_at(q.p);
-    for (int g = 0; g < light.n_glows && lk < 1; ++g) {
-        lk += 1.2f * light.glow_at(light.glows[g], q.p);
+    // brighter where the headlamps or a camp's lanterns catch it; and its colour, lm (as lit as lk): by night the moon's
+    // and the sky's, warmer in the lamps' and lanterns' light (it glowed grey), by day white
+    const C3 sky = light.light_at(V3{0, 1, 0}) * 1.18f;
+    const float lamp = 1.4f * light.lamp_at(q.p);
+    float lk = lum(sky) + lamp;
+    C3 lc = sky + light.lamp_col * lamp;
+    for (int g = 0; g < light.n_glows; ++g) {
+        const float k = 1.2f * light.glow_at(light.glows[g], q.p);
+        lk += k, lc = lc + light.glows[g].col * k;
     }
     lk = clampf(lk, 0.08f, 1.f);
+    const C3 lm = mixc(lc * (lk / std::max(0.001f, lum(lc))), C3{255, 255, 255} * lk, smoothstep(0.6f, 0.95f, lum(sky)));
     switch (q.kind) {
     case FX_DUST:
     case FX_SMOKE:
@@ -372,8 +378,8 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
             lit = lit * base_k, shade = shade * base_k;
         }
         }
-        lit = mixc(lit * lk, haze, fk);
-        shade = mixc(shade * lk, haze, fk);
+        lit = mixc(modulate(lit, lm), haze, fk);
+        shade = mixc(modulate(shade, lm), haze, fk);
         const float back = dot(cam.fwd, light.sun);  // looking into a low sun: the rims glow
         const float rim = light.sun.y < 0.45f && back > 0.3f ? 0.7f * (back - 0.3f) / 0.7f : 0;
         const C3 rimc = mixc(lit, light.sun_col * lk, 0.6f);
@@ -406,7 +412,7 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
         const float l = std::max(0.5f, sqrtf(dx * dx + dy * dy));
         dx /= l, dy /= l;
         P2 tri[3] = {{s.x - dy * w, s.y + dx * w}, {s.x + dy * w, s.y - dx * w}, tail};
-        fill_poly(fb, tri, 3, to565(mixc(C3{248, 252, 255} * lk, haze, fk * 0.5f)));
+        fill_poly(fb, tri, 3, to565(mixc(modulate(C3{248, 252, 255}, lm), haze, fk * 0.5f)));
         break;
     }
     default: {  // a chunk or a drop
@@ -416,12 +422,12 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
         r = clampf(r * (q.kind == FX_DROP ? 1.15f : 1.f), q.kind == FX_DROP ? 0.7f : 0.75f, q.kind == FX_MUD ? 4.f : 2.5f);
         const bool snowy = (q.color & 0xE0E0E0) == 0xE0E0E0;
         const C3 own = c3(q.color) * (q.kind == FX_GRIT ? 0.6f : 0.85f);
-        const C3 warm = mixc(own, modulate(own, light.sun_col), 0.3f) * lk;
+        const C3 warm = modulate(mixc(own, modulate(own, light.sun_col), 0.3f), lm);
         C3 lit = mixc(warm * 1.15f, haze, fk), dark = mixc(warm * 0.75f, haze, fk);
         if (q.kind == FX_DROP) {
-            lit = mixc(C3{255, 255, 255} * lk, haze, fk * 0.5f), dark = mixc(c3(0xA8C8DC) * lk, haze, fk * 0.5f);
+            lit = mixc(modulate(C3{255, 255, 255}, lm), haze, fk * 0.5f), dark = mixc(modulate(c3(0xA8C8DC), lm), haze, fk * 0.5f);
         } else if (snowy) {
-            lit = mixc(C3{240, 245, 255} * lk, haze, fk * 0.5f), dark = mixc(C3{185, 198, 222} * lk, haze, fk * 0.5f);
+            lit = mixc(modulate(C3{240, 245, 255}, lm), haze, fk * 0.5f), dark = mixc(modulate(C3{185, 198, 222}, lm), haze, fk * 0.5f);
         }
         P2 tail;  // a short streak behind some, when fast: solid, 1 px, at most 4 px
         if ((q.kind != FX_GRIT || fmodf(q.seed, 1.f) < 0.3f) && length(q.v) > 3 && cam.screen(q.p - q.v * 0.025f, &tail)) {

@@ -58,6 +58,10 @@ int Camera::clip(const V3 *v, int n, P2 *out) const
 void Camera::poly(uint16_t *fb, const V3 *v, int n, uint16_t color) const
 {
     P2 out[16];
+    if (fade < 32) {
+        tint_poly(fb, out, clip(v, n, out), color, fade, transposed);
+        return;
+    }
     fill_poly(fb, out, clip(v, n, out), color, transposed);
 }
 
@@ -69,7 +73,7 @@ void Camera::tint_world(uint16_t *fb, const V3 *world, int n, uint16_t color, in
         c[i] = to_cam(world[i]);
     }
     P2 out[16];
-    tint_poly(fb, out, clip(c, n, out), color, k, transposed);
+    tint_poly(fb, out, clip(c, n, out), color, fade < 32 ? k * fade / 32 : k, transposed);
 }
 
 void Camera::poly_world(uint16_t *fb, const V3 *world, int n, uint16_t color) const
@@ -116,7 +120,7 @@ void Camera::glow_at(uint16_t *fb, V3 world, float radius, uint16_t color, float
     if (!screen(world, &p, &z)) {
         return;
     }
-    glow(fb, p.x, p.y, std::min(max_px, focal * radius / z), color, core, transposed);
+    glow(fb, p.x, p.y, std::min(max_px, focal * radius / z), fade < 32 ? scale565(color, fade) : color, core, transposed);
 }
 
 V3 pose_point(const Pose &pose, V3 m)
