@@ -94,7 +94,36 @@ private:
     bool tables_set_ = false;
     static constexpr int WARM_LV = 6;  // the low sun's glow in sixths (dithered between neighbours: no bands, no dots)
     static constexpr int FRONT_LV = 6;  // a storm front's darkness, the same
-    uint16_t lut_[128 + 32 + 32 + 128 + WARM_LV * 128 + 2 * 32 + FRONT_LV * 128];  // this frame's colours: the sky, the near and far ridges, the sky half a step up (dither), the sky in each level of the sun's glow, the far landmarks, the sky in each level of a front
+    // this frame's colours, and where each table of them starts: the sky by elevation (SKY_N rows, E0 to E1), the near
+    // and far ridges by depth under their line (RIDGE_N rows, to NEAR_D and FAR_D), the sky half a step up (dither), the
+    // sky in each level of the sun's glow, the far landmarks (and a snowy one's), the sky in each level of a front
+    static constexpr int SKY_N = 128, RIDGE_N = 32;
+    static constexpr float E0 = -0.25f, E1 = 0.75f, NEAR_D = 0.08f, FAR_D = 0.1f;
+    static constexpr int T_NEAR = SKY_N, T_FAR = T_NEAR + RIDGE_N, T_SKY_UP = T_FAR + RIDGE_N, T_WARM = T_SKY_UP + SKY_N;
+    static constexpr int T_LAND = T_WARM + WARM_LV * SKY_N, T_LANDS = T_LAND + RIDGE_N, T_FRONT = T_LANDS + RIDGE_N;
+    uint16_t lut_[T_FRONT + FRONT_LV * SKY_N];
+    // A storm front's cloud, as the tables' key has it (front_q its nearness in 24ths, flash_q its lightning in
+    // quarters): darkest low down, higher and darker as it comes, lit by lightning in it.
+    struct FrontLook {
+        C3 col;
+        float top, k, lit;  // (its top's elevation straight on, how much of it at most, how lit)
+        FrontLook(C3 front, int front_q, int flash_q)
+            : col(front), top(0.03f + 0.24f * (float(front_q) / 24)), k(std::min(1.f, 1.3f * (float(front_q) / 24)) * 0.92f),
+              lit(0.55f * float(flash_q) / 4)
+        {
+        }
+        C3 cloud(float e) const  // (its colour at an elevation)
+        {
+            return mixc(mixc(col * 0.78f, col, smoothstep(-0.05f, top, e)), C3{196, 204, 236}, lit);
+        }
+        float g(float e) const  // (how much of it at an elevation, straight on)
+        {
+            return k * (1 - smoothstep(top - 0.1f, top + 0.05f, e));
+        }
+    };
+    // the colour tables made again (games_sky_tables.cpp: out of the internal RAM games_sky.cpp is mapped to, as only
+    // a change in the light makes them; the frame is drawn from them)
+    void make_tables(const SkyStyle &st, const FrontLook &front, bool warm, int front_q);
     struct Star {
         int8_t x, y, z;  // its direction (x127)
         uint8_t b, col, rate;  // brightness, colour (0 white, 1 warm, 2 blue), twinkle rate
