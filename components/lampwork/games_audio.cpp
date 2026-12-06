@@ -358,6 +358,7 @@ void Mixer::control()
     // the bed
     wind_ += (lvl(s.bed ? s.wind : 0) - wind_) / 4, rain_ += (lvl(s.bed ? s.rain : 0) - rain_) / 4;
     birds_ += (lvl(s.bed ? s.birds : 0) - birds_) / 4, crickets_ += (lvl(s.bed ? s.crickets : 0) - crickets_) / 4;
+    falls_ += (lvl(s.bed ? s.falls : 0) - falls_) / 4;
     if (--gust_wait_ <= 0) {  // gusts: the wind rises and falls over a few seconds, now and then to a lull
         gust_to_ = next() % 4 == 0 ? 25 + int32_t(next() % 50) : 110 + int32_t(next() % 146);
         gust_wait_ = 110 + int32_t(next() % 300);
@@ -376,6 +377,7 @@ void Mixer::control()
     g_.pour = amp_ * std::max<int32_t>(0, rain_ - 150) / 105;     // (a hiss only past 0.6: a downpour)
     g_.birds = amp_ * birds_ / 255;
     g_.crickets = amp_ * crickets_ / 255;
+    g_.falls = amp_ * falls_ / 255;
     // the lands' own: the desert's insects by day (a dry buzz swelling and dying away over seconds, now and then
     // still) and a hawk far off now and then; the snow's wind sifting snow in its gusts, whistling thin, a tree creaking
     const int land = s.bed ? s.land : 0;
@@ -752,6 +754,9 @@ int32_t Mixer::sample()
             if (t < 3456 && (t / 576) % 2 == 0) {
                 b += (int32_t(sine_[cricket_phase_ >> 24]) * g_.crickets >> 15) * 2 / 7;
             }
+        }
+        if (g_.falls) {  // a falls: a steady roar (the noise's low middle, a little of its hiss over it), surging with the slosh
+            b += (((b_lp1_ - b_lp2_) + ((n - b_lp1_) >> 3)) * g_.falls >> 15) * (200 + slosh_ / 3) >> 8;
         }
         out += b * b_gain_ >> 12;
     }

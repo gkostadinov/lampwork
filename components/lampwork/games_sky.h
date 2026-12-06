@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // A sky for the games' 3D scenes: a gradient from the haze at the horizon to
 // the zenith, two layers of ridges (the game's own outline, say mesas or
-// jagged peaks), the sun's glow, clouds (lit billows on a flat, shaded base,
-// drifting) and a far flock of birds. The gradient and ridges are worked out
-// in 2 x 2 pixel blocks: smooth enough at this size, a quarter of the work.
+// jagged peaks), the sun's glow, a storm front coming (the sky dark toward
+// it), clouds (lit billows on a flat, shaded base, drifting) and a far flock
+// of birds. The gradient and ridges are worked out in 2 x 2 pixel blocks:
+// smooth enough at this size, a quarter of the work.
 #pragma once
 
 #include "games_fx.h"
@@ -27,6 +28,12 @@ struct SkyStyle {
     // Far landmarks on the skyline (the profile's layer 2), in front of the far hills, behind the near: in their own tone.
     bool landmarks = false;
     C3 landmark{110, 118, 130};
+    // A storm front coming the way front_dir points (flat, unit): the sky dark toward it from the horizon up, ragged
+    // along its top, and the clouds that way (front_k 0..1: how near: how dark, how high), lit from within by far
+    // lightning (front_flash 0..1).
+    C3 front{58, 64, 74};
+    float front_k = 0, front_flash = 0;
+    V3 front_dir{-1, 0, 0};
 };
 
 class Sky {
@@ -74,16 +81,20 @@ private:
     float warm_[W / 2 + 1];  // per block column: how much of the low sun's glow (0..1)
     float top_[W / 2 + 1];   // per block column: the highest of its ridge lines (sky above it)
     float col_a_[W / 2 + 1]; // per block column: its ray's slope across the view (the block loop's a)
+    float front_[W / 2 + 1]; // per block column: how much of a storm front (0..1)
+    int8_t front_up_[W / 2 + 1];  // and how far its top is raised there (in sky table rows)
     // what this frame's colour tables were made from: made again only when it changes
     struct TableKey {
-        C3 haze, zenith, near_hills, far_hills, glow, dusk_glow, landmark;
+        C3 haze, zenith, near_hills, far_hills, glow, dusk_glow, landmark, front;
         float face_glow, snow_caps, dusk_k;
         bool landmarks, warm;
+        int front_q, flash_q;  // (a front's nearness in 24ths, its lightning in quarters: 0 none)
         bool operator==(const TableKey &o) const;
     } tables_key_{};
     bool tables_set_ = false;
     static constexpr int WARM_LV = 6;  // the low sun's glow in sixths (dithered between neighbours: no bands, no dots)
-    uint16_t lut_[128 + 32 + 32 + 128 + WARM_LV * 128 + 2 * 32];  // this frame's colours: the sky, the near and far ridges, the sky half a step up (dither), the sky in each level of the sun's glow, the far landmarks
+    static constexpr int FRONT_LV = 6;  // a storm front's darkness, the same
+    uint16_t lut_[128 + 32 + 32 + 128 + WARM_LV * 128 + 2 * 32 + FRONT_LV * 128];  // this frame's colours: the sky, the near and far ridges, the sky half a step up (dither), the sky in each level of the sun's glow, the far landmarks, the sky in each level of a front
     struct Star {
         int8_t x, y, z;  // its direction (x127)
         uint8_t b, col, rate;  // brightness, colour (0 white, 1 warm, 2 blue), twinkle rate

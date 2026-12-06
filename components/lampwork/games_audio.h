@@ -3,8 +3,8 @@
 // (short tunes of gliding notes and noise, two at once), a running engine
 // (revs, load, a winch's whine, the tyres' slip), what is under the tyres (a
 // crunch by surface, a slosh in water), a winch's ratchet and creak, the
-// world's bed (wind, rain's drops, birds, crickets; the desert's insects and a
-// hawk far off, the snow's sifting and creaks), animals heard about (on a
+// world's bed (wind, rain's drops, birds, crickets, a falls roaring near; the
+// desert's insects and a hawk far off, the snow's sifting and creaks), animals heard about (on a
 // voice of their own) and a sparse music of plucked notes, all summed and
 // softly limited. Integer maths in the sample loop.
 //
@@ -63,6 +63,7 @@ struct AudioState {
     // whose bed: 0 the woods (birds singing by day), 1 the desert (its dry insects by day, a hawk far off now and then),
     // 2 the snow (a cold wind: snow sifting in its gusts, a whistle, a tree creaking now and then)
     uint8_t land = 0;
+    float falls = 0;     // a falls roaring (by how near it is)
     float crunch = 0;    // the tyres rolling (by speed)
     uint8_t ground = 0;  // on what: 0 nothing, 1 rock, 2 dirt, 3 mud, 4 sand, 5 snow, 6 ice, 7 grass
     float wade = 0;      // water at the wheels while moving
@@ -124,6 +125,7 @@ private:
         int32_t shush;        // sand: its shush (of 256), swelling as the wheels spin
         int32_t whine;        // the winch motor's whine (0..255), ducked as the cable strains
         int32_t bugs, sift;   // the desert's insects; the snow's sifting (and its wind's whistle, a part of it)
+        int32_t falls;        // a falls' roar
         uint32_t whistle_step;
         int32_t pulse;        // a run's pulse: its level
         uint32_t pulse_step, pulse_hz;  // (its beat's phase step, of 2^32 a beat; its tone's)
@@ -176,6 +178,7 @@ private:
     // the bed
     int32_t w_lp1_ = 0, w_lp2_ = 0;  // the wind's own band
     int32_t b_lp1_ = 0, b_lp2_ = 0, b_gain_ = 0, wind_ = 0, rain_ = 0, birds_ = 0, crickets_ = 0, gust_ = 128, gust_to_ = 128, gust_wait_ = 0;
+    int32_t falls_ = 0;  // (a falls' roar, eased)
     int chirps_ = 0, note_len_ = 0, note_t_ = 0, gap_ = 0;
     int32_t drop_env_ = 0;  // a raindrop's tick
     uint32_t drop_phase_ = 0, drop_step_ = 0;
