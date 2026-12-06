@@ -133,6 +133,81 @@ void cloud_px(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float
     }
 }
 
+void cloud_soft(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float alpha, P2 L, float seed, float contrast, C3 rimc, float rim,
+                bool flat_base)
+{
+    const int k0 = std::min(32, int(alpha * 32 + 0.5f));  // the middle's strength, of 32
+    if (k0 <= 0 || r < 0.6f || cx + 1.4f * r < 0 || cx - 1.4f * r >= float(W)) {  // (its rows reach 1.34 r at most)
+        return;
+    }
+    const int y0 = std::max(0, int(cy - r)), y1 = std::min(H - 1, int(cy + r));
+    // its strength by d squared (d: 1 at its edge), in 32 steps: full out to a third, then easing out to nothing
+    uint8_t fall[32];
+    for (int i = 0; i < 32; ++i) {
+        fall[i] = uint8_t(float(k0) * (1 - smoothstep(0.33f, 1, sqrtf((float(i) + 0.5f) / 32))) + 0.5f);
+    }
+    // colours by light (16 steps) and how far into the darker base (4 steps), or, against a low sun, how far out into
+    // the glowing rim (4 steps past half way), made as needed
+    uint16_t ramp[8][16];
+    uint16_t made[8] = {};
+    auto colour = [&](float t, int ui) -> uint16_t {
+        const int ti = std::clamp(int(t * 15.99f), 0, 15);
+        if (!(made[ui] >> ti & 1)) {
+            const C3 c = mixc(shade, lit, float(ti) / 15) * (ui < 4 ? 1 - 0.2f * float(ui) / 3 : 1.f);
+            ramp[ui][ti] = to565(ui < 4 ? c : mixc(c, rimc, rim * float(ui - 3) / 4));
+            made[ui] = uint16_t(made[ui] | 1 << ti);
+        }
+        return ramp[ui][ti];
+    };
+    const float inv = 1 / r, tx = contrast * L.x * inv;  // (the light's slope across a row)
+    for (int y = y0; y <= y1; ++y) {
+        float dy = (float(y) + 0.5f - cy) * inv;
+        const int under = flat_base ? std::clamp(int(dy * 3.99f), 0, 3) : 0;
+        if (flat_base && dy > 0) {
+            dy *= 1.35f;
+        }
+        const float dy2 = dy * dy;
+        if (dy2 >= 1) {
+            continue;
+        }
+        // the row's reach, lumpy (wider and narrower down the puff) and leaning a little, by its seed: no two alike
+        const float lump = 1 + 0.14f * sinf(dy * 5.1f + seed) + 0.08f * sinf(dy * 9.3f + seed * 2.7f);
+        const float mid = cx + r * 0.12f * sinf(dy * 3.7f + seed * 1.3f), half = sqrtf(1 - dy2) * r * lump, ix = inv / lump;
+        const int xa = std::max(0, int(ceilf(mid - 0.5f - half))), xb = std::min(W - 1, int(floorf(mid - 0.5f + half)));
+        uint16_t *row = fb + y * W;
+        const float t0 = 0.5f + contrast * dy * L.y + (float(xa) + 0.5f - cx) * tx;  // (the light at xa)
+        // full strength within a third (d squared under 1/9: its middle pixels, in runs), eased out past it
+        const float core = 1.f / 9 - dy2, wi = core > 0 ? sqrtf(core) / ix : -1;
+        const int ia = std::max(xa, int(ceilf(mid - 0.5f - wi))), ib = std::min(xb, int(floorf(mid - 0.5f + wi)));
+        auto soft_px = [&](int x) {
+            const float dx = (float(x) + 0.5f - mid) * ix;
+            const int i = int((dx * dx + dy2) * 32);
+            if (i < 32 && fall[i] > 0) {
+                row[x] = mix565(row[x], colour(t0 + float(x - xa) * tx, rim > 0 && i >= 16 ? 4 + (i - 16) / 4 : under), fall[i]);
+            }
+        };
+        for (int x = xa; x <= std::min(xb, ia - 1); ++x) {  // the soft edge on the left (or the whole row, above and below)
+            soft_px(x);
+        }
+        for (int x = ia; x <= ib;) {  // in runs of one colour (the light's steps across the row)
+            const float t = t0 + float(x - xa) * tx;
+            int run = ib - x + 1;
+            const int ti = std::clamp(int(t * 15.99f), 0, 15);
+            if (tx > 0 ? ti < 15 : tx < 0 && ti > 0) {  // the next step's edge, ahead
+                const float edge = float(tx > 0 ? ti + 1 : ti) / 15.99f;
+                run = std::clamp(int(ceilf((edge - t) / tx)), 1, run);
+            }
+            const uint32_t add = spread(colour(t, under)) * uint32_t(k0) + ROUND565, keep = uint32_t(32 - k0);
+            for (const int end = x + run; x < end; ++x) {
+                row[x] = unspread((spread(row[x]) * keep + add) >> 5);
+            }
+        }
+        for (int x = std::max(ib + 1, std::max(xa, ia)); x <= xb; ++x) {  // the soft edge on the right
+            soft_px(x);
+        }
+    }
+}
+
 // ---- the pool ----------------------------------------------------------------------------------
 bool Fx::emit(FxKind kind, V3 p, V3 v, float size, float life, uint32_t color, float alpha, float grow)
 {
@@ -280,7 +355,11 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
         const float rim = light.sun.y < 0.45f && back > 0.3f ? 0.7f * (back - 0.3f) / 0.7f : 0;
         const C3 rimc = mixc(lit, light.sun_col * lk, 0.6f);
         const bool flat_base = q.kind != FX_DUST;  // dust: no underside of its own, the puffs merge
-        if (age >= 0.4f) {
+        if (q.kind == FX_DUST || q.kind == FX_POWDER) {  // soft, see-through puffs that merge into a plume, fading as they die
+            const float cv = std::min(1.f, cover);
+            cloud_soft(fb, s.x, s.y, r * sqrtf(cv) * 1.25f, lit, shade, (q.kind == FX_DUST ? 0.7f : 0.8f) * (0.5f + 0.5f * cv) * smoothstep(0, 0.4f, age),
+                       view.light, q.seed, 0.4f, rimc, rim, flat_base);
+        } else if (age >= 0.4f) {
             cloud_px(fb, s.x, s.y, r, lit, shade, cover, view.light, q.seed, 0.4f, rimc, rim, 1, flat_base);
         } else {  // dying: smaller solid lobes that shrink away
             const float k = sqrtf(age / 0.4f);

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Effects for the games' 3D scenes, each a small physical thing:
 // - clouds (dust, smoke, snow powder, spray mist) billow, climb or settle
-//   and drift on the wind; they are drawn solid (a ragged rim, never
-//   see-through), lighter on the light's side, and break into smaller lobes
-//   as they die;
+//   and drift on the wind, lighter on the light's side; smoke and spray are
+//   drawn solid (a ragged rim, never see-through) and break into smaller
+//   lobes as they die; dust and powder are soft and see-through, merging
+//   into a plume, and fade as they die;
 // - chunks (mud, grit), drops and blades of water fly ballistic and end
 //   where they land (the game hears of it: a splat, a ripple);
 // - splats and foam lie on the ground or the water (foam drifts and breaks);
@@ -58,6 +59,10 @@ P2 light_screen(const Camera &cam, V3 sun);
 // rim: how much the rim glows in rimc (against a low sun).
 void cloud_px(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float cover, P2 light, float seed, float contrast, C3 rimc, float rim,
               float squash = 1, bool flat_base = true);
+// A soft one (dust, snow powder): see-through, alpha (0..1) over its middle third, fading out to its edge (lumpy, by
+// seed), so puffs merge into a plume. Each pixel is blended: dearer than a solid one.
+void cloud_soft(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float alpha, P2 light, float seed, float contrast, C3 rimc, float rim,
+                bool flat_base);
 
 class Fx {
 public:
