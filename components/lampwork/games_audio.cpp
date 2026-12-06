@@ -315,6 +315,7 @@ void Mixer::control()
     g_.wade = amp_ * wade_ / 255;
     g_.click = amp_ * std::min<int32_t>(255, 120 + reel_) / 255 * (reel_ > 4 ? 1 : 0);
     g_.creak = amp_ * std::max<int32_t>(0, strain_ - 140) / 115;
+    g_.whine = whine_ * (256 - 77 * strain_ / 255) >> 8;  // (the motor's whine sits back a little as the cable strains: its creak heard)
     if (--slosh_wait_ <= 0) {  // water and mud wobble: a new swell every 50-200 ms
         slosh_to_ = 60 + int32_t(next() % 196), slosh_wait_ = 5 + int32_t(next() % 15);
     }
@@ -499,7 +500,7 @@ int32_t Mixer::sample()
         }
         e_low_ += (x - e_low_) >> 1;
         const int32_t saw = int32_t(w_phase_ >> 16) - 32768, tri = 2 * (saw < 0 ? -saw : saw) - 32768;
-        const int32_t e = ((e_low_ * g_.e_amp) >> 15) + ((tri * whine_) >> 8) / 2 * g_.e_amp / 32768;
+        const int32_t e = ((e_low_ * g_.e_amp) >> 15) + ((tri * g_.whine) >> 8) / 2 * g_.e_amp / 32768;
         e_gain_ += e_gain_ < e_target ? 2 : e_gain_ > e_target ? -2 : 0;
         out += e * e_gain_ >> 12;
     }
@@ -681,10 +682,10 @@ int32_t Mixer::sample()
             click_env_ = 4096, click_wait_ = RATE / (9 + 22 * reel_ / 255);
         }
     }
-    if (click_env_ > 0) {
+    if (click_env_ > 0) {  // (each click ~10 ms: a pawl's clack, not a tick)
         click_phase_ += 2700u * HZ;
         out += ((int32_t(sine_[click_phase_ >> 24]) / 2 + hi / 2) * (g_.click / 4) >> 15) * click_env_ >> 12;
-        click_env_ -= (click_env_ >> 5) + 1;
+        click_env_ -= (click_env_ >> 7) + 1;
     }
     // the tyres' air: let out, a high hiss; pumped in, a little compressor's buzz thumping with its piston
     if (g_.hiss) {
@@ -696,13 +697,13 @@ int32_t Mixer::sample()
         out += ((buzz / 2 + hi / 8) * (g_.pump / 3) >> 15) * thump >> 12;
     }
     if (g_.creak && creak_env_ <= 0 && --creak_wait_ <= 0) {  // stick and slip
-        creak_env_ = 4096, creak_step_ = (110 + next() % 90) * HZ, creak_wait_ = 2500 + int32_t(next() % 9000);
+        creak_env_ = 4096, creak_step_ = (450 + next() % 400) * HZ, creak_wait_ = 2500 + int32_t(next() % 9000);
     }
-    if (creak_env_ > 0) {
-        creak_phase_ += creak_step_ + (next() & 0x7FFFF);
+    if (creak_env_ > 0) {  // (a groan over the whine: higher than it, and rough)
+        creak_phase_ += creak_step_ + (next() & 0xFFFFF);
         const int32_t saw = int32_t(creak_phase_ >> 16) - 32768;
-        out += ((saw * (g_.creak / 6)) >> 15) * creak_env_ >> 12;
-        creak_env_ -= (creak_env_ >> 11) + 1;
+        out += ((saw * (g_.creak / 2)) >> 15) * creak_env_ >> 12;
+        creak_env_ -= (creak_env_ >> 12) + 1;
     }
     // the music: a soft drone under it (the key's root and fifth, swelling slowly), up to four plucks ringing
     // over it (a soft tone with a little second and third harmonic; a bass note's strong, to be heard)

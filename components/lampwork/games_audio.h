@@ -91,6 +91,7 @@ private:
         int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;
         int32_t drops, drop, pour;  // rain: a drop's chance every 16 samples (of 65536), its level, the hiss under them (a downpour's)
         int32_t shush;        // sand: its shush (of 256), swelling as the wheels spin
+        int32_t whine;        // the winch motor's whine (0..255), ducked as the cable strains
         int32_t w_open;  // how far the wind's band opens (its filter's step, of 256), with the gust
         // the engine's voice this chunk: each firing's ring and strength, its body's length (samples), the exhaust's
         // 2nd and 3rd harmonics (of 256), the far bank's level (of 256), pops on the overrun (a chance of 256 a firing)
