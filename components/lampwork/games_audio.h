@@ -25,6 +25,8 @@ enum Sound : uint8_t {
     SND_SHIMMER,   // a meteorite out: a quick sparkle
     SND_THUNDER,   // a storm's thunder near by: a crack, then a long low roll dying away
     SND_RUMBLE,    // thunder far off: a low rumble swelling and dying away
+    SND_STAR,      // a falling star: a whistle falling away, a far thump
+    SND_RADIO,     // a radio call: a squelch, a two-tone beep
     SND_COUNT
 };
 
@@ -72,7 +74,8 @@ public:
         uint8_t level;        // % of the effects' level (0: a rest)
         // 0 tone, 1 noise, 2 low noise (a thump's body), 3 a low tone heard through its 2nd to 4th harmonics (a small
         // speaker gives back little under 300 Hz: the ear hears the low note in them), 4 a mid-range hit (a short band
-        // of noise, ~500 Hz to 2 kHz, at a low sound's start), 5 a far rumble (noise under ~500 Hz, dull: no crack, no hiss)
+        // of noise, ~500 Hz to 2 kHz, at a low sound's start), 5 a far rumble (noise under ~500 Hz, dull: no crack, no
+        // hiss), 6 a pure tone (a whistle)
         uint8_t kind;
     };
     struct Effect {

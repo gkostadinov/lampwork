@@ -54,8 +54,8 @@ constexpr int NLAYOUTS = int(sizeof(LAYOUTS) / sizeof(LAYOUTS[0]));
 }  // namespace
 
 // The effects: notes (f0, f1 Hz, ms, level %, kind: 0 tone, 1 noise, 2 low noise, 3 a low tone and its harmonics,
-// 4 a mid-range hit, 5 a far rumble). The low ones start with a hit and ring through their harmonics: a small speaker
-// gives back little under 300 Hz.
+// 4 a mid-range hit, 5 a far rumble, 6 a pure tone). The low ones start with a hit and ring through their harmonics: a
+// small speaker gives back little under 300 Hz.
 #define NOTES static const Mixer::Note
 NOTES FX_PICKUP[] = {{880, 1320, 55, 100, 0}, {1760, 1760, 45, 100, 0}};
 NOTES FX_HIT[] = {{0, 0, 80, 100, 1}, {290, 85, 150, 100, 3}};
@@ -75,11 +75,15 @@ NOTES FX_THUNDER[] = {{0, 0, 28, 100, 1}, {0, 0, 30, 85, 4}, {0, 0, 18, 45, 1}, 
     {0, 0, 760, 32, 2}, {0, 0, 900, 15, 2}
 };
 NOTES FX_RUMBLE[] = {{0, 0, 200, 12, 5}, {0, 0, 300, 30, 5}, {0, 0, 500, 48, 5}, {0, 0, 700, 40, 5}, {0, 0, 800, 22, 5}, {0, 0, 800, 9, 5}};
+// (a falling star: its whistle falling away, a breath, then far off its thump and a rumble)
+NOTES FX_STAR[] = {{2700, 700, 1000, 38, 6}, {0, 0, 140, 0, 0}, {0, 0, 14, 25, 4}, {100, 55, 320, 45, 3}, {0, 0, 450, 22, 5}};
+// (a radio call: the squelch opening, then its two-tone call)
+NOTES FX_RADIO[] = {{0, 0, 120, 55, 4}, {0, 0, 40, 0, 0}, {1050, 1050, 110, 55, 0}, {0, 0, 30, 0, 0}, {1400, 1400, 170, 55, 0}};
 #undef NOTES
 #define FX(notes) {notes, int(sizeof(notes) / sizeof(notes[0]))}
 const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(FX_LEVEL), FX(FX_OVER), FX(FX_POWER), FX(FX_WARN), FX(FX_START),
                                                  FX(FX_SPLASH), FX(FX_CLUNK), FX(FX_THUD), FX(FX_DISCOVER), FX(FX_FANFARE), FX(FX_SHIMMER), FX(FX_THUNDER),
-                                                 FX(FX_RUMBLE)
+                                                 FX(FX_RUMBLE), FX(FX_STAR), FX(FX_RADIO)
                                                 };
 #undef FX
 // Each effect's weight: what tells the driver most about the run comes first (the run over, damage, a big step, a
@@ -101,6 +105,8 @@ constexpr uint8_t RANK[] = {
     10,  // shimmer
     8,   // thunder
     5,   // rumble
+    5,   // star
+    6,   // radio
 };
 static_assert(sizeof(RANK) == SND_COUNT, "each effect its weight");
 constexpr int CUT = RATE * 4 / 1000;  // (a voice cut short: its fade, samples)
@@ -527,6 +533,9 @@ int32_t Mixer::sample()
         case 5:  // a far rumble: noise twice low-passed at about 490 Hz (a third of it over 300 Hz, little over 1 kHz)
             v.lp += (n - v.lp) >> 4, v.lp2 += (v.lp - v.lp2) >> 4;
             x = v.lp2 * 5;
+            break;
+        case 6:  // a pure tone
+            x = sine_[v.phase >> 24];
             break;
         default:
             x = sine_[v.phase >> 24] + sine_[(v.phase * 3) >> 24] / 3;
