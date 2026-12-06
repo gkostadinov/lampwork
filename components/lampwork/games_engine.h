@@ -162,6 +162,7 @@ struct Hud {
     float tip = 0;
     bool reversing = false;  // the vehicle driven backwards (its reversing lamps lit)
     float jolt = 0;          // the vehicle shaken (rough ground, a knock, a landing), 0..1, for the app's rumble
+    float thud = 0;          // this step's landing (EV_THUD), how hard, 0..1 (by its air time or its blow): the motor's strength
     // The world's sound bed while the game is played, 0..1 each: wind (with its
     // gusts), rain, birds (day, woods), crickets (night).
     float ambient_wind = 0, ambient_rain = 0, ambient_birds = 0, ambient_crickets = 0;
