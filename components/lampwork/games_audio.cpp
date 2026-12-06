@@ -83,13 +83,13 @@ NOTES FX_RADIO[] = {{0, 0, 120, 55, 4}, {0, 0, 40, 0, 0}, {1050, 1050, 110, 55, 
 NOTES FX_WRECK[] = {{0, 0, 10, 100, 1}, {0, 0, 22, 85, 4}, {640, 610, 150, 80, 7}, {0, 0, 12, 45, 1}, {1180, 1150, 90, 40, 7}, {110, 60, 260, 65, 3}};
 // (the starter: its solenoid's clack, then the motor turning the engine over, slowed at each compression and picking
 // up between them; the engine's catch is the engine's own, after it)
-// (a run's flag against the ghost: ahead, a chime rising; behind, one falling; in the music's key)
-NOTES FX_AHEAD[] = {{659, 659, 70, 75, 0}, {784, 784, 70, 80, 0}, {1047, 1047, 150, 85, 0}};
-NOTES FX_BEHIND[] = {{988, 988, 80, 70, 0}, {784, 784, 80, 65, 0}, {587, 587, 170, 60, 0}};
 NOTES FX_CRANK[] = {{0, 0, 12, 60, 4}, {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3}, {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3},
     {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3}, {230, 175, 60, 75, 3}, {175, 235, 50, 55, 3}, {235, 180, 60, 75, 3},
     {180, 240, 50, 60, 3}, {240, 185, 55, 75, 3}, {185, 250, 45, 60, 3}
 };
+// (a run's flag against the ghost: ahead, a chime rising; behind, one falling; in the music's key)
+NOTES FX_AHEAD[] = {{659, 659, 70, 75, 0}, {784, 784, 70, 80, 0}, {1047, 1047, 150, 85, 0}};
+NOTES FX_BEHIND[] = {{988, 988, 80, 70, 0}, {784, 784, 80, 65, 0}, {587, 587, 170, 60, 0}};
 #undef NOTES
 #define FX(notes) {notes, int(sizeof(notes) / sizeof(notes[0]))}
 const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(FX_LEVEL), FX(FX_OVER), FX(FX_POWER), FX(FX_WARN), FX(FX_START),
