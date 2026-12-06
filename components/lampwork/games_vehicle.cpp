@@ -40,6 +40,9 @@ void Vehicle::wheel_axes(int k, V3 *axle, V3 *fwd, V3 *up) const
 
 void Vehicle::step(float dt, VehicleWorld &world)
 {
+    if (!(dt > 0)) {  // (no time, or less: nothing moves, and the dampers' rates below never divide by it)
+        return;
+    }
     const VehicleSpec &s = spec;
     V3 F{0, -9.81f * s.mass, 0}, T{0, 0, 0};
     auto apply = [&](V3 at_point, V3 f) {
