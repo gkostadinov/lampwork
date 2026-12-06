@@ -23,7 +23,8 @@ enum Sound : uint8_t {
     SND_DISCOVER,  // a place found: three soft rising notes
     SND_FANFARE,   // a trail run, a cabin open again, a pass open: a bright arpeggio
     SND_SHIMMER,   // a meteorite out: a quick sparkle
-    SND_THUNDER,   // a storm's thunder: a crack, then a long low roll dying away
+    SND_THUNDER,   // a storm's thunder near by: a crack, then a long low roll dying away
+    SND_RUMBLE,    // thunder far off: a low rumble swelling and dying away
     SND_COUNT
 };
 
@@ -56,7 +57,10 @@ public:
     {
         amp_ = amp < 0 ? 0 : amp > 20000 ? 20000 : amp;
     }
-    void play(Sound s);  // an effect: two at once, a third waits its turn
+    // An effect: two at once, a third waits its turn (a lighter one never in place of a weightier one waiting, and
+    // stale after 0.6 s); a weightier one than a playing one cuts that one short (a 4 ms fade). The weights: RANK.
+    void play(Sound s);
+    bool sounding(Sound s) const;  // playing (not being cut short) or waiting its turn
     void set(const AudioState &s);
     // Anything still sounding or fading out (the app may close the speaker when not).
     bool busy() const;
@@ -68,7 +72,7 @@ public:
         uint8_t level;        // % of the effects' level (0: a rest)
         // 0 tone, 1 noise, 2 low noise (a thump's body), 3 a low tone heard through its 2nd to 4th harmonics (a small
         // speaker gives back little under 300 Hz: the ear hears the low note in them), 4 a mid-range hit (a short band
-        // of noise, ~500 Hz to 2 kHz, at a low sound's start)
+        // of noise, ~500 Hz to 2 kHz, at a low sound's start), 5 a far rumble (noise under ~500 Hz, dull: no crack, no hiss)
         uint8_t kind;
     };
     struct Effect {
@@ -95,6 +99,8 @@ private:
         uint32_t tune = 65536;  // its pitch, times this / 65536 (a tune in the music's key)
         int32_t lp = 0, lp2 = 0;
         int32_t bright = 256;  // a low tone's harmonics (of 256): they die away first, the low note under them
+        uint8_t sound = 0;
+        int32_t cut = 0;  // cut short for a weightier one: its fade's samples left
     };
     struct Pluck {  // a music note ringing out
         uint32_t phase = 0, step = 0;
@@ -109,7 +115,7 @@ private:
     int16_t sine_[256];
     uint32_t rnd_ = 0x9E3779B9u;
     Voice voice_[2];
-    int queued_ = -1;
+    int queued_ = -1, queued_wait_ = 0;  // (the one waiting, and how long it has: samples)
     // the engine: its cylinders firing in their order through the cycle (two turns of the crank), each firing a pulse
     // into its bank's pipe (a V's two banks, each its own ring); breath, a diesel's clatter, a turbo's whistle and its
     // blow-off, pops on the overrun

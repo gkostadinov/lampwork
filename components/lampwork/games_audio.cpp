@@ -54,8 +54,8 @@ constexpr int NLAYOUTS = int(sizeof(LAYOUTS) / sizeof(LAYOUTS[0]));
 }  // namespace
 
 // The effects: notes (f0, f1 Hz, ms, level %, kind: 0 tone, 1 noise, 2 low noise, 3 a low tone and its harmonics,
-// 4 a mid-range hit). The low ones start with a hit and ring through their harmonics: a small speaker gives back little
-// under 300 Hz.
+// 4 a mid-range hit, 5 a far rumble). The low ones start with a hit and ring through their harmonics: a small speaker
+// gives back little under 300 Hz.
 #define NOTES static const Mixer::Note
 NOTES FX_PICKUP[] = {{880, 1320, 55, 100, 0}, {1760, 1760, 45, 100, 0}};
 NOTES FX_HIT[] = {{0, 0, 80, 100, 1}, {290, 85, 150, 100, 3}};
@@ -70,13 +70,40 @@ NOTES FX_THUD[] = {{0, 0, 16, 85, 4}, {0, 0, 30, 100, 2}, {140, 62, 190, 100, 3}
 NOTES FX_DISCOVER[] = {{587, 587, 120, 70, 0}, {740, 740, 120, 75, 0}, {880, 880, 260, 80, 0}};
 NOTES FX_FANFARE[] = {{392, 392, 90, 90, 0}, {523, 523, 90, 90, 0}, {659, 659, 90, 95, 0}, {784, 784, 110, 100, 0}, {1047, 1047, 300, 100, 0}};
 NOTES FX_SHIMMER[] = {{1760, 2640, 90, 70, 0}, {2093, 3136, 90, 60, 0}, {2637, 3520, 140, 50, 0}, {1319, 1319, 220, 45, 0}};
-NOTES FX_THUNDER[] = {{0, 0, 45, 70, 1}, {0, 0, 420, 100, 2}, {0, 0, 520, 75, 2}, {0, 0, 640, 48, 2}, {0, 0, 760, 26, 2}, {0, 0, 900, 12, 2}};
+// (thunder near by: a crack, its slap off the hills, the roll; far off: only a low rumble, swelling and dying)
+NOTES FX_THUNDER[] = {{0, 0, 28, 100, 1}, {0, 0, 30, 85, 4}, {0, 0, 18, 45, 1}, {0, 0, 380, 100, 2}, {0, 0, 520, 80, 2}, {0, 0, 640, 55, 2},
+    {0, 0, 760, 32, 2}, {0, 0, 900, 15, 2}
+};
+NOTES FX_RUMBLE[] = {{0, 0, 200, 12, 5}, {0, 0, 300, 30, 5}, {0, 0, 500, 48, 5}, {0, 0, 700, 40, 5}, {0, 0, 800, 22, 5}, {0, 0, 800, 9, 5}};
 #undef NOTES
 #define FX(notes) {notes, int(sizeof(notes) / sizeof(notes[0]))}
 const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(FX_LEVEL), FX(FX_OVER), FX(FX_POWER), FX(FX_WARN), FX(FX_START),
-                                                 FX(FX_SPLASH), FX(FX_CLUNK), FX(FX_THUD), FX(FX_DISCOVER), FX(FX_FANFARE), FX(FX_SHIMMER), FX(FX_THUNDER)
+                                                 FX(FX_SPLASH), FX(FX_CLUNK), FX(FX_THUD), FX(FX_DISCOVER), FX(FX_FANFARE), FX(FX_SHIMMER), FX(FX_THUNDER),
+                                                 FX(FX_RUMBLE)
                                                 };
 #undef FX
+// Each effect's weight: what tells the driver most about the run comes first (the run over, damage, a big step, a
+// hard landing), then what the truck does (a splash, the hook), then the world (thunder), then news and chimes.
+// A weightier one cuts a lighter one short; a lighter one never takes a weightier one's turn.
+constexpr uint8_t RANK[] = {
+    2,   // pickup
+    13,  // hit
+    7,   // level
+    15,  // over
+    3,   // power
+    6,   // warn
+    4,   // start
+    9,   // splash
+    9,   // clunk
+    11,  // thud
+    7,   // discover
+    12,  // fanfare
+    10,  // shimmer
+    8,   // thunder
+    5,   // rumble
+};
+static_assert(sizeof(RANK) == SND_COUNT, "each effect its weight");
+constexpr int CUT = RATE * 4 / 1000;  // (a voice cut short: its fade, samples)
 
 void Mixer::init(int amp)
 {
@@ -99,7 +126,32 @@ void Mixer::play(Sound s)
             return;
         }
     }
-    queued_ = s;  // both busy: the newest waits for the first free one
+    // both busy: it waits for the first free one (in place of one waiting, unless that one is weightier)
+    if (queued_ >= 0 && RANK[s] < RANK[queued_]) {
+        return;
+    }
+    queued_ = s, queued_wait_ = 0;
+    // weightier than one playing: that one is cut short (the lighter of the two; none while one is being cut already)
+    Voice *light = &voice_[0];
+    for (Voice &v : voice_) {
+        if (v.cut) {
+            return;
+        }
+        light = RANK[v.sound] < RANK[light->sound] ? &v : light;
+    }
+    if (RANK[s] > RANK[light->sound]) {
+        light->cut = CUT;
+    }
+}
+
+bool Mixer::sounding(Sound s) const
+{
+    for (const Voice &v : voice_) {
+        if (v.fx && !v.cut && v.sound == s) {
+            return true;
+        }
+    }
+    return queued_ == int(s);
 }
 
 void Mixer::set(const AudioState &s)
@@ -132,7 +184,7 @@ bool Mixer::busy() const
 
 void Mixer::start_voice(Voice &v, int sound)
 {
-    v.fx = &EFFECTS[sound], v.note = 0, v.done = 0, v.lp = v.lp2 = 0, v.bright = 256;
+    v.fx = &EFFECTS[sound], v.note = 0, v.done = 0, v.lp = v.lp2 = 0, v.bright = 256, v.sound = uint8_t(sound), v.cut = 0;
     // (the tuned ones, written in C (the discovery's in D), played in the music's key: G, D, and for E and A minor
     // their relative majors G and C; so a fanfare over the moment's music is in tune with it)
     static const int SHIFT[4] = {-5, 2, -5, 0};
@@ -161,6 +213,9 @@ void Mixer::pluck(float hz, int level, float ring_s, int bar)
 void Mixer::control()
 {
     const AudioState &s = st_;
+    if (queued_ >= 0 && (queued_wait_ += CHUNK) > RATE * 3 / 5) {  // (an effect waiting too long is stale: dropped)
+        queued_ = -1;
+    }
     revs_ += (lvl(s.revs) - revs_) / 4;
     whine_ += (lvl(s.whine) - whine_) / 3;
     const int32_t load = lvl(s.load), slip = lvl(s.slip);
@@ -469,23 +524,35 @@ int32_t Mixer::sample()
             v.lp += (n - v.lp) >> 2, v.lp2 += (v.lp - v.lp2) >> 4;
             x = (v.lp - v.lp2) * 2;
             break;
+        case 5:  // a far rumble: noise twice low-passed at about 490 Hz (a third of it over 300 Hz, little over 1 kHz)
+            v.lp += (n - v.lp) >> 4, v.lp2 += (v.lp - v.lp2) >> 4;
+            x = v.lp2 * 5;
+            break;
         default:
             x = sine_[v.phase >> 24] + sine_[(v.phase * 3) >> 24] / 3;
         }
         const uint32_t fade = RATE * 4 / 1000, edge = std::min(v.done, v.frames - 1 - v.done);
-        const int32_t env = int32_t(std::min<uint32_t>(4096, edge * 4096 / fade)) * int32_t(2 * v.frames - v.done) / int32_t(2 * v.frames);
+        int32_t env = int32_t(std::min<uint32_t>(4096, edge * 4096 / fade)) * int32_t(2 * v.frames - v.done) / int32_t(2 * v.frames);
+        bool over = false;
+        if (v.cut > 0) {  // cut short: fading out, then the weightier one
+            env = env * v.cut / CUT;
+            over = --v.cut == 0;
+        }
         out += ((x * (amp_ * nt.level / 100)) >> 15) * env >> 12;
-        if (++v.done >= v.frames) {
+        if (!over && ++v.done >= v.frames) {
             v.done = 0;
             if (++v.note >= v.fx->count) {
-                v.fx = nullptr;
-                if (queued_ >= 0) {
-                    const int q = queued_;
-                    queued_ = -1;
-                    start_voice(v, q);
-                }
+                over = true;
             } else {
                 v.frames = std::max<uint32_t>(1, RATE * v.fx->notes[v.note].ms / 1000);
+            }
+        }
+        if (over) {
+            v.fx = nullptr, v.cut = 0;
+            if (queued_ >= 0) {
+                const int q = queued_;
+                queued_ = -1;
+                start_voice(v, q);
             }
         }
     }
