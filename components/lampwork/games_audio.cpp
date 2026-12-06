@@ -53,10 +53,12 @@ const Layout LAYOUTS[6] = {
 constexpr int NLAYOUTS = int(sizeof(LAYOUTS) / sizeof(LAYOUTS[0]));
 }  // namespace
 
-// The effects: notes (f0, f1 Hz, ms, level %, kind: 0 tone, 1 noise, 2 low noise).
+// The effects: notes (f0, f1 Hz, ms, level %, kind: 0 tone, 1 noise, 2 low noise, 3 a low tone and its harmonics,
+// 4 a mid-range hit). The low ones start with a hit and ring through their harmonics: a small speaker gives back little
+// under 300 Hz.
 #define NOTES static const Mixer::Note
 NOTES FX_PICKUP[] = {{880, 1320, 55, 100, 0}, {1760, 1760, 45, 100, 0}};
-NOTES FX_HIT[] = {{0, 0, 90, 100, 1}, {300, 90, 140, 100, 0}};
+NOTES FX_HIT[] = {{0, 0, 80, 100, 1}, {290, 85, 150, 100, 3}};
 NOTES FX_LEVEL[] = {{523, 523, 70, 100, 0}, {659, 659, 70, 100, 0}, {784, 784, 70, 100, 0}, {1047, 1047, 160, 100, 0}};
 NOTES FX_OVER[] = {{660, 640, 150, 100, 0}, {494, 480, 150, 100, 0}, {392, 380, 150, 100, 0}, {262, 200, 320, 100, 0}};
 NOTES FX_POWER[] = {{260, 1300, 200, 100, 0}};
@@ -64,16 +66,17 @@ NOTES FX_WARN[] = {{440, 440, 80, 50, 0}, {440, 440, 50, 0, 0}, {440, 440, 80, 5
 NOTES FX_START[] = {{523, 523, 60, 100, 0}, {784, 784, 60, 100, 0}, {1047, 1047, 110, 100, 0}};
 NOTES FX_SPLASH[] = {{0, 0, 50, 100, 1}, {0, 0, 90, 55, 1}, {0, 0, 140, 25, 1}};
 NOTES FX_CLUNK[] = {{0, 0, 22, 90, 1}, {1250, 1180, 70, 55, 0}, {610, 600, 90, 28, 0}};
-NOTES FX_THUD[] = {{0, 0, 40, 100, 2}, {95, 42, 170, 100, 0}};
+NOTES FX_THUD[] = {{0, 0, 16, 85, 4}, {0, 0, 30, 100, 2}, {140, 62, 190, 100, 3}};
 NOTES FX_DISCOVER[] = {{587, 587, 120, 70, 0}, {740, 740, 120, 75, 0}, {880, 880, 260, 80, 0}};
 NOTES FX_FANFARE[] = {{392, 392, 90, 90, 0}, {523, 523, 90, 90, 0}, {659, 659, 90, 95, 0}, {784, 784, 110, 100, 0}, {1047, 1047, 300, 100, 0}};
 NOTES FX_SHIMMER[] = {{1760, 2640, 90, 70, 0}, {2093, 3136, 90, 60, 0}, {2637, 3520, 140, 50, 0}, {1319, 1319, 220, 45, 0}};
 NOTES FX_THUNDER[] = {{0, 0, 45, 70, 1}, {0, 0, 420, 100, 2}, {0, 0, 520, 75, 2}, {0, 0, 640, 48, 2}, {0, 0, 760, 26, 2}, {0, 0, 900, 12, 2}};
 #undef NOTES
-const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {{FX_PICKUP, 2}, {FX_HIT, 2},   {FX_LEVEL, 4},  {FX_OVER, 4},  {FX_POWER, 1},
-    {FX_WARN, 3},   {FX_START, 3}, {FX_SPLASH, 3}, {FX_CLUNK, 3}, {FX_THUD, 2},
-    {FX_DISCOVER, 3}, {FX_FANFARE, 5}, {FX_SHIMMER, 4}, {FX_THUNDER, 6}
-};
+#define FX(notes) {notes, int(sizeof(notes) / sizeof(notes[0]))}
+const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(FX_LEVEL), FX(FX_OVER), FX(FX_POWER), FX(FX_WARN), FX(FX_START),
+                                                 FX(FX_SPLASH), FX(FX_CLUNK), FX(FX_THUD), FX(FX_DISCOVER), FX(FX_FANFARE), FX(FX_SHIMMER), FX(FX_THUNDER)
+                                                };
+#undef FX
 
 void Mixer::init(int amp)
 {
@@ -129,7 +132,7 @@ bool Mixer::busy() const
 
 void Mixer::start_voice(Voice &v, int sound)
 {
-    v.fx = &EFFECTS[sound], v.note = 0, v.done = 0, v.lp = 0;
+    v.fx = &EFFECTS[sound], v.note = 0, v.done = 0, v.lp = v.lp2 = 0, v.bright = 256;
     // (the tuned ones, written in C (the discovery's in D), played in the music's key: G, D, and for E and A minor
     // their relative majors G and C; so a fanfare over the moment's music is in tune with it)
     static const int SHIFT[4] = {-5, 2, -5, 0};
@@ -139,7 +142,7 @@ void Mixer::start_voice(Voice &v, int sound)
     v.frames = std::max<uint32_t>(1, RATE * v.fx->notes[0].ms / 1000);
 }
 
-void Mixer::pluck(float hz, int level, float ring_s, bool bar)
+void Mixer::pluck(float hz, int level, float ring_s, int bar)
 {
     Pluck *best = &pluck_[0];
     for (Pluck &p : pluck_) {  // a free one, else the quietest (one still rising counts as loud)
@@ -148,8 +151,10 @@ void Mixer::pluck(float hz, int level, float ring_s, bool bar)
         }
     }
     best->phase = 0, best->step = uint32_t(hz * float(HZ));
-    best->env = 0, best->attack = level, best->bar = bar;  // rises to level (of 1 << 20) over ~3 ms, then rings out
+    // (rises to level, of 1 << 20, over ~3 ms, then rings out; a string's bass note under 180 Hz: a low string)
+    best->env = 0, best->attack = level, best->bar = uint8_t(bar == 0 && hz < 180 ? 2 : bar);
     best->decay = int32_t(65536.f * expf(-32.f / (ring_s * float(RATE))));
+    plucks_live_ = true;
 }
 
 // Every 512 samples: the levels eased toward the state, gusts and birds, the music's next note.
@@ -355,7 +360,9 @@ void Mixer::control()
             }
         }
     }
+    plucks_live_ = false;
     for (Pluck &p : pluck_) {
+        plucks_live_ = plucks_live_ || p.attack > 0 || p.env > 256;
         if (p.attack == 0 && p.env > 0) {
             p.env = int32_t((int64_t(p.env) * p.decay) >> 16);  // (once a chunk: 512 samples is 16 of its 32-sample steps)
             for (int k = 0; k < 15; ++k) {
@@ -440,15 +447,29 @@ int32_t Mixer::sample()
         if ((v.done & 31) == 0) {
             const uint32_t hz = nt.f0 + uint32_t((int32_t(nt.f1) - int32_t(nt.f0)) * int32_t(v.done) / int32_t(v.frames));
             v.step = uint32_t((uint64_t(hz) * v.tune >> 16) * HZ);
+            v.bright = 256 - int32_t(128 * v.done / v.frames);
         }
         v.phase += v.step;
         int32_t x;
-        if (nt.kind == 1) {
+        switch (nt.kind) {
+        case 1:
             x = (n & 1) ? 22000 : -22000;
-        } else if (nt.kind == 2) {
-            v.lp += (n - v.lp) >> 5;  // low noise: a thump's body
-            x = v.lp * 3;
-        } else {
+            break;
+        case 2:  // low noise: a thump's body (about 240 Hz down), and a little of the band over it, heard on a small speaker
+            v.lp += (n - v.lp) >> 5, v.lp2 += (n - v.lp2) >> 3;
+            x = v.lp * 3 + (v.lp2 - v.lp) * 3 / 4;
+            break;
+        case 3: {  // a low tone through its 2nd to 4th harmonics (dying away first: the low note stays)
+            const uint32_t ph = v.phase;
+            const int32_t h = (sine_[(ph * 2) >> 24] * 230 + sine_[(ph * 3) >> 24] * 192 + sine_[(ph * 4) >> 24] * 154) >> 8;
+            x = (sine_[ph >> 24] + (h * v.bright >> 8)) / 2;
+            break;
+        }
+        case 4:  // a mid-range hit: noise between about 500 Hz and 2 kHz
+            v.lp += (n - v.lp) >> 2, v.lp2 += (v.lp - v.lp2) >> 4;
+            x = (v.lp - v.lp2) * 2;
+            break;
+        default:
             x = sine_[v.phase >> 24] + sine_[(v.phase * 3) >> 24] / 3;
         }
         const uint32_t fade = RATE * 4 / 1000, edge = std::min(v.done, v.frames - 1 - v.done);
@@ -525,10 +546,10 @@ int32_t Mixer::sample()
         case 2:  // dirt: a low rumble, a stone now and then
             g = g_lp2_ * 5 / 6 + (hi * grain_env_ >> 12) * 5 / 8;
             break;
-        case 3:  // mud: a wet wobble, a suck as a tyre pulls free
-            g = (g_lp2_ * slosh_ >> 8) / 4;
+        case 3:  // mud: a wet wobble, a suck as a tyre pulls free (a wet pop, then its note falling)
+            g = (g_lp2_ * slosh_ >> 8) / 4 + (band * slosh_ >> 8) / 12;
             if (suck_env_ < 64 && int32_t(next() & 0x3FFFF) < crunch_) {
-                suck_env_ = 4096, suck_step_ = (100 + next() % 50) * HZ;
+                suck_env_ = pop_ = 4096, suck_step_ = (100 + next() % 50) * HZ;
             }
             break;
         case 4:  // sand: a soft hiss
@@ -548,11 +569,17 @@ int32_t Mixer::sample()
         }
         out += g * g_.crunch >> 15;
     }
-    if (suck_env_ > 0) {
+    if (suck_env_ > 0) {  // (the suck's 100-150 Hz heard through its harmonics)
         suck_phase_ += suck_step_;
         suck_step_ -= suck_step_ >> 13;  // falling
-        out += (int32_t(sine_[suck_phase_ >> 24]) * (g_.crunch / 2) >> 15) * suck_env_ >> 12;
+        const uint32_t ph = suck_phase_;
+        const int32_t s = (sine_[ph >> 24] + ((sine_[(ph * 2) >> 24] * 230 + sine_[(ph * 3) >> 24] * 192 + sine_[(ph * 4) >> 24] * 154) >> 8)) / 2;
+        out += (s * (g_.crunch / 2) >> 15) * suck_env_ >> 12;
         suck_env_ -= (suck_env_ >> 12) + 1;
+        if (pop_ > 0) {  // (a few ms)
+            out += (band * (g_.crunch / 2) >> 15) * pop_ >> 11;
+            pop_ -= (pop_ >> 7) + 1;
+        }
     }
     if (g_.wade) {  // water at the wheels: a slosh
         out += ((band * slosh_ >> 8) * g_.wade >> 15) / 2 + (hi * g_.wade >> 15) / 16;
@@ -587,7 +614,7 @@ int32_t Mixer::sample()
         creak_env_ -= (creak_env_ >> 11) + 1;
     }
     // the music: a soft drone under it (the key's root and fifth, swelling slowly), up to four plucks ringing
-    // over it (a soft tone with a little second and third harmonic)
+    // over it (a soft tone with a little second and third harmonic; a bass note's strong, to be heard)
     // (a moment: the drone swells; between phrases it sinks to a breath, so the music rests)
     const int32_t d_target = st_.music == 4 || st_.music == 5 || (phrase_slow_ && phrase_left_ > 0) ? 9000 : st_.music ? (phrase_left_ > 0 ? 4096 : 700) : 0;
     drone_gain_ += drone_gain_ < d_target ? 1 : drone_gain_ > d_target ? -1 : 0;  // about 85 ms in or out
@@ -599,6 +626,22 @@ int32_t Mixer::sample()
         const int32_t d = (int32_t(sine_[drone_phase_[0] >> 24]) + int32_t(sine_[drone_phase_[1] >> 24]) / 2) * sw >> 12;
         out += (d * (g_.music / 9) >> 15) * drone_gain_ >> 12;
     }
+    if (plucks_live_) {
+        out += plucks();
+    }
+    // softly limited
+    const int32_t a = out < 0 ? -out : out;
+    if (a > 20000) {
+        const int32_t c = std::min<int32_t>(32000, 20000 + (a - 20000) / 3);
+        out = out < 0 ? -c : c;
+    }
+    return out;
+}
+
+// The music's notes ringing out (each its tone), this sample.
+int32_t Mixer::plucks()
+{
+    int32_t out = 0;
     for (Pluck &p : pluck_) {
         if (p.attack > 0) {  // rising
             p.env += p.attack / 144;
@@ -608,16 +651,12 @@ int32_t Mixer::sample()
         }
         if (p.env > 256) {
             p.phase += p.step;
-            const int32_t v = p.bar ? sine_[p.phase >> 24] * 9 / 10 + sine_[(p.phase * 4) >> 24] * (p.env >> 12) / 1024  // (the partial dies first)
-                              : sine_[p.phase >> 24] + sine_[(p.phase * 2) >> 24] * 3 / 10 + sine_[(p.phase * 3) >> 24] / 10;
+            const uint32_t ph = p.phase;
+            const int32_t v = p.bar == 1 ? sine_[ph >> 24] * 9 / 10 + sine_[(ph * 4) >> 24] * (p.env >> 12) / 1024  // (the partial dies first)
+                              : p.bar == 2 ? (sine_[ph >> 24] + sine_[(ph * 2) >> 24] * 7 / 10 + sine_[(ph * 3) >> 24] / 2 + sine_[(ph * 4) >> 24] * 3 / 10) * 2 / 3
+                              : sine_[ph >> 24] + sine_[(ph * 2) >> 24] * 3 / 10 + sine_[(ph * 3) >> 24] / 10;
             out += int32_t((int64_t(v) * (p.env >> 8) >> 12) * g_.music >> 15);
         }
-    }
-    // softly limited
-    const int32_t a = out < 0 ? -out : out;
-    if (a > 20000) {
-        const int32_t c = std::min<int32_t>(32000, 20000 + (a - 20000) / 3);
-        out = out < 0 ? -c : c;
     }
     return out;
 }

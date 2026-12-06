@@ -66,7 +66,10 @@ public:
     struct Note {
         uint16_t f0, f1, ms;  // a glide from f0 to f1 Hz over ms (both 0 with noise: plain noise)
         uint8_t level;        // % of the effects' level (0: a rest)
-        uint8_t kind;         // 0 tone, 1 noise, 2 low noise (a thump's body)
+        // 0 tone, 1 noise, 2 low noise (a thump's body), 3 a low tone heard through its 2nd to 4th harmonics (a small
+        // speaker gives back little under 300 Hz: the ear hears the low note in them), 4 a mid-range hit (a short band
+        // of noise, ~500 Hz to 2 kHz, at a low sound's start)
+        uint8_t kind;
     };
     struct Effect {
         const Note *notes;
@@ -90,13 +93,16 @@ private:
         int note = 0;
         uint32_t done = 0, frames = 0, phase = 0, step = 0;
         uint32_t tune = 65536;  // its pitch, times this / 65536 (a tune in the music's key)
-        int32_t lp = 0;
+        int32_t lp = 0, lp2 = 0;
+        int32_t bright = 256;  // a low tone's harmonics (of 256): they die away first, the low note under them
     };
     struct Pluck {  // a music note ringing out
         uint32_t phase = 0, step = 0;
         int32_t env = 0, decay = 0;  // env 0..1<<20; decay: multiplier << 16 every 32 samples
         int32_t attack = 0;
-        uint8_t bar = 0;  // its tone: 0 a soft string, 1 a struck bar (a marimba's: the fundamental and its 4th partial)
+        // its tone: 0 a soft string, 1 a struck bar (a marimba's: the fundamental and its 4th partial), 2 a low string
+        // (a bass note: its 2nd to 4th harmonics strong, so a small speaker gives it back)
+        uint8_t bar = 0;
     };
     int amp_ = 0;
     AudioState st_;
@@ -121,7 +127,7 @@ private:
     int32_t crunch_ = 0, wade_ = 0, reel_ = 0, strain_ = 0, hiss_ = 0, pump_ = 0;
     uint32_t pump_phase_ = 0, pump_lfo_ = 0;
     int32_t g_lp1_ = 0, g_lp2_ = 0, grain_env_ = 0, slosh_ = 0, slosh_to_ = 0, slosh_wait_ = 0;
-    int32_t suck_env_ = 0;
+    int32_t suck_env_ = 0, pop_ = 0;  // (a tyre pulling free of mud: a wet pop, then the suck)
     uint32_t suck_phase_ = 0, suck_step_ = 0;
     int32_t click_wait_ = 0, click_env_ = 0, creak_env_ = 0, creak_wait_ = 0;
     uint32_t click_phase_ = 0, creak_phase_ = 0, creak_step_ = 0;
@@ -130,6 +136,7 @@ private:
     int32_t drone_gain_ = 0;
     static constexpr int PLUCKS = 4;
     Pluck pluck_[PLUCKS];
+    bool plucks_live_ = false;
     int music_wait_ = 48000 * 6, phrase_left_ = 0, phrase_gap_ = 0, degree_ = 0, motif_ = -1, tune_ = -1, tune_i_ = 0, moment_tune_ = 0;
     bool phrase_slow_ = false;  // the phrase began in a moment or a swell: its pace and ring kept to the end
     int title_tune_ = 0, title_key_ = 0;  // the title's music: the tune next, and the key of the one playing
@@ -147,8 +154,9 @@ private:
     }
     void control();  // every 512 samples: levels eased, gusts, birds, music phrases
     void start_voice(Voice &v, int sound);
-    void pluck(float hz, int level, float ring_s, bool bar = false);
+    void pluck(float hz, int level, float ring_s, int bar = 0);
     int32_t sample();
+    int32_t plucks();  // the music's notes ringing (while any is: plucks_live_)
 };
 
 }  // namespace games
