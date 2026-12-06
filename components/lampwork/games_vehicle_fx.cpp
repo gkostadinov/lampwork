@@ -40,7 +40,10 @@ void VehicleFx::wheel_fx(int k, float dt, const Vehicle &v, WheelFxWorld &world,
     v.wheel_axes(k, &ax, &fw, &up);
     const float spd = v.speed(), sp = fabsf(spd), dir = spd >= 0 ? 1.f : -1.f;
     const float moving = marks_[k].moving;  // (a tyre standing still throws nothing, whatever the forces on it)
-    const float spin = (std::min(1.f, sp / 12) + std::max(0.f, w.slip - 0.7f) * 1.5f) * moving;  // how hard the tyre throws
+    // (the slip as the tyre throws by it: past its grip a few times over at most. A wheel touching down with next to no
+    // load slips hundreds of times its grip for a frame, which would throw a pool's worth at hundreds of metres a second)
+    const float slip = std::min(w.slip, 2.7f);
+    const float spin = (std::min(1.f, sp / 12) + std::max(0.f, slip - 0.7f) * 1.5f) * moving;  // how hard the tyre throws
     const V3 patch = w.cp - fw * (0.12f * dir) + w.n * 0.04f;                         // the back of the contact patch
     const float dry = 1 - wet;                                                        // wet tyres raise no dust
     auto thrown = [&](float lo, float hi, float a0 = 0.52f, float a1 = 1.05f) {      // off the tread: back and up
@@ -141,13 +144,13 @@ void VehicleFx::wheel_fx(int k, float dt, const Vehicle &v, WheelFxWorld &world,
         });
         break;
     case SURF_ICE:  // spinning on ice: shards
-        emit(rng, std::max(0.f, w.slip - 0.6f) * 16 * moving, dt, [&] {
+        emit(rng, std::max(0.f, slip - 0.6f) * 16 * moving, dt, [&] {
             fx.emit(FX_GRIT, patch, thrown(2.f, 3.f), rng.range(0.015f, 0.03f), 0.8f, 0xEEF8FF);
         });
         break;
     case SURF_TURF:  // turf torn up when spinning
-        if (w.slip > 0.9f && sp > 1) {
-            emit(rng, (w.slip - 0.9f) * 14 * moving, dt, [&] {
+        if (slip > 0.9f && sp > 1) {
+            emit(rng, (slip - 0.9f) * 14 * moving, dt, [&] {
                 fx.emit(FX_GRIT, patch, thrown(2.5f, 4.f), rng.range(0.02f, 0.04f), 1.f, vary(rng, s.soil, 0.2f));
             });
         }
