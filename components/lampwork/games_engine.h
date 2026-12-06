@@ -148,7 +148,8 @@ struct Hud {
     float engine = -1, engine_load = 0, engine_whine = 0, engine_slip = 0;
     uint8_t engine_kind = 0;  // its voice (games_audio.h's AudioState::engine_kind): which engine the truck has
     // How near the vehicle is to rolling over, 0..1 (Ridgeback's truck: its worst lean, roll or pitch, from 24
-    // degrees to 38, where its tilt gauge blinks red), for the app's lights; 0 for a game without one.
+    // degrees to 38, where its tilt gauge blinks red; or its weight shifting off one side's wheels, before they
+    // lift), for the app's lights; 0 for a game without one.
     float tip = 0;
     bool reversing = false;  // the vehicle driven backwards (its reversing lamps lit)
     float jolt = 0;          // the vehicle shaken (rough ground, a knock, a landing), 0..1, for the app's rumble
