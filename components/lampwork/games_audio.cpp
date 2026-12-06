@@ -83,6 +83,9 @@ NOTES FX_RADIO[] = {{0, 0, 120, 55, 4}, {0, 0, 40, 0, 0}, {1050, 1050, 110, 55, 
 NOTES FX_WRECK[] = {{0, 0, 10, 100, 1}, {0, 0, 22, 85, 4}, {640, 610, 150, 80, 7}, {0, 0, 12, 45, 1}, {1180, 1150, 90, 40, 7}, {110, 60, 260, 65, 3}};
 // (the starter: its solenoid's clack, then the motor turning the engine over, slowed at each compression and picking
 // up between them; the engine's catch is the engine's own, after it)
+// (a run's flag against the ghost: ahead, a chime rising; behind, one falling; in the music's key)
+NOTES FX_AHEAD[] = {{659, 659, 70, 75, 0}, {784, 784, 70, 80, 0}, {1047, 1047, 150, 85, 0}};
+NOTES FX_BEHIND[] = {{988, 988, 80, 70, 0}, {784, 784, 80, 65, 0}, {587, 587, 170, 60, 0}};
 NOTES FX_CRANK[] = {{0, 0, 12, 60, 4}, {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3}, {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3},
     {230, 175, 60, 75, 3}, {175, 230, 50, 55, 3}, {230, 175, 60, 75, 3}, {175, 235, 50, 55, 3}, {235, 180, 60, 75, 3},
     {180, 240, 50, 60, 3}, {240, 185, 55, 75, 3}, {185, 250, 45, 60, 3}
@@ -91,7 +94,8 @@ NOTES FX_CRANK[] = {{0, 0, 12, 60, 4}, {230, 175, 60, 75, 3}, {175, 230, 50, 55,
 #define FX(notes) {notes, int(sizeof(notes) / sizeof(notes[0]))}
 const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(FX_LEVEL), FX(FX_OVER), FX(FX_POWER), FX(FX_WARN), FX(FX_START),
                                                  FX(FX_SPLASH), FX(FX_CLUNK), FX(FX_THUD), FX(FX_DISCOVER), FX(FX_FANFARE), FX(FX_SHIMMER), FX(FX_THUNDER),
-                                                 FX(FX_RUMBLE), FX(FX_STAR), FX(FX_RADIO), FX(FX_WRECK), FX(FX_CRANK)
+                                                 FX(FX_RUMBLE), FX(FX_STAR), FX(FX_RADIO), FX(FX_WRECK), FX(FX_CRANK), FX(FX_AHEAD),
+                                                 FX(FX_BEHIND)
                                                 };
 #undef FX
 // Each effect's weight: what tells the driver most about the run comes first (the run over, damage, a big step, a
@@ -117,6 +121,8 @@ constexpr uint8_t RANK[] = {
     6,   // radio
     14,  // wreck
     10,  // crank
+    3,   // ahead
+    3,   // behind
 };
 static_assert(sizeof(RANK) == SND_COUNT, "each effect its weight");
 constexpr int CUT = RATE * 4 / 1000;  // (a voice cut short: its fade, samples)
@@ -187,7 +193,7 @@ void Mixer::set(const AudioState &s)
 bool Mixer::busy() const
 {
     if (voice_[0].fx || voice_[1].fx || e_gain_ > 0 || b_gain_ > 0 || crunch_ > 0 || wade_ > 0 || reel_ > 0 || strain_ > 0 || hiss_ > 0 || pump_ > 0 || click_env_ > 0 ||
-            creak_env_ > 0 || suck_env_ > 0 || drone_gain_ > 0) {
+            creak_env_ > 0 || suck_env_ > 0 || drone_gain_ > 0 || pulse_gain_ > 0) {
         return true;
     }
     for (const Pluck &p : pluck_) {
@@ -205,7 +211,7 @@ void Mixer::start_voice(Voice &v, int sound)
     // (the tuned ones, written in C (the discovery's in D), played in the music's key: G, D, and for E and A minor
     // their relative majors G and C; so a fanfare over the moment's music is in tune with it)
     static const int SHIFT[4] = {-5, 2, -5, 0};
-    const int shift = sound == SND_FANFARE || sound == SND_LEVEL || sound == SND_START ? SHIFT[key_now()]
+    const int shift = sound == SND_FANFARE || sound == SND_LEVEL || sound == SND_START || sound == SND_AHEAD || sound == SND_BEHIND ? SHIFT[key_now()]
                       : sound == SND_DISCOVER ? SHIFT[key_now()] - 2 : 0;
     v.tune = uint32_t(65536.f * powf(2.f, float(shift) / 12.f));
     v.frames = std::max<uint32_t>(1, RATE * v.fx->notes[0].ms / 1000);
@@ -337,6 +343,15 @@ void Mixer::control()
     slosh_ += (slosh_to_ - slosh_) / 4;
     // the music: phrases of plucked notes on the region's pentatonic scale, sparse (a camp's more often, night's lower and slower)
     g_.music = amp_ * 2 / 7;
+    // a run's pulse: a soft beat, 66 to 144 a minute by the truck's speed, an octave under the music's root (eased in and out)
+    {
+        static const uint16_t ROOT_LOW[4] = {98, 73, 82, 110};
+        const int32_t to = s.pulse > 0 ? 256 : 0;
+        pulse_gain_ += (to - pulse_gain_) / 16 + (to > pulse_gain_) - (to < pulse_gain_);  // (half a second in or out, down to nothing)
+        g_.pulse = g_.music * 9 / 5 * pulse_gain_ / 256;
+        g_.pulse_step = uint32_t((66 + 78 * std::clamp(s.pulse, 0.f, 1.f)) / 60 * float(HZ));
+        g_.pulse_hz = uint32_t(ROOT_LOW[s.key & 3]) * HZ;
+    }
     if (s.music && amp_) {
         static const float ROOT[4] = {196.0f, 146.83f, 164.81f, 220.0f};  // G, D (major); E, A (minor)
         static const int MAJ[5] = {0, 2, 4, 7, 9}, MIN[5] = {0, 3, 5, 7, 10};
@@ -746,6 +761,19 @@ int32_t Mixer::sample()
     }
     if (plucks_live_) {
         out += plucks();
+    }
+    if (g_.pulse) {  // a run's pulse: each beat a thump of the low root, heard through its 2nd to 6th harmonics on a small speaker
+        const uint32_t was = pulse_phase_;
+        if ((pulse_phase_ += g_.pulse_step) < was) {
+            pulse_env_ = 4096, pulse_tone_ = 0;
+        }
+        if (pulse_env_ > 0) {
+            const uint32_t ph = pulse_tone_ += g_.pulse_hz;
+            const int32_t s = (sine_[ph >> 24] / 2 + ((sine_[(ph * 2) >> 24] * 230 + sine_[(ph * 3) >> 24] * 230 + sine_[(ph * 4) >> 24] * 192 +
+                                                     sine_[(ph * 5) >> 24] * 154 + sine_[(ph * 6) >> 24] * 115) >> 8)) / 3;
+            out += (s * g_.pulse >> 15) * pulse_env_ >> 12;
+            pulse_env_ -= (pulse_env_ >> 10) + 1;  // (~35 ms)
+        }
     }
     // softly limited
     const int32_t a = out < 0 ? -out : out;

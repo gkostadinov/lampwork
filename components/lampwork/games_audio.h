@@ -30,6 +30,8 @@ enum Sound : uint8_t {
     SND_RADIO,     // a radio call: a squelch, a two-tone beep
     SND_WRECK,     // the truck wrecked: a clank of metal, a part falling, the engine's last thump
     SND_CRANK,     // the starter turning the engine over (a running engine held till it ends, then its catch)
+    SND_AHEAD,     // a run's flag ahead of the ghost: a chime rising
+    SND_BEHIND,    // behind it: a chime falling
     SND_COUNT
 };
 
@@ -52,6 +54,7 @@ struct AudioState {
     uint8_t music = 0;   // the mood: 0 none, 1 the open land, 2 at a camp, 3 night, 4 a moment (a summit's view, a cabin reopened), 5 a swell,
     // 6 the title (the regions' tunes back to back, round their keys: key is not used)
     uint8_t key = 0;     // whose tunes: 0..3 (a region's scale)
+    float pulse = 0;     // a run under way: a soft bass pulse in the key, its pace (0 none; else 0.01 slow .. 1 fast)
 };
 
 class Mixer {
@@ -95,6 +98,8 @@ private:
         int32_t drops, drop, pour;  // rain: a drop's chance every 16 samples (of 65536), its level, the hiss under them (a downpour's)
         int32_t shush;        // sand: its shush (of 256), swelling as the wheels spin
         int32_t whine;        // the winch motor's whine (0..255), ducked as the cable strains
+        int32_t pulse;        // a run's pulse: its level
+        uint32_t pulse_step, pulse_hz;  // (its beat's phase step, of 2^32 a beat; its tone's)
         int32_t w_open;  // how far the wind's band opens (its filter's step, of 256), with the gust
         // the engine's voice this chunk: each firing's ring and strength, its body's length (samples), the exhaust's
         // 2nd and 3rd harmonics (of 256), the far bank's level (of 256), pops on the overrun (a chance of 256 a firing)
@@ -155,6 +160,8 @@ private:
     // the music
     uint32_t drone_phase_[2] = {0, 0}, swell_ = 0;
     int32_t drone_gain_ = 0;
+    uint32_t pulse_phase_ = 0, pulse_tone_ = 0;  // a run's pulse: the beat, its note
+    int32_t pulse_env_ = 0, pulse_gain_ = 0;
     static constexpr int PLUCKS = 4;
     Pluck pluck_[PLUCKS];
     bool plucks_live_ = false;

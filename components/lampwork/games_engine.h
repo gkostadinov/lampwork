@@ -36,6 +36,8 @@ enum : uint32_t {
     EV_RADIO = 1u << 16,     // a radio call (with EV_POWER)
     EV_WRECK = 1u << 17,     // the vehicle wrecked: its engine dies (a clank)
     EV_CRANK = 1u << 18,     // the engine started again (the starter, then its catch): fuel back after running dry, a repair
+    EV_AHEAD = 1u << 19,     // a run's flag passed ahead of the ghost raced (with EV_PICKUP)
+    EV_BEHIND = 1u << 20,    // a run's flag passed behind the ghost (with EV_PICKUP)
 };
 
 // Steering in -1..1 (x right, y forward or up the screen) from a finger or a
@@ -169,6 +171,9 @@ struct Hud {
     // 6 the title's, its tunes round the keys) and key (whose tunes, 0..3).
     float crunch = 0, wade = 0, reel = 0, strain = 0;
     uint8_t ground = 0, music = 0, key = 0;
+    // A run under way (Ridgeback's trail runs): the music's soft bass pulse, its pace by the truck's speed (0 none;
+    // else 0.01 stopped .. 1 at its top speed).
+    float pulse = 0;
     // A view the game wants seen bare (Ridgeback's summits), 0..1: past 0.5 the app hides its words, meters and
     // buttons (a tap anywhere is then the game's tap), and shows title large across the lower frame with
     // subtitle under it, when given.
