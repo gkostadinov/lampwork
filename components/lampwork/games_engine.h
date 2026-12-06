@@ -66,6 +66,7 @@ struct Input {
     int tap_x = -1, tap_y = -1;  // a quick tap anywhere (even one that isn't the action, with two thumbs): where it was, in the frame's pixels (-1: none)
     bool pad = false;            // a game controller is connected (its R1 is the action: prompts say so)
     bool camera = false;         // the app has a camera to take a colour from (Hud::scan asks for one)
+    bool show_speed = false;     // the player wants the speed shown (a setting, off at first): a game with one draws it
     uint8_t level = 1;           // the player's level, in a game that has them: 0 easy, 1 normal, 2 hard
     uint32_t day = 0;            // today, as days since 1970 (UTC); 0 while the board doesn't know the date
 };
@@ -159,7 +160,8 @@ struct Hud {
     float engine_miss = 0;
     uint8_t engine_kind = 0;  // its voice (games_audio.h's AudioState::engine_kind): which engine the truck has
     // How near the vehicle is to rolling over, 0..1 (Ridgeback's truck: its worst lean, roll or pitch, from 24
-    // degrees to 38, where its tilt gauge blinks red), for the app's lights; 0 for a game without one.
+    // degrees to 38, where its tilt gauge blinks red; or its weight shifting off one side's wheels, before they
+    // lift), for the app's lights; 0 for a game without one.
     float tip = 0;
     bool reversing = false;  // the vehicle driven backwards (its reversing lamps lit)
     float jolt = 0;          // the vehicle shaken (rough ground, a knock, a landing), 0..1, for the app's rumble

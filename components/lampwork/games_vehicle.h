@@ -73,6 +73,10 @@ struct VehicleSpec {
     float low_pull = 1.8f, low_speed = 0.42f;                            // low range: drive times, top speed times
     const V3 *hull = nullptr;                                            // points of the body that hit the ground
     int hull_n = 0;
+    // A lifted body on big tyres: the tyres' forces act this far above the ground (m, along the body's up), so they tip
+    // and rear it no more than the body stock; and the most a tyre takes sideways, times its load (0: its grip), under
+    // the track's roll limit, so a hard turn slides the truck wide rather than rolls it.
+    float force_lift = 0, side_grip = 0;
 };
 
 struct VehicleControls {

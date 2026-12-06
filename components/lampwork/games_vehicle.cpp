@@ -154,8 +154,9 @@ void Vehicle::step(float dt, VehicleWorld &world)
         // sideways: stiff at first, giving way as it nears the grip (a slide builds instead of snapping)
         // (soft tyres squirm at speed: their sides give, the steering goes vague)
         float flat = -vlat * (ctl.aired ? 7500.f * (1 - 0.55f * clampf((fabsf(vlon) - 3) / 5, 0, 1)) : 9000.f), flon = 0;
-        if (cap[k] > 0) {
-            flat /= 1 + fabsf(flat) / (cap[k] * 1.6f);
+        const float side = s.side_grip > 0 ? std::min(cap[k], s.side_grip * load[k]) : cap[k];  // (what it takes sideways)
+        if (side > 0) {
+            flat /= 1 + fabsf(flat) / (side * 1.6f);
         }
         float scrub = 0;
         if (ctl.diff_lock && turn > 0 && fabsf(vlon) > 0.4f && load[k] > 0) {
@@ -214,17 +215,23 @@ void Vehicle::step(float dt, VehicleWorld &world)
         // dug in past a fifth of a metre: the bog's suck, however slowly it creeps (a weak drive stays put); the
         // ground's, not the tyre's, so past the grip's limit below
         const float bog_max = 7000 * std::max(0.f, wh.sink - 0.2f), bog = -clampf(vlon * 20000, -bog_max, bog_max);
-        const float dem = sqrtf(flat * flat + flon * flon);
-        wh.slip = std::max(cap[k] > 0 ? dem / cap[k] : 0, ctl.throttle != 0 && wh.free_spin > 0 ? 1 + wh.free_spin : 0.f);  // (the light wheel spinning: slipping)
+        float use = 0;  // (the grip used: of the most it takes along, and sideways)
+        if (cap[k] > 0) {
+            use = sqrtf(flat * flat / (side * side) + flon * flon / (cap[k] * cap[k]));
+        } else {
+            flat = flon = 0;  // (no load on it, no grip)
+        }
+        wh.slip = std::max(use, ctl.throttle != 0 && wh.free_spin > 0 ? 1 + wh.free_spin : 0.f);  // (the light wheel spinning: slipping)
         if (holding) {  // (held where it stands, the spring's pull on a lightly loaded tyre is no slide: nothing thrown, dug or shown red)
             wh.slip = std::min(wh.slip, 0.5f);
         }
-        if (dem > cap[k] && dem > 0) {
-            const float kinetic = 1 - 0.15f * clampf((dem / cap[k] - 1) * 2, 0, 1);  // sliding grips a little less than rolling: a slide stays loose
-            flat *= cap[k] * kinetic / dem;
-            flon *= cap[k] * kinetic / dem;
+        if (use > 1) {
+            const float kinetic = 1 - 0.15f * clampf((use - 1) * 2, 0, 1);  // sliding grips a little less than rolling: a slide stays loose
+            flat *= kinetic / use;
+            flon *= kinetic / use;
         }
-        apply(wh.cp, wh.n * load[k] + lon * (flon + bog) + lat * flat);
+        apply(wh.cp, wh.n * load[k]);
+        apply(wh.cp + by * s.force_lift, lon * (flon + bog) + lat * flat);
     }
     // the hull against the ground
     impact = std::max(0.f, impact - dt * 4);
