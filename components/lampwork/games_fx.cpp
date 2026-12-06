@@ -20,6 +20,9 @@ int64_t cell_key(int i, int j)
 {
     return (int64_t(j) << 32) ^ uint32_t(i);
 }
+// A soft puff's reach, of a solid one's: its edge fades out to nothing, so it is drawn wider to look as big (and the
+// clouds' budget counts it so)
+constexpr float SOFT_REACH = 1.25f;
 }  // namespace
 
 P2 light_screen(const Camera &cam, V3 sun)
@@ -291,7 +294,7 @@ float Fx::cloud_scale(const Camera &cam, float budget_px) const
         if (s.x < -r || s.y < -r || s.x > 2 * cam.cx + r || s.y > 2 * cam.cy + r) {
             continue;  // (off the screen)
         }
-        area += r * r;
+        area += r * r * (q.kind == FX_DUST || q.kind == FX_POWDER ? SOFT_REACH * SOFT_REACH : 1.f);  // (a soft one: as wide as it is drawn)
     }
     area *= PI;
     return area > budget_px ? sqrtf(budget_px / area) : 1.f;
@@ -357,7 +360,7 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
         const bool flat_base = q.kind != FX_DUST;  // dust: no underside of its own, the puffs merge
         if (q.kind == FX_DUST || q.kind == FX_POWDER) {  // soft, see-through puffs that merge into a plume, fading as they die
             const float cv = std::min(1.f, cover);
-            cloud_soft(fb, s.x, s.y, r * sqrtf(cv) * 1.25f, lit, shade, (q.kind == FX_DUST ? 0.7f : 0.8f) * (0.5f + 0.5f * cv) * smoothstep(0, 0.4f, age),
+            cloud_soft(fb, s.x, s.y, r * sqrtf(cv) * SOFT_REACH, lit, shade, (q.kind == FX_DUST ? 0.7f : 0.8f) * (0.5f + 0.5f * cv) * smoothstep(0, 0.4f, age),
                        view.light, q.seed, 0.4f, rimc, rim, flat_base);
         } else if (age >= 0.4f) {
             cloud_px(fb, s.x, s.y, r, lit, shade, cover, view.light, q.seed, 0.4f, rimc, rim, 1, flat_base);
