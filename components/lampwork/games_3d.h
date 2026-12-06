@@ -49,6 +49,9 @@ struct Camera {
     V3 pos{0, 0, 0}, right{1, 0, 0}, up{0, 1, 0}, fwd{0, 0, 1};
     float focal = 128, near = 0.12f, cx = float(W) / 2, cy = float(H) / 2;
     bool transposed = false;  // the frame's layout (games_common.h)
+    // How much of what it draws covers what is under it (0..32): less, something fading in, its faces and tints
+    // see-through and its glows dimmer (lines as they are).
+    int fade = 32;
 
     // Looking from eye at target, turned by roll (radians, + anticlockwise).
     void look_at(V3 eye, V3 target, float roll = 0);
