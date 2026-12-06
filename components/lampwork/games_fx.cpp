@@ -16,9 +16,9 @@ void dot_px(uint16_t *fb, float x, float y, uint16_t c, int size)
         }
     }
 }
-int64_t cell_key(int i, int j)
+uint64_t cell_key(int i, int j)
 {
-    return (int64_t(j) << 32) ^ uint32_t(i);
+    return uint64_t(uint32_t(j)) << 32 | uint32_t(i);  // (shifted unsigned: a negative cell's bits as before, defined)
 }
 // A soft puff's reach, of a solid one's: its edge fades out to nothing, so it is drawn wider to look as big (and the
 // clouds' budget counts it so)
