@@ -164,6 +164,7 @@ struct Hud {
     // lift), for the app's lights; 0 for a game without one.
     float tip = 0;
     bool reversing = false;  // the vehicle driven backwards (its reversing lamps lit)
+    float speed = 0;         // how fast it goes, m/s (0: stopped, or no vehicle): a board set down by a stopped truck pauses
     float jolt = 0;          // the vehicle shaken (rough ground, a knock, a landing), 0..1, for the app's rumble
     float thud = 0;          // this step's landing (EV_THUD), how hard, 0..1 (by its air time or its blow): the motor's strength
     // The world's sound bed while the game is played, 0..1 each: wind (with its

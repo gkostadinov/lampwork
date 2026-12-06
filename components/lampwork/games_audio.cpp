@@ -546,7 +546,7 @@ int32_t Mixer::sample()
     int32_t out = 0;
     const int32_t n = int32_t(next() >> 16) - 32768;  // white noise
     // the engine: a firing pulse with grit, the winch's whine over it
-    const int32_t e_target = st_.engine && !cranking_ ? 4096 : 0;
+    const int32_t e_target = st_.engine && !cranking_ && queued_ != SND_CRANK ? 4096 : 0;  // (held while the starter waits its turn too)
     if (e_gain_ > 0 || e_target > 0) {
         const Layout &L = LAYOUTS[std::min<int>(st_.engine_kind, NLAYOUTS - 1)];
         const uint32_t was = e_cycle_, step = uint32_t(int64_t(g_.e_step) + int64_t(g_.e_step >> 8) * e_jit_);
