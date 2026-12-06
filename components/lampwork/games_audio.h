@@ -3,8 +3,9 @@
 // (short tunes of gliding notes and noise, two at once), a running engine
 // (revs, load, a winch's whine, the tyres' slip), what is under the tyres (a
 // crunch by surface, a slosh in water), a winch's ratchet and creak, the
-// world's bed (wind, rain, birds, crickets) and a sparse music of plucked
-// notes, all summed and softly limited. Integer maths in the sample loop.
+// world's bed (wind, rain's drops, birds, crickets) and a sparse music of
+// plucked notes, all summed and softly limited. Integer maths in the sample
+// loop.
 //
 // Plain C++17 (no RTOS calls): the app's audio task owns a Mixer, gives it the
 // state a few times a second or more (set), cues effects (play) and calls
@@ -88,6 +89,8 @@ private:
     struct Gains {  // each layer's gains for this chunk (worked out in control(), used per sample)
         uint32_t e_step, w_step, e_res_step[2], t_step;
         int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;
+        int32_t drops, drop, pour;  // rain: a drop's chance every 16 samples (of 65536), its level, the hiss under them (a downpour's)
+        int32_t shush;        // sand: its shush (of 256), swelling as the wheels spin
         int32_t w_open;  // how far the wind's band opens (its filter's step, of 256), with the gust
         // the engine's voice this chunk: each firing's ring and strength, its body's length (samples), the exhaust's
         // 2nd and 3rd harmonics (of 256), the far bank's level (of 256), pops on the overrun (a chance of 256 a firing)
@@ -131,11 +134,13 @@ private:
     int32_t w_lp1_ = 0, w_lp2_ = 0;  // the wind's own band
     int32_t b_lp1_ = 0, b_lp2_ = 0, b_gain_ = 0, wind_ = 0, rain_ = 0, birds_ = 0, crickets_ = 0, gust_ = 128, gust_to_ = 128, gust_wait_ = 0;
     int chirps_ = 0, note_len_ = 0, note_t_ = 0, gap_ = 0;
+    int32_t drop_env_ = 0;  // a raindrop's tick
+    uint32_t drop_phase_ = 0, drop_step_ = 0;
     uint32_t chirp_phase_ = 0, f0_ = 0, f1_ = 0, cricket_t_ = 0, cricket_phase_ = 0;
     // the tyres, the water, the winch
-    int32_t crunch_ = 0, wade_ = 0, reel_ = 0, strain_ = 0, hiss_ = 0, pump_ = 0;
+    int32_t crunch_ = 0, wade_ = 0, reel_ = 0, strain_ = 0, hiss_ = 0, pump_ = 0, slip_ = 0;
     uint32_t pump_phase_ = 0, pump_lfo_ = 0;
-    int32_t g_lp1_ = 0, g_lp2_ = 0, grain_env_ = 0, slosh_ = 0, slosh_to_ = 0, slosh_wait_ = 0;
+    int32_t g_lp1_ = 0, g_lp2_ = 0, grain_env_ = 0, slosh_ = 0, slosh_to_ = 0, slosh_wait_ = 0, sand_lp_ = 0;
     int32_t suck_env_ = 0, pop_ = 0;  // (a tyre pulling free of mud: a wet pop, then the suck)
     uint32_t suck_phase_ = 0, suck_step_ = 0;
     int32_t click_wait_ = 0, click_env_ = 0, creak_env_ = 0, creak_wait_ = 0;

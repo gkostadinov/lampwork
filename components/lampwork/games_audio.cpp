@@ -296,10 +296,14 @@ void Mixer::control()
     }
     g_.wind = amp_ * wind_ / 255 * gust_ / 255;
     g_.rain = amp_ * rain_ / 255;
+    g_.drops = rain_ * 1760 / 255, g_.drop = amp_ / 3;            // (up to ~80 a second, each as loud in any rain)
+    g_.pour = amp_ * std::max<int32_t>(0, rain_ - 150) / 105;     // (a hiss only past 0.6: a downpour)
     g_.birds = amp_ * birds_ / 255;
     g_.crickets = amp_ * crickets_ / 255;
     // under the tyres, the water, the winch (each eased: no clicks when they start or stop)
     crunch_ += (lvl(s.crunch) - crunch_) / 3;
+    slip_ += (slip - slip_) / 3;
+    g_.shush = 170 + 230 * slip_ / 255;
     wade_ += (lvl(s.wade) - wade_) / 4;
     reel_ += (lvl(s.reel) - reel_) / 2;
     strain_ += (lvl(s.strain) - strain_) / 3;
@@ -565,7 +569,7 @@ int32_t Mixer::sample()
             }
         }
     }
-    // the bed: wind (a band of noise, gusting), rain (a hiss), birds (gliding chirps), crickets (trills)
+    // the bed: wind (a band of noise, gusting), rain (drops), birds (gliding chirps), crickets (trills)
     const int32_t b_target = st_.bed ? 4096 : 0;
     b_gain_ += b_gain_ < b_target ? 1 : b_gain_ > b_target ? -1 : 0;  // about 85 ms in or out
     b_lp1_ += (n - b_lp1_) >> 3;    // about 1 kHz
@@ -577,8 +581,18 @@ int32_t Mixer::sample()
         if (g_.wind) {
             b += (w_lp1_ - w_lp2_) * g_.wind >> 15;  // (as loud on the whole as the old steady band was)
         }
-        if (g_.rain) {
-            b += ((n - b_lp1_) * g_.rain >> 15) / 5;
+        if (g_.rain) {  // rain: drops (each a tick and a little ping, ~4 ms), as many as it rains; a hiss only in a downpour
+            if (drop_env_ > 0) {
+                drop_phase_ += drop_step_;
+                b += (((sine_[drop_phase_ >> 24] >> 1) + ((n - b_lp1_) >> 2)) * g_.drop >> 15) * drop_env_ >> 12;
+                drop_env_ -= (drop_env_ >> 5) + 1;
+            } else if ((chunk_ & 15) == 0 && int32_t(rnd_ & 0xFFFF) < g_.drops) {  // (the next one's chance every 16 samples)
+                const uint32_t r = next();
+                drop_env_ = 1024 + int32_t(r & 3071), drop_step_ = (1800 + (r >> 12) % 2800) * HZ;  // (near and far, big and small)
+            }
+            if (g_.pour) {
+                b += ((n - b_lp1_) * g_.pour >> 15) / 8;
+            }
         }
         if (chirps_) {
             if (gap_ > 0) {
@@ -628,8 +642,9 @@ int32_t Mixer::sample()
                 suck_env_ = pop_ = 4096, suck_step_ = (100 + next() % 50) * HZ;
             }
             break;
-        case 4:  // sand: a soft hiss
-            g = hi / 7 + band / 10;
+        case 4:  // sand: a soft shush (a wobbling band, ~0.5-2 kHz, its top rolled off), swelling as the wheels spin and throw it
+            sand_lp_ += (band - sand_lp_) >> 2;
+            g = ((sand_lp_ * slosh_ >> 8) * g_.shush >> 8) + hi / 40;
             break;
         case 5:  // snow: a dense crunch
             g = (band * grain_env_ >> 12) * 3 / 4 + hi / 14;
