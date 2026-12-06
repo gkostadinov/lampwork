@@ -121,9 +121,9 @@ const Mixer::Effect Mixer::EFFECTS[SND_COUNT] = {FX(FX_PICKUP), FX(FX_HIT), FX(F
                                                  FX(FX_RUMBLE), FX(FX_STAR), FX(FX_RADIO), FX(FX_WRECK), FX(FX_CRANK), FX(FX_AHEAD),
                                                  FX(FX_BEHIND)
                                                 };
-const Mixer::Effect Mixer::CALLS[CALL_COUNT] = {FX(CALL_DEER_N), FX(CALL_FOX_N), FX(CALL_BOAR_N), FX(CALL_COYOTE_N), FX(CALL_GOAT_N), FX(CALL_HOOVES_N),
-                                                FX(CALL_PATTER_N), FX(CALL_HAWK_N), FX(CALL_CREAK_N)
-                                               };
+const Mixer::Effect Mixer::CALLS[CALL_ELK] = {FX(CALL_DEER_N), FX(CALL_FOX_N), FX(CALL_BOAR_N), FX(CALL_COYOTE_N), FX(CALL_GOAT_N), FX(CALL_HOOVES_N),
+                                              FX(CALL_PATTER_N), FX(CALL_HAWK_N), FX(CALL_CREAK_N)
+                                             };
 #undef FX
 // Each effect's weight: what tells the driver most about the run comes first (the run over, damage, a big step, a
 // hard landing), then what the truck does (a splash, the hook), then the world (thunder), then news and chimes.
@@ -217,7 +217,7 @@ void Mixer::start_call(int c, int32_t gain)
 {
     Voice &v = voice_[CALL_VOICE];
     v = Voice{};
-    v.fx = &CALLS[c], v.sound = uint8_t(c), v.gain = gain;
+    v.fx = c < CALL_ELK ? &CALLS[c] : &RARE_CALLS[c - CALL_ELK], v.sound = uint8_t(c), v.gain = gain;
     v.frames = std::max<uint32_t>(1, RATE * v.fx->notes[0].ms / 1000);
 }
 

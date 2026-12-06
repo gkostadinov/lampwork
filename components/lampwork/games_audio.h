@@ -37,7 +37,7 @@ enum Sound : uint8_t {
 };
 
 // The land's calls (Mixer::call()), on a voice of their own under the effects: an animal heard, near or far off; one
-// bolting. A game sends the first seven; the bed makes the rest itself.
+// bolting. A game sends the first seven and the rarer animals' (CALL_ELK on); the bed makes the hawk and the creak.
 enum Call : uint8_t {
     CALL_DEER,    // a red deer's bark: short and hoarse
     CALL_FOX,     // a fox's yelps: three, high and rough
@@ -48,6 +48,10 @@ enum Call : uint8_t {
     CALL_PATTER,  // a small one bolting: quick light feet
     CALL_HAWK,    // the desert's by day: a hawk far off, a thin scream falling
     CALL_CREAK,   // the snow's: a tree creaking in the cold wind
+    CALL_ELK,     // an elk's bugle: a low grunt rising to a long whistle, then grunts
+    CALL_LYNX,    // a lynx's yowl, rising and wavering, by night
+    CALL_SHELL,   // a tortoise clambering: its shell knocking on stone
+    CALL_HISS,    // a tortoise drawing into its shell: a hiss
     CALL_COUNT
 };
 
@@ -116,7 +120,8 @@ public:
 
 private:
     static const Effect EFFECTS[SND_COUNT];
-    static const Effect CALLS[CALL_COUNT];
+    static const Effect CALLS[CALL_ELK];
+    static const Effect RARE_CALLS[CALL_COUNT - CALL_ELK];  // (games_calls.cpp: out of internal RAM, read a note at a time)
     struct Gains {  // each layer's gains for this chunk (worked out in control(), used per sample)
         uint32_t e_step, w_step, e_res_step[2], t_step;
         int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;
