@@ -4,6 +4,20 @@
 
 namespace lampwork {
 
+namespace {
+// Two pixels of one colour at p (two: the colour in both halves) as one 32-bit store; p must be 4-byte aligned.
+// memcpy is within C++'s aliasing rules (a store through a uint32_t pointer into a uint16_t frame is not), and the
+// alignment hint lets GCC and Clang make it one store rather than two.
+inline void put2(uint16_t *p, uint32_t two)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    memcpy(__builtin_assume_aligned(p, 4), &two, sizeof two);
+#else
+    memcpy(p, &two, sizeof two);
+#endif
+}
+}  // namespace
+
 // The night sky's stars, worked out once: all over the sky, and a band of faint ones close together along a
 // great circle tilted across it.
 void Sky::make_stars()
@@ -159,14 +173,18 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
     }
     const float sky_k = float(SKY_N - 1) / (E1 - E0), near_k = float(RIDGE_N - 1) / NEAR_D, far_k = float(RIDGE_N - 1) / FAR_D;
     constexpr int SPAN = 4;  // the elevation is worked out every 4 blocks and drawn straight between
+    // (cover_ and the camera's right.y in locals: as the compiler sees it, a store into the frame might change them,
+    // and it would read them again after every block)
+    const float *const cover = cover_;
+    const float right_y = cam.right.y;
     for (int by = 0; by < BH; ++by) {
         const float b = (cam.cy - float(by * 2) - 1) * inv_f;
         const float yb = cam.up.y * b + cam.fwd.y, b2 = 1 + b * b;
         const bool sun_row = sun_on && fabsf(float(by * 2) - sun_px.y) < 120;
-        uint32_t *row0 = reinterpret_cast<uint32_t *>(fb + by * 2 * W), *row1 = reinterpret_cast<uint32_t *>(fb + (by * 2 + 1) * W);
+        uint16_t *row0 = fb + by * 2 * W, *row1 = fb + (by * 2 + 1) * W;
         auto elev = [&](int bx) {
             const float a = col_a_[bx];
-            return (cam.right.y * a + yb) / sqrtf(b2 + a * a);
+            return (right_y * a + yb) / sqrtf(b2 + a * a);
         };
         float e_lo = elev(0), e_hi = elev(SPAN);
         bool any = false;  // (a block of this row drawn)
@@ -176,7 +194,7 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
                 e_hi = elev(std::min(bx + SPAN, BW));
             }
             const float e = e_lo + (e_hi - e_lo) * float(bx % SPAN) * (1.f / SPAN);
-            if (cover_ && e < cover_[bx]) {  // the land will be drawn over this
+            if (cover && e < cover[bx]) {  // the land will be drawn over this
                 continue;
             }
             any = true;
@@ -224,10 +242,10 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
                 }
             }
             const uint32_t two = uint32_t(px) * 0x10001u;
-            row0[bx] = two;
-            row1[bx] = two;
+            put2(row0 + bx * 2, two);
+            put2(row1 + bx * 2, two);
         }
-        if (cover_ && !any) {
+        if (cover && !any) {
             break;  // the land covers this whole row, so every row under it too (down a column the elevation only falls)
         }
     }
