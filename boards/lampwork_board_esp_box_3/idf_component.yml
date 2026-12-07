@@ -1,0 +1,29 @@
+version: "0.1.0"
+description: >-
+  Lampwork board glue for Espressif's ESP32-S3-BOX-3: describes the board to lampwork_esp32, the ESP32 runtime of the
+  Lampwork 3D game engine. The 320x240 SPI LCD (the 240x240 frame centred, paced by esp_timer: no TE pin), the ES8311
+  speaker, the touch panel and the ICM-42607-P IMU, brought up through esp-bsp's BSP. Not built or run yet.
+url: https://github.com/gkostadinov/lampwork
+repository: https://github.com/gkostadinov/lampwork.git
+repository_info:
+  path: boards/lampwork_board_esp_box_3
+issues: https://github.com/gkostadinov/lampwork/issues
+license: Apache-2.0
+targets:
+  - esp32s3
+tags:
+  - game-engine
+  - games
+  - bsp
+  - esp-box-3
+dependencies:
+  idf: ">=5.4"
+  gkostadinov/lampwork_esp32:
+    version: "0.1.*"
+    require: public
+  # The board's BSP (its 2.x line and on: the I2C master driver) and the IMU's driver (2.x: on an I2C master bus).
+  # Both version ranges are unverified: this glue has not been built yet.
+  espressif/esp-box-3: ">=2.0.0,<4.0.0"
+  espressif/icm42670: "^2.0.0"
+  # esp_lcd_touch_get_data() (1.2 and on).
+  espressif/esp_lcd_touch: "^1.2.0"
