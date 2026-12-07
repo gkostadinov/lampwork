@@ -4,8 +4,13 @@
 cmake_minimum_required(VERSION 3.16...3.31)
 project(lampwork VERSION 0.1.0 LANGUAGES CXX)
 
-option(LAMPWORK_BUILD_EXAMPLES "Build the examples" ON)
+option(LAMPWORK_BUILD_EXAMPLES "Build the examples and tools/play" ON)
 option(LAMPWORK_BUILD_TESTS "Build the tests" ON)
+
+# Built on its own, the repository is optimised unless a build type is given: tools/play times its frames.
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "The build type: Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
 
 # Strict C++17 for everything built here (-std=c++17, not gnu++17), as the engine's own target has it.
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -23,6 +28,7 @@ add_subdirectory(components/lampwork)
 
 if(LAMPWORK_BUILD_EXAMPLES)
     add_subdirectory(examples)
+    add_subdirectory(tools/play)
 endif()
 
 if(LAMPWORK_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt)

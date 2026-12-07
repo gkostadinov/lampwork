@@ -20,4 +20,10 @@ grass.
 
 The HUD line shows the speed in km/h.
 
-To use it, link `lampwork_drive` and call `make_drive()` (`drive.h`).
+To use it, link `lampwork_drive` and call `make_drive()` (`drive.h`). To watch
+it on the desktop:
+
+```sh
+cmake -S . -B build -G Ninja && cmake --build build
+build/tools/play/lampwork-play drive --seconds 12 --every 2 --input weave
+```

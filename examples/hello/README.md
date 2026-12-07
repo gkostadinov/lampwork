@@ -9,4 +9,10 @@ camera flying over them.
 - What it shows: `Game`, `Sky` with a ridge profile, `Heightfield`, `Light` with
   fog, `in_view()` and `Scene` for drawing far to near.
 
-To use it, link `lampwork_hello` and call `make_hello()` (`hello.h`).
+To use it, link `lampwork_hello` and call `make_hello()` (`hello.h`). To watch it
+on the desktop:
+
+```sh
+cmake -S . -B build -G Ninja && cmake --build build
+build/tools/play/lampwork-play hello --seconds 10 --every 2 --input weave
+```

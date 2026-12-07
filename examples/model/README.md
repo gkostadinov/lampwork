@@ -16,4 +16,10 @@ lawn.
 
 The HUD line counts the model's parts, faces and decals.
 
-To use it, link `lampwork_model` and call `make_model()` (`model.h`).
+To use it, link `lampwork_model` and call `make_model()` (`model.h`). To watch
+it on the desktop:
+
+```sh
+cmake -S . -B build -G Ninja && cmake --build build
+build/tools/play/lampwork-play model --seconds 8 --every 2 --demo
+```
