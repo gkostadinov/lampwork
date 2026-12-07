@@ -1,0 +1,37 @@
+version: "0.1.0"
+description: >-
+  Lampwork board glue for Espressif's ESP-Mosaico (ESP32-S31): describes the board to lampwork_esp32, the ESP32
+  runtime of the Lampwork 3D game engine. The CO5300 480x480 QSPI AMOLED (the 240x240 frame doubled, sent behind its
+  TE scan), the ES8311 speaker, CST9220 touch, the BMI270 IMU, the battery gauge's temperature for heat easing, and
+  the vibration motor, all brought up through the board's BSP.
+url: https://github.com/gkostadinov/lampwork
+repository: https://github.com/gkostadinov/lampwork.git
+repository_info:
+  path: boards/lampwork_board_esp_mosaico
+issues: https://github.com/gkostadinov/lampwork/issues
+license: Apache-2.0
+targets:
+  - esp32s31
+tags:
+  - game-engine
+  - games
+  - bsp
+  - esp-mosaico
+dependencies:
+  idf: ">=6.2"
+  gkostadinov/lampwork_esp32:
+    version: "0.1.*"
+    require: public
+  # The board's BSP from its public repository, pinned to a tested commit.
+  esp-mosaico-bsp:
+    git: https://github.com/esp-mosaico/esp-mosaico-bsp.git
+    path: components/esp-mosaico-bsp
+    version: 5f88b91e1be055d1d3674364123b2779a1758377  # pragma: allowlist secret (a git commit)
+files:
+  exclude:
+    - "test_apps/**/build/**"
+    - "test_apps/**/build_*/**"
+    - "test_apps/**/managed_components/**"
+    - "test_apps/**/dependencies.lock"
+    - "test_apps/**/sdkconfig"
+    - "test_apps/**/sdkconfig.old"

@@ -1,0 +1,40 @@
+# ESP-Mosaico (ESP32-S31) settings for a Lampwork app: copy them into the app's sdkconfig.defaults, or list this file
+# first in the app's SDKCONFIG_DEFAULTS. Taken from Ridgeback's board app; each says why it is here.
+
+# The board's flash: 16 MB on a quad (QIO) link. (An app's partition table may then use all of it.)
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+# PSRAM at its fastest, 250 MHz, with the app's code and read-only data copied into it at boot and run from there
+# (XIP): flash's slower link is then out of the drawing's way. The frames, the game task's stack and the game's own
+# allocations live in it.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_SPEED_250M=y
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+# malloc() tries PSRAM first, so internal RAM stays for what has to be there (the DMA chunks, the internal frame,
+# the internal stacks); code that needs internal or DMA memory asks for it by its caps.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
+# For an app with Wi-Fi or TLS: their buffers in PSRAM too (each would otherwise take tens of KB of internal RAM).
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
+# Speed over size (-O2): the engine's inner loops are what the board spends its time in.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# The profile line's per-core idle share and busiest tasks.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+
+# The tick at 100 Hz (FreeRTOS's default, and Ridgeback's). The runtime paces the game, the panel's sender and their
+# rests with esp_timer, never with tick delays, so a 1000 Hz tick would buy nothing here and cost an interrupt a
+# millisecond on each core.
+CONFIG_FREERTOS_HZ=100
+
+# app_main brings the board up (the BSP's start-up) and starts the runtime: 8 KB of stack for that, given back when
+# app_main returns.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# The panel's TE output, for frames sent behind its scan (Board::te_gpio).
+CONFIG_BSP_CO5300_ENABLE_TE=y
+# The BSP's LVGL adapter stays on: the BSP's display sources don't build without it. Lampwork never starts LVGL.
+CONFIG_BSP_DISPLAY_LVGL_ENABLE=y
