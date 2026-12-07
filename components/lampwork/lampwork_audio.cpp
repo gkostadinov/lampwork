@@ -31,7 +31,7 @@ struct Layout {
     float idle, red;    // rpm
     float res[2];       // each pipe's ring (Hz: where a small speaker gives it back, not the bass under it)
     float decay;        // a firing's ring, of the time to the next
-    uint8_t far;        // the far pipe's level (of 256): near the near one's for one engine's two collectors
+    uint8_t far_level;  // the far pipe's level (of 256): near the near one's for one engine's two collectors
     float lope;         // the idle's wobble (a cam's lope)
     int32_t breath, clatter, turbo;
     uint8_t pops;  // pops on the overrun: a chance (of 256) at each firing
@@ -323,7 +323,7 @@ void Mixer::control()
     g_.e_pulse = 19000 + 13000 * load / 255;  // (idling it is still heard: under a card or the map it must not seem cut)
     g_.e_h2 = 70 + 70 * load / 255;           // (under load the pipe is brighter, on the overrun muffled)
     g_.e_h3 = 16 + 40 * load / 255 + (tier == 1 || tier == 3 ? 36 : 0);  // (a freer exhaust: a rasp)
-    g_.e_far = L.far;
+    g_.e_far = L.far_level;
     g_.e_breath = L.breath * (100 + 25 * std::min(tier, 2)) / 100 * (60 + 195 * load / 255) / 255;
     g_.e_clatter = L.clatter * (200 + 55 * load / 255) / 255 * (255 - revs_ / 2) / 255;  // (a diesel knocks most near idle)
     // the overrun (the throttle shut at speed, the wheels turning the engine): pops in the pipe, more with a freer

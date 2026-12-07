@@ -47,7 +47,7 @@ inline V3 norm(V3 a)
 // World: x right, y up, z ahead. Camera space: the same seen from the camera.
 struct Camera {
     V3 pos{0, 0, 0}, right{1, 0, 0}, up{0, 1, 0}, fwd{0, 0, 1};
-    float focal = 128, near = 0.12f, cx = float(W) / 2, cy = float(H) / 2;
+    float focal = 128, z_near = 0.12f, cx = float(W) / 2, cy = float(H) / 2;
     bool transposed = false;  // the frame's layout (lampwork_common.h)
     // How much of what it draws covers what is under it (0..32): less, something fading in, its faces and tints
     // see-through and its glows dimmer (lines as they are).
@@ -60,7 +60,7 @@ struct Camera {
         const V3 d = world - pos;
         return {dot(d, right), dot(d, up), dot(d, fwd)};
     }
-    P2 project(V3 c) const  // camera space, in front of near
+    P2 project(V3 c) const  // camera space, in front of z_near
     {
         return {cx + focal * c.x / c.z, cy - focal * c.y / c.z};
     }

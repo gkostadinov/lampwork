@@ -22,7 +22,7 @@ void Camera::look_at(V3 eye, V3 target, float roll)
 bool Camera::screen(V3 world, P2 *out, float *depth) const
 {
     const V3 c = to_cam(world);
-    if (c.z < near) {
+    if (c.z < z_near) {
         return false;
     }
     *out = project(c);
@@ -37,7 +37,7 @@ int Camera::clip(const V3 *v, int n, P2 *out) const
     int m = 0;
     for (int i = 0; i < n; ++i) {  // at most 16 corners out (a 16-gon whole)
         const V3 &a = v[i], &b = v[(i + 1) % n];
-        const bool ia = a.z >= near, ib = b.z >= near;
+        const bool ia = a.z >= z_near, ib = b.z >= z_near;
         if (ia) {
             if (m >= 16) {
                 break;
@@ -48,8 +48,8 @@ int Camera::clip(const V3 *v, int n, P2 *out) const
             if (m >= 16) {
                 break;
             }
-            const float t = (near - a.z) / (b.z - a.z);
-            out[m++] = project({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, near});
+            const float t = (z_near - a.z) / (b.z - a.z);
+            out[m++] = project({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z_near});
         }
     }
     return m;
@@ -99,15 +99,15 @@ void Camera::poly_world_mask(uint16_t *fb, uint16_t *mask, const V3 *world, int 
 
 void Camera::edge(uint16_t *fb, V3 a, V3 b, uint16_t color) const
 {
-    if (a.z < near && b.z < near) {
+    if (a.z < z_near && b.z < z_near) {
         return;
     }
-    if (a.z < near) {
-        const float t = (near - a.z) / (b.z - a.z);
-        a = {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, near};
-    } else if (b.z < near) {
-        const float t = (near - b.z) / (a.z - b.z);
-        b = {b.x + (a.x - b.x) * t, b.y + (a.y - b.y) * t, near};
+    if (a.z < z_near) {
+        const float t = (z_near - a.z) / (b.z - a.z);
+        a = {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z_near};
+    } else if (b.z < z_near) {
+        const float t = (z_near - b.z) / (a.z - b.z);
+        b = {b.x + (a.x - b.x) * t, b.y + (a.y - b.y) * t, z_near};
     }
     const P2 p = project(a), q = project(b);
     line(fb, p.x, p.y, q.x, q.y, color, transposed);
@@ -158,7 +158,7 @@ void draw_mesh(uint16_t *fb, const Camera &cam, const Mesh &mesh, const Pose &po
     for (int k = 0; k < nt; ++k) {
         const int f = order[k].i;
         const V3 &a = c[mesh.tris[f][0]], &b = c[mesh.tris[f][1]], &d = c[mesh.tris[f][2]];
-        if (a.z < cam.near || b.z < cam.near || d.z < cam.near) {
+        if (a.z < cam.z_near || b.z < cam.z_near || d.z < cam.z_near) {
             continue;
         }
         // the outward normal (away from the mesh's middle); faces turned away are skipped
@@ -212,7 +212,7 @@ void draw_faces(uint16_t *fb, const Camera &cam, const FaceMesh &mesh, const Pos
         bool any = false;
         for (int i = 0; i < n; ++i) {
             v[i] = c[f[i]];
-            any = any || v[i].z >= cam.near;
+            any = any || v[i].z >= cam.z_near;
         }
         if (!any) {
             continue;

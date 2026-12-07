@@ -57,7 +57,7 @@ void Sky::draw_night(uint16_t *fb, const Camera &cam, const SkyStyle &st, float 
             // (Camera::screen's sums, the depth first: about half the stars are behind the camera)
             const V3 d = (cam.pos + V3{float(s.x), float(s.y), float(s.z)} * 8) - cam.pos;
             const float cz = dot(d, cam.fwd);
-            if (cz < cam.near) {
+            if (cz < cam.z_near) {
                 continue;
             }
             const P2 p = cam.project({dot(d, cam.right), dot(d, cam.up), cz});
