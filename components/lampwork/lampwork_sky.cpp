@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// A sky for the games' 3D scenes (games_sky.h).
-#include "games_sky.h"
+// A sky for the games' 3D scenes (lampwork_sky.h).
+#include "lampwork_sky.h"
 
-namespace games {
+namespace lampwork {
 
 // The night sky's stars, worked out once: all over the sky, and a band of faint ones close together along a
 // great circle tilted across it.
@@ -288,9 +288,9 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
     }
 }
 
-}  // namespace games
+}  // namespace lampwork
 
-namespace games {
+namespace lampwork {
 bool Sky::TableKey::close_to(const TableKey &o) const
 {
     auto eq = [](C3 a, C3 b) {  // (each within 2 of its 255: half a step of the 565 green, a quarter of the red and blue)
@@ -304,4 +304,4 @@ bool Sky::TableKey::close_to(const TableKey &o) const
            eq_k(snow_caps, o.snow_caps) && eq_k(dusk_k, o.dusk_k) && landmarks == o.landmarks && warm == o.warm && front_q == o.front_q &&
            flash_q == o.flash_q;
 }
-}  // namespace games
+}  // namespace lampwork

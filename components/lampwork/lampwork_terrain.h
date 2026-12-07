@@ -10,9 +10,9 @@
 //   drawn by the game in that order (the painter's algorithm).
 #pragma once
 
-#include "games_3d.h"
+#include "lampwork_3d.h"
 
-namespace games {
+namespace lampwork {
 
 struct Ground {
     float h;
@@ -114,4 +114,4 @@ private:
 // inside the view (with margin). depth: its camera-space depth.
 bool in_view(const Camera &cam, V3 c, float radius, float reach, float *depth);
 
-}  // namespace games
+}  // namespace lampwork

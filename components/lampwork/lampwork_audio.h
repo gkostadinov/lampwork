@@ -16,10 +16,10 @@
 
 #include <stdint.h>
 
-namespace games {
+namespace lampwork {
 
 enum Sound : uint8_t {
-    SND_PICKUP, SND_HIT, SND_LEVEL, SND_OVER, SND_POWER, SND_WARN, SND_START, SND_SPLASH,  // (games::EV_* order)
+    SND_PICKUP, SND_HIT, SND_LEVEL, SND_OVER, SND_POWER, SND_WARN, SND_START, SND_SPLASH,  // (lampwork::EV_* order)
     SND_CLUNK,  // metal on metal: a hook on, a winch let go, a stake driven
     SND_THUD,   // a hard landing
     SND_DISCOVER,  // a place found: three soft rising notes
@@ -122,7 +122,7 @@ public:
 private:
     static const Effect EFFECTS[SND_COUNT];
     static const Effect CALLS[CALL_ELK];
-    static const Effect RARE_CALLS[CALL_COUNT - CALL_ELK];  // (games_calls.cpp: out of internal RAM, read a note at a time)
+    static const Effect RARE_CALLS[CALL_COUNT - CALL_ELK];  // (lampwork_calls.cpp: out of internal RAM, read a note at a time)
     struct Gains {  // each layer's gains for this chunk (worked out in control(), used per sample)
         uint32_t e_step, w_step, e_res_step[2], t_step;
         int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;
@@ -229,4 +229,4 @@ private:
     int32_t plucks();  // the music's notes ringing (while any is: plucks_live_)
 };
 
-}  // namespace games
+}  // namespace lampwork

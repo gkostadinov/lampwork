@@ -6,9 +6,9 @@
 // and highlight colours by how much light it gets.
 #pragma once
 
-#include "games_3d.h"
+#include "lampwork_3d.h"
 
-namespace games {
+namespace lampwork {
 
 // A colour, 0..255 a channel, in floats for light maths.
 struct C3 {
@@ -171,4 +171,4 @@ private:
 // top limits how far towards the highlight it goes (0..1).
 C3 ramp3(float intensity, uint32_t shadow, uint32_t mid, uint32_t light, float top);
 
-}  // namespace games
+}  // namespace lampwork

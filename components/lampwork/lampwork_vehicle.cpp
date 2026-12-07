@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// A vehicle for the games (games_vehicle.h).
-#include "games_vehicle.h"
+// A vehicle for the games (lampwork_vehicle.h).
+#include "lampwork_vehicle.h"
 
-namespace games {
+namespace lampwork {
 
 namespace {
 constexpr int NS = 7;
@@ -295,4 +295,4 @@ void Vehicle::step(float dt, VehicleWorld &world)
     }
 }
 
-}  // namespace games
+}  // namespace lampwork

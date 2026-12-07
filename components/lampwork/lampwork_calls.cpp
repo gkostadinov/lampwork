@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// The rarer animals' calls (games_audio.h's Call, from CALL_ELK on), as the effects' notes. Apart from
-// games_audio.cpp, which the board maps whole into internal RAM: these stay out of it, and the mixer reads them a
+// The rarer animals' calls (lampwork_audio.h's Call, from CALL_ELK on), as the effects' notes. Apart from
+// lampwork_audio.cpp, which the board maps whole into internal RAM: these stay out of it, and the mixer reads them a
 // note at a time. An elk's bugle (a low grunt rising to a long whistle, falling away, then grunts), a lynx's yowl
 // (rising and wavering, twice), a tortoise clambering (its shell knocking on stone) and drawing into its shell (a
 // thump, a hiss).
-#include "games_audio.h"
+#include "lampwork_audio.h"
 
-namespace games {
+namespace lampwork {
 
 namespace {
 #define NOTES const Mixer::Note
@@ -28,4 +28,4 @@ NOTES HISS[] = {{0, 0, 20, 40, 2}, {0, 0, 40, 30, 1}, {0, 0, 300, 22, 1}, {0, 0,
 const Mixer::Effect Mixer::RARE_CALLS[CALL_COUNT - CALL_ELK] = {FX(ELK), FX(LYNX), FX(SHELL), FX(HISS)};
 #undef FX
 
-}  // namespace games
+}  // namespace lampwork

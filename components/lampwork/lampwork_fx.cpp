@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Effects for the games' 3D scenes (games_fx.h).
-#include "games_fx.h"
+// Effects for the games' 3D scenes (lampwork_fx.h).
+#include "lampwork_fx.h"
 
-namespace games {
+namespace lampwork {
 
 namespace {
 void dot_px(uint16_t *fb, float x, float y, uint16_t c, int size)
@@ -722,4 +722,4 @@ void Motes::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, Mot
     }
 }
 
-}  // namespace games
+}  // namespace lampwork

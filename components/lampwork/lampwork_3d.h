@@ -7,9 +7,9 @@
 // meshes and particles go on top.
 #pragma once
 
-#include "games_common.h"
+#include "lampwork_common.h"
 
-namespace games {
+namespace lampwork {
 
 struct V3 {
     float x, y, z;
@@ -48,7 +48,7 @@ inline V3 norm(V3 a)
 struct Camera {
     V3 pos{0, 0, 0}, right{1, 0, 0}, up{0, 1, 0}, fwd{0, 0, 1};
     float focal = 128, near = 0.12f, cx = float(W) / 2, cy = float(H) / 2;
-    bool transposed = false;  // the frame's layout (games_common.h)
+    bool transposed = false;  // the frame's layout (lampwork_common.h)
     // How much of what it draws covers what is under it (0..32): less, something fading in, its faces and tints
     // see-through and its glows dimmer (lines as they are).
     int fade = 32;
@@ -157,4 +157,4 @@ private:
     int n_ = 0;
 };
 
-}  // namespace games
+}  // namespace lampwork

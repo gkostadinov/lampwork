@@ -9,9 +9,9 @@
 
 #include <algorithm>
 
-#include "games_engine.h"
+#include "lampwork.h"
 
-namespace games {
+namespace lampwork {
 
 constexpr float PI = 3.14159265358979f, TAU = 2 * PI;
 
@@ -155,7 +155,7 @@ float value_noise(float x, float y, int period, uint32_t seed);
 
 // ---- profiling (on the board: where drawing time goes) ---------------------------------------
 // Sections are timed from one mark to the next; report() gives milliseconds
-// per frame and starts over. Nothing happens without games::clock_us.
+// per frame and starts over. Nothing happens without lampwork::clock_us.
 struct Profile {
     static constexpr int N = 6;
     const char *names[N] = {};
@@ -202,4 +202,4 @@ void line(uint16_t *fb, float x0, float y0, float x1, float y1, uint16_t color, 
 // A glowing dot: colour added with a soft falloff over radius r, solid core.
 void glow(uint16_t *fb, float cx, float cy, float r, uint16_t color, float core = 0.35f, bool transposed = false);
 
-}  // namespace games
+}  // namespace lampwork

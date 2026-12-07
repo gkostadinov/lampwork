@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Models for the games' 3D scenes (games_model.h).
-#include "games_model.h"
+// Models for the games' 3D scenes (lampwork_model.h).
+#include "lampwork_model.h"
 
-namespace games {
+namespace lampwork {
 
 namespace {
 V3 newell(const V3 *v, int n)
@@ -764,4 +764,4 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
     lap(2);
 }
 
-}  // namespace games
+}  // namespace lampwork

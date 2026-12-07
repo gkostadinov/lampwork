@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a vehicle throws up, leaves behind and wears (games_vehicle.h).
-#include "games_vehicle.h"
+// What a vehicle throws up, leaves behind and wears (lampwork_vehicle.h).
+#include "lampwork_vehicle.h"
 
-namespace games {
+namespace lampwork {
 
 namespace {
 uint32_t vary(Rng &r, uint32_t c, float k)
@@ -313,4 +313,4 @@ void VehicleFx::step(float dt, const Vehicle &v, WheelFxWorld &world, Fx &fx, Tr
     ant_z = clampf(ant_z + ant_vz_ * dt, -0.6f, 0.6f);
 }
 
-}  // namespace games
+}  // namespace lampwork

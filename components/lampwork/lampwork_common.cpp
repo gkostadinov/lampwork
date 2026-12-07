@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Shared drawing for the games (games_common.h) and thumbnails for a picker.
-#include "games_common.h"
+// Shared drawing for the games (lampwork_common.h) and thumbnails for a picker.
+#include "lampwork_common.h"
 
 #include <stdio.h>
 #include <string.h>
 
-namespace games {
+namespace lampwork {
 
 int64_t (*clock_us)() = nullptr;
 
@@ -215,4 +215,4 @@ void glow(uint16_t *fb, float cx, float cy, float r, uint16_t color, float core,
     }
 }
 
-}  // namespace games
+}  // namespace lampwork

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Light for the games' 3D scenes (games_light.h).
-#include "games_light.h"
+// Light for the games' 3D scenes (lampwork_light.h).
+#include "lampwork_light.h"
 
-namespace games {
+namespace lampwork {
 
 float Light::intensity(V3 n) const
 {
@@ -68,4 +68,4 @@ C3 ramp3(float I, uint32_t s, uint32_t m, uint32_t l, float top)
     return I < 0.78f ? mixc(c3(s), c3(m), smoothstep(0.28f, 0.78f, I)) : mixc(c3(m), c3(l), top * smoothstep(0.8f, 1.4f, I));
 }
 
-}  // namespace games
+}  // namespace lampwork

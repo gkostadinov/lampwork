@@ -19,9 +19,9 @@
 
 #include <vector>
 
-#include "games_light.h"
+#include "lampwork_light.h"
 
-namespace games {
+namespace lampwork {
 
 struct MFace {
     int first, count;  // corners in Model::verts
@@ -245,4 +245,4 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
 // With a clock: time draw_model spent ordering, painting and outlining (added up).
 extern int64_t model_us[3];
 
-}  // namespace games
+}  // namespace lampwork

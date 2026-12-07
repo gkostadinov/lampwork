@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// See games_audio.h. Every layer fades in and out on its own; the control
+// See lampwork_audio.h. Every layer fades in and out on its own; the control
 // pass every 512 samples (about 11 ms) eases the levels toward the state and
 // works out each layer's gains, so the sample loop is shifts, adds and a few
 // multiplies. Phase steps: Hz x 2^32 / 48000 = Hz x 89478.
-#include "games_audio.h"
+#include "lampwork_audio.h"
 
 #include <math.h>
 
 #include <algorithm>
 
-namespace games {
+namespace lampwork {
 
 namespace {
 constexpr int RATE = 48000, CHUNK = 512, TUNE_LEN = 16, NTUNES = 4;
@@ -919,4 +919,4 @@ void Mixer::mix(int16_t *out, int n)
     }
 }
 
-}  // namespace games
+}  // namespace lampwork

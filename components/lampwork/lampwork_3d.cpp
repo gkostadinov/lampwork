@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// The games' shared 3D engine (games_3d.h).
-#include "games_3d.h"
+// The games' shared 3D engine (lampwork_3d.h).
+#include "lampwork_3d.h"
 
-namespace games {
+namespace lampwork {
 
 void Camera::look_at(V3 eye, V3 target, float roll)
 {
@@ -305,4 +305,4 @@ void Particles::draw(uint16_t *fb, const Camera &cam) const
     }
 }
 
-}  // namespace games
+}  // namespace lampwork

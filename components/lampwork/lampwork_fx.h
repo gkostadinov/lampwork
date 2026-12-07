@@ -16,9 +16,9 @@
 // (an effect behind a truck is hidden by it).
 #pragma once
 
-#include "games_light.h"
+#include "lampwork_light.h"
 
-namespace games {
+namespace lampwork {
 
 enum FxKind : uint8_t { FX_DUST, FX_SMOKE, FX_POWDER, FX_MIST, FX_MUD, FX_GRIT, FX_DROP, FX_BLADE };
 
@@ -226,4 +226,4 @@ private:
     V3 streak_{-0.05f, 0.42f, -0.03f};  // a raindrop's streak, back up the way it falls (leaning with the wind)
 };
 
-}  // namespace games
+}  // namespace lampwork

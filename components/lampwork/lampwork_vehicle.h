@@ -15,9 +15,9 @@
 // The model space: x right, y up, z ahead; COM is the centre of mass there.
 #pragma once
 
-#include "games_fx.h"
+#include "lampwork_fx.h"
 
-namespace games {
+namespace lampwork {
 
 // What a wheel or the hull touches.
 struct Contact {
@@ -219,4 +219,4 @@ private:
     void wheel_fx(int k, float dt, const Vehicle &v, WheelFxWorld &world, Fx &fx, Splats &splats, float now);
 };
 
-}  // namespace games
+}  // namespace lampwork

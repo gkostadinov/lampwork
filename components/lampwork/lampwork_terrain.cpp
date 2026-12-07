@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Land for the games' 3D scenes (games_terrain.h).
-#include "games_terrain.h"
+// Land for the games' 3D scenes (lampwork_terrain.h).
+#include "lampwork_terrain.h"
 
-namespace games {
+namespace lampwork {
 
 void Heightfield::init(float cell, HeightFn fn, void *ctx)
 {
@@ -62,4 +62,4 @@ bool in_view(const Camera &cam, V3 c, float radius, float reach, float *depth)
     return fabsf(v.x) < v.z * tx + radius * 1.5f && fabsf(v.y) < v.z * ty + radius * 1.5f + 8;
 }
 
-}  // namespace games
+}  // namespace lampwork

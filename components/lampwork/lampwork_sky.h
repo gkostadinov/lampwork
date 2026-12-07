@@ -7,9 +7,9 @@
 // smooth enough at this size, a quarter of the work.
 #pragma once
 
-#include "games_fx.h"
+#include "lampwork_fx.h"
 
-namespace games {
+namespace lampwork {
 
 struct SkyStyle {
     C3 zenith{90, 143, 214}, haze{228, 220, 198}, far_hills{175, 192, 210}, near_hills{143, 166, 190}, cloud{255, 255, 255};
@@ -121,7 +121,7 @@ private:
             return k * (1 - smoothstep(top - 0.1f, top + 0.05f, e));
         }
     };
-    // the colour tables made again (games_sky_tables.cpp: out of the internal RAM games_sky.cpp is mapped to, as only
+    // the colour tables made again (lampwork_sky_tables.cpp: out of the internal RAM lampwork_sky.cpp is mapped to, as only
     // a change in the light makes them; the frame is drawn from them)
     void make_tables(const SkyStyle &st, const FrontLook &front, bool warm, int front_q);
     struct Star {
@@ -133,4 +133,4 @@ private:
     void draw_night(uint16_t *fb, const Camera &cam, const SkyStyle &st, float time) const;
 };
 
-}  // namespace games
+}  // namespace lampwork

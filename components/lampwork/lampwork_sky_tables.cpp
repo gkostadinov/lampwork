@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// The sky's colour tables (games_sky.h), made again as the light changes. Apart from games_sky.cpp, which the board
+// The sky's colour tables (lampwork_sky.h), made again as the light changes. Apart from lampwork_sky.cpp, which the board
 // maps whole into internal RAM: the frame is drawn from the tables, and making them need not be there.
-#include "games_sky.h"
+#include "lampwork_sky.h"
 
-namespace games {
+namespace lampwork {
 
 void Sky::make_tables(const SkyStyle &st, const FrontLook &front, bool warm, int front_q)
 {
@@ -59,4 +59,4 @@ void Sky::make_tables(const SkyStyle &st, const FrontLook &front, bool warm, int
     }
 }
 
-}  // namespace games
+}  // namespace lampwork

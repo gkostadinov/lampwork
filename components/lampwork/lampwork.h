@@ -8,7 +8,7 @@
 
 #include <memory>
 
-namespace games {
+namespace lampwork {
 
 constexpr int W = 240, H = 240;  // the game's frame
 // 0 Ember Crypt, 1 Starbore, 2 Skyglide, 3 Jellystorm, 4 Lunar Flip, 5 Ridge Rally, 6 Tiltway, 7 Grid Siege, 8 Echo Court,
@@ -158,7 +158,7 @@ struct Hud {
     // Its firings missed, 0..1: the fuel all but gone (a stumble), the engine coughing as it stalls (below its idle,
     // engine falling to 0 before it is -1).
     float engine_miss = 0;
-    uint8_t engine_kind = 0;  // its voice (games_audio.h's AudioState::engine_kind): which engine the truck has
+    uint8_t engine_kind = 0;  // its voice (lampwork_audio.h's AudioState::engine_kind): which engine the truck has
     // How near the vehicle is to rolling over, 0..1 (Ridgeback's truck: its worst lean, roll or pitch, from 24
     // degrees to 38, where its tilt gauge blinks red; or its weight shifting off one side's wheels, before they
     // lift), for the app's lights; 0 for a game without one.
@@ -170,15 +170,15 @@ struct Hud {
     // The world's sound bed while the game is played, 0..1 each: wind (with its
     // gusts), rain, birds (the day's small life: the woods' birds, the desert's
     // insects), crickets (night); and whose bed (0 the woods, 1 the desert, 2 the
-    // snow: games_audio.h's AudioState::land); a falls roaring, by how near it is.
+    // snow: lampwork_audio.h's AudioState::land); a falls roaring, by how near it is.
     float ambient_wind = 0, ambient_rain = 0, ambient_birds = 0, ambient_crickets = 0;
     uint8_t ambient_land = 0;
     float ambient_falls = 0;
-    // An animal heard this step (EV_CALL): its call or its bolting (games_audio.h's Call) and how near, 0..1 (1 within
+    // An animal heard this step (EV_CALL): its call or its bolting (lampwork_audio.h's Call) and how near, 0..1 (1 within
     // 18 m, about 0.18 at 100 m).
     uint8_t call = 0;
     float call_level = 0;
-    // Round the truck, 0..1: its tyres rolling (crunch) and on what (ground: games_audio.h's AudioState),
+    // Round the truck, 0..1: its tyres rolling (crunch) and on what (ground: lampwork_audio.h's AudioState),
     // water at the wheels, a winch reeling and its cable's strain; the music's mood (0 none, 1 the open land,
     // 2 a camp, 3 night, 4 a moment: a summit's view, a cabin reopened; 5 a swell, a lesser opening on the way;
     // 6 the title's, its tunes round the keys) and key (whose tunes, 0..3).
@@ -214,7 +214,7 @@ public:
         (void)op, (void)arg;
         return false;
     }
-    // The frame is drawn column-major (x * H + y): see games_common.h.
+    // The frame is drawn column-major (x * H + y): see lampwork_common.h.
     virtual bool transposed() const
     {
         return false;
@@ -302,4 +302,4 @@ void thumbnail(const uint16_t *frame, bool transposed, uint16_t *out, int size);
 // A microsecond clock for profile() (the app sets it; none: no profiling).
 extern int64_t (*clock_us)();
 
-}  // namespace games
+}  // namespace lampwork
