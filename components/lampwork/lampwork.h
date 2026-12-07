@@ -217,6 +217,8 @@ public:
     // Draws the frame: W x H pixels, RGB565 in native byte order. The frame must be 4-byte aligned, and W must be
     // even (the sky stores two pixels at a time, as one 32-bit word).
     virtual void render(uint16_t *frame) = 0;
+    // The HUD for this frame. The host may pass the same Hud every frame, as the last call left it: a game sets every
+    // field it uses, and reads none it has not set in this call.
     virtual void hud(Hud *out) const = 0;
     // Why the game ended, for the game-over card.
     virtual const char *ending() const = 0;

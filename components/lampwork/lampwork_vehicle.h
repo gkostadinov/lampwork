@@ -88,7 +88,7 @@ struct VehicleWheel {
     float ext = 0.4f, ext_prev = 0.4f, bump_prev = 0, spin = 0, best = 1;
     bool contact = false, rock = false, water = false, ice = false;
     V3 cp{0, 0, 0}, n{0, 1, 0};
-    float load = 0, slip = 0;
+    float load = 0, slip = 0;  // slip: the grip used, of the most it has (1 or more: sliding, or spinning under power)
     float sink = 0, slip_prev = 0;  // how deep it has dug in, m (soft ground: deeper while it spins, out as it rolls); last step's slip
     float free_spin = 0;            // 0..1: the light wheel of an open axle, spinning away the drive the other can't use
     V3 anchor{0, 0, 0};             // where it stands while held still (static friction), and whether it is

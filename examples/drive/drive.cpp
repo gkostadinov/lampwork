@@ -244,9 +244,11 @@ public:
         snprintf(out->line, sizeof out->line, "%d km/h", int(speed * 3.6f + 0.5f));
         out->speed = speed;
         out->engine = revs_, out->engine_load = fabsf(car_.ctl.throttle);  // the host's mixer runs the engine from these
+        float slip = 0;  // the tyres spinning under power (past their grip: VehicleWheel::slip over 1), as grit in the hum
         for (const VehicleWheel &w : car_.wheel) {
-            out->engine_slip = std::max(out->engine_slip, w.contact ? std::min(1.f, w.slip) : 0.f);
+            slip += w.contact && car_.ctl.throttle != 0 ? clampf(w.slip - 1, 0, 1) : 0;
         }
+        out->engine_slip = slip / 4;
         out->crunch = std::min(1.f, speed / 12);
         out->ground = land_.surface(car_.p.x, car_.p.z) == GRASS ? 7 : 2;  // under the tyres (AudioState::ground): grass, dirt
         out->thud = thud_;
