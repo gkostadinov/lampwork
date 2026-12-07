@@ -1,6 +1,7 @@
 # Lampwork 3D Engine: a software 3D renderer drawing a W x H RGB565 frame, the modules on it (light, effects, sky,
-# terrain, models, vehicles) and a sound mixer (lampwork_audio). Plain C++17 with no ESP-IDF or RTOS calls, so the
-# same sources build as an ESP-IDF component and as a plain CMake library on a desktop.
+# terrain, models, vehicles) and a sound mixer (lampwork_audio), plus what every host shares: a pixel font and the
+# default HUD (lampwork_hud) and the default sound policy (lampwork_sound). Plain C++17 with no ESP-IDF or RTOS calls,
+# so the same sources build as an ESP-IDF component and as a plain CMake library on a desktop.
 set(lampwork_srcs
     lampwork_common.cpp
     lampwork_3d.cpp
@@ -13,7 +14,10 @@ set(lampwork_srcs
     lampwork_vehicle.cpp
     lampwork_vehicle_fx.cpp
     lampwork_audio.cpp
-    lampwork_calls.cpp)
+    lampwork_calls.cpp
+    lampwork_font.cpp
+    lampwork_hud.cpp
+    lampwork_sound.cpp)
 
 if(ESP_PLATFORM)
     # ESP-IDF. The frame's size and the IRAM placement come from Kconfig (menuconfig: "Lampwork 3D Engine").
