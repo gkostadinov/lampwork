@@ -2,6 +2,17 @@
 #   cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
 # ESP-IDF projects use components/lampwork as a component instead (see its CMakeLists.txt and Kconfig).
 cmake_minimum_required(VERSION 3.16...3.31)
+
+# ESP-IDF reads this file only when it was given the repository's root as a component (a git dependency with no path,
+# or the whole repository under a project's components/ folder). Say what to do, rather than fail on project().
+if(ESP_PLATFORM)
+    message(FATAL_ERROR "Lampwork: ESP-IDF took the repository's root as a component. The component is the "
+            "repository's components/lampwork folder. For a git dependency, add 'path: components/lampwork' under it "
+            "in idf_component.yml, or add it with: idf.py add-dependency --git <the repository's URL> "
+            "--git-path components/lampwork gkostadinov/lampwork. For a copy or a submodule, put only "
+            "components/lampwork in your project's components/ folder.")
+endif()
+
 project(lampwork VERSION 0.1.0 LANGUAGES CXX)
 
 # Built on its own, the repository builds its examples, tools/play and checks too. Added to another project
