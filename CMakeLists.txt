@@ -16,6 +16,7 @@ string(COMPARE EQUAL "${CMAKE_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}" LAMPWORK_TOP_
 option(LAMPWORK_BUILD_TOOLS "Build the runner and the player, and their tests" ${LAMPWORK_TOP_LEVEL})
 if(LAMPWORK_BUILD_TOOLS)
     enable_testing()
+    add_subdirectory(tools/lampwork/tests)  # the lampwork command line's (Python: nothing to build)
 endif()
 include(cmake/LampworkGame.cmake)
 add_subdirectory(tools/runner)
