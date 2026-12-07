@@ -1,6 +1,6 @@
 # The desktop tools' libraries, which lampwork_add_game() (cmake/LampworkGame.cmake) builds into each game's
 # executables: lampwork_runner (the headless runner: scripts, reports, PNGs) and lampwork_player (an SDL2 window, when
-# SDL2 is found). Built only when a game uses them, unless LAMPWORK_BUILD_TOOLS is on.
+# SDL2 is found). Built only when a game uses them, unless LAMPWORK_BUILD_TOOLS is on (then with their tests too).
 add_library(lampwork_runner STATIC runner.cpp script.cpp png.cpp json.cpp)
 target_include_directories(lampwork_runner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lampwork_runner PUBLIC lampwork::lampwork)
@@ -29,4 +29,8 @@ if(TARGET SDL2::SDL2)
     endif()
 else()
     message(STATUS "Lampwork: SDL2 not found, so no <game>_play windows (the headless runners are built)")
+endif()
+
+if(LAMPWORK_BUILD_TOOLS)
+    add_subdirectory(tests)
 endif()
