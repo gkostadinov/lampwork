@@ -128,7 +128,12 @@ bool gauge_start()
         return false;
     }
     float c = 0;
-    return battery_c(nullptr, &c);  // (a gauge that doesn't answer now is left out)
+    if (!battery_c(nullptr, &c)) {  // (a gauge that doesn't answer now is left out, and off the bus)
+        i2c_master_bus_rm_device(G.gauge);
+        G.gauge = nullptr;
+        return false;
+    }
+    return true;
 }
 
 // ---- The motor -----------------------------------------------------------------------------------------------------

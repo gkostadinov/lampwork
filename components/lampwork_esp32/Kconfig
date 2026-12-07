@@ -5,8 +5,9 @@ menu "Lampwork ESP32 runtime"
         range 5 120
         default 30
         help
-            The game task's cap (Config::fps), paced by esp_timer. A panel sent behind its TE scan shows at most every
-            other refresh: 30 frames a second on a 60 Hz panel.
+            The game task's cap (Config::fps), paced by esp_timer. When a frame takes longer to send than one
+            refresh (a 480 x 480 QSPI panel at 40 MHz), a panel sent behind its TE scan shows every other refresh:
+            30 frames a second at 60 Hz.
 
     config LAMPWORK_ESP32_HEAT
         bool "Ease off when the chip is hot"
@@ -70,6 +71,10 @@ menu "Lampwork ESP32 runtime"
             A console line printed by the game task holds it while the UART takes every byte (a 450-byte line: about
             30 ms, a frame). With this, the game's and the speaker's lines wait in a ring in PSRAM and a task of
             priority 1 prints them.
+
+            Made for Log V1 (LOG_VERSION_1, the default). Log V2 holds the console's lock for each whole line, so a
+            deferred task, which never prints, still waits for the lock while any other task prints a line (lw_log's
+            included): fewer hitches than without this, but not none.
 
     config LAMPWORK_ESP32_LOG_RING
         int "Deferred log ring (bytes)"

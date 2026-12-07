@@ -49,8 +49,8 @@ struct Board {
     // start() (ESP_ERR_INVALID_SIZE).
     int scale = 1;
     bool swap_bytes = true;  // the panel takes RGB565 high byte first (SPI, QSPI and most 8080 panels)
-    // Panel rows a DMA transfer carries (a multiple of scale). Two chunks of width x chunk_rows pixels live in
-    // internal DMA memory: 16 rows on a 480-pixel panel is 15 KB each.
+    // Panel rows a DMA transfer carries (a multiple of scale). Two chunks of (scale x lampwork::W) x chunk_rows
+    // pixels live in internal DMA memory: 16 rows at 2x on a 480-pixel panel is 15 KB each.
     int chunk_rows = 16;
     // The panel's tearing-effect pin: each frame then starts right behind the panel's scan, so the glass never shows
     // two frames at once. -1: none (frames are sent as they come; the game task's esp_timer pacing alone sets the
@@ -84,8 +84,9 @@ struct Board {
     uint8_t imu_map = 8;
 
     // ---- Extras ------------------------------------------------------------------------------------------------
-    // The battery's temperature (true: *celsius set; null: none), on the game task every 2 s: with heat easing on,
-    // the hotter of the chip and the battery + 20 C counts (a lithium cell wants to stay under about 45 C).
+    // The battery's temperature (true: *celsius set; null: none), on the game task every 2 s, for the profile line
+    // and the heat easing (not read with both off): with heat easing on, the hotter of the chip and the battery
+    // + 20 C counts (a lithium cell wants to stay under about 45 C).
     bool (*battery_c)(void *ctx, float *celsius) = nullptr;
 };
 

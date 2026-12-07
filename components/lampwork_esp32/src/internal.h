@@ -16,7 +16,9 @@
 namespace lampwork::esp32 {
 
 // A task on core (-1: either; clamped to the cores there are), its stack in PSRAM when psram is set and the build
-// allows it (else, or if that fails, in internal RAM). pdPASS when it runs.
+// allows it (else, or if that fails, in internal RAM, with a warning when there is PSRAM). Without psram the stack
+// is always in internal RAM, whatever CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM says: flash may be written from
+// it. pdPASS when it runs.
 BaseType_t spawn(TaskFunction_t fn, const char *name, uint32_t stack, void *arg, int priority, int core, bool psram,
                  TaskHandle_t *out = nullptr);
 // Memory that works with or without PSRAM: PSRAM when there is any, else internal.
@@ -70,7 +72,8 @@ uint32_t take_skipped();  // touch reports that came late since the last take
 
 namespace store {
 bool started();
-}
+bool name_ok(const char *name);  // an NVS key or namespace: 1 to 15 characters
+}  // namespace store
 
 namespace logdefer {
 // From now on the named tasks' log lines wait in a PSRAM ring for a low-priority task to print them.

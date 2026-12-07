@@ -88,6 +88,9 @@ void update_heat(Heat &h, int64_t now)
         return;
     }
     h.at = now + HEAT_LOOK_US;
+    if (!R.config.heat && CONFIG_LAMPWORK_ESP32_PROFILE_S == 0) {
+        return;  // (neither the easing nor a profile line reads them: no I2C for the battery on the game task)
+    }
     h.chip = chip_c();
     float b = 0;
     if (R.board.battery_c && R.board.battery_c(R.board.ctx, &b)) {
@@ -123,6 +126,7 @@ void game_task(void *)
     int64_t last = esp_timer_get_time(), rested_at = last;
     int still = 0, frames = 0;
     bool map = false;
+    esp_err_t save_err = ESP_OK;  // (a failed save said once, until one goes through)
     for (;;) {
         const int64_t now = esp_timer_get_time();
         const float dt = std::min(0.1f, float(now - last) * 1e-6f);
@@ -150,7 +154,11 @@ void game_task(void *)
         if ((events & EV_SAVE) && R.save) {
             const int n = game.save(R.save, int(c.save_capacity));
             if (n > 0) {
-                save(c.save_key, R.save, std::min(size_t(n), c.save_capacity));
+                const esp_err_t err = save(c.save_key, R.save, std::min(size_t(n), c.save_capacity));
+                if (err != ESP_OK && err != save_err) {
+                    ESP_LOGW(TAG, "the game's save (%s) not handed to the store: %s", c.save_key, esp_err_to_name(err));
+                }
+                save_err = err;
             }
         }
         if (frame || changed) {
@@ -179,20 +187,42 @@ void game_task(void *)
         }
     }
 }
+
+// A stage of start() failed: said, with what that means (what started before it stays; start() isn't tried again).
+esp_err_t stopped_at(const char *stage, esp_err_t err)
+{
+    ESP_LOGE(TAG, "start() stopped at %s: %s (what started before it stays up; restart the chip to try again)", stage,
+             esp_err_to_name(err));
+    return err;
+}
 }  // namespace
 
 BaseType_t spawn(TaskFunction_t fn, const char *name, uint32_t stack, void *arg, int priority, int core, bool psram, TaskHandle_t *out)
 {
     const BaseType_t on = core < 0 ? BaseType_t(tskNO_AFFINITY) : BaseType_t(std::min(core, portNUM_PROCESSORS - 1));
 #if defined(CONFIG_SPIRAM) && defined(CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM)
-    if (psram && xTaskCreatePinnedToCoreWithCaps(fn, name, stack, arg, UBaseType_t(priority), out, on, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) ==
-            pdPASS) {
-        return pdPASS;
+    if (psram) {
+        if (xTaskCreatePinnedToCoreWithCaps(fn, name, stack, arg, UBaseType_t(priority), out, on, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) ==
+                pdPASS) {
+            return pdPASS;
+        }
+        ESP_LOGW(TAG, "%s: no PSRAM for its %u-byte stack: it takes internal RAM", name, unsigned(stack));
+    }
+#elif defined(CONFIG_SPIRAM)
+    if (psram) {  // (the classic ESP32's default)
+        ESP_LOGW(TAG, "%s: its %u-byte stack in internal RAM, not PSRAM: CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM is off", name,
+                 unsigned(stack));
     }
 #else
-    (void)psram;
+    (void)psram;  // (no PSRAM: every stack is internal)
 #endif
+    // Internal RAM asked for by name: with CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM a plain create would put the
+    // stack in PSRAM, and the store worker writes flash from its stack.
+#if configSUPPORT_STATIC_ALLOCATION == 1
+    return xTaskCreatePinnedToCoreWithCaps(fn, name, stack, arg, UBaseType_t(priority), out, on, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+#else
     return xTaskCreatePinnedToCore(fn, name, stack, arg, UBaseType_t(priority), out, on);
+#endif
 }
 
 void *psram_alloc(size_t bytes, size_t align)
@@ -210,7 +240,17 @@ esp_err_t start(Game &game, const Board &board, const Config &config)
     if (err != ESP_OK) {
         return err;
     }
-    R.started = true;
+    // The NVS names, before anything starts: a name NVS won't take would otherwise only show as saves that never happen.
+    if (config.save_key && !store::name_ok(config.save_key)) {
+        ESP_LOGE(TAG, "Config::save_key \"%s\": NVS keys are 1 to 15 characters", config.save_key);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!store::started() && !store::name_ok(config.nvs_namespace)) {
+        ESP_LOGE(TAG, "Config::nvs_namespace \"%s\": NVS namespaces are 1 to 15 characters",
+                 config.nvs_namespace ? config.nvs_namespace : "");
+        return ESP_ERR_INVALID_ARG;
+    }
+    R.started = true;  // (from here a failure is final: what started stays, and start() isn't run twice)
     R.game = &game, R.board = board, R.config = config;
     ESP_LOGI(TAG, "starting on %s: the frame %dx%d, %d frames a second at most", board.name ? board.name : "a board", W, H, config.fps);
     lampwork::clock_us = [] {
@@ -236,21 +276,25 @@ esp_err_t start(Game &game, const Board &board, const Config &config)
     }
     err = present::start(board, config);
     if (err != ESP_OK) {
-        return err;
+        return stopped_at("the panel", err);
     }
     selfcheck::stage("panel");
     err = input::start(board);
     if (err != ESP_OK) {
-        return err;
+        return stopped_at("the input reader", err);
     }
     selfcheck::stage("input");
 #if SOC_TEMP_SENSOR_SUPPORTED
     temperature_sensor_config_t tc = {};
     tc.range_min = 20, tc.range_max = 100;
     tc.clk_src = TEMPERATURE_SENSOR_CLK_SRC_DEFAULT;
-    if (temperature_sensor_install(&tc, &R.tsens) != ESP_OK || temperature_sensor_enable(R.tsens) != ESP_OK) {
+    esp_err_t ts = temperature_sensor_install(&tc, &R.tsens);
+    if (ts == ESP_OK && (ts = temperature_sensor_enable(R.tsens)) != ESP_OK) {
+        temperature_sensor_uninstall(R.tsens);  // (the chip has one sensor: left installed, nothing else could install it)
+    }
+    if (ts != ESP_OK) {
         R.tsens = nullptr;
-        ESP_LOGW(TAG, "the chip's temperature sensor is unavailable (in use already?): no heat easing by it");
+        ESP_LOGW(TAG, "the chip's temperature sensor is unavailable (%s; in use already?): no heat easing by it", esp_err_to_name(ts));
     }
 #endif
     R.woken = xSemaphoreCreateBinary();
@@ -263,8 +307,7 @@ esp_err_t start(Game &game, const Board &board, const Config &config)
         R.save = static_cast<uint8_t *>(psram_alloc(config.save_capacity));
     }
     if (!R.woken || esp_timer_create(&args, &R.timer) != ESP_OK || !R.hud || (config.save_key && config.save_capacity && !R.save)) {
-        ESP_LOGE(TAG, "no memory for the game task's own");
-        return ESP_ERR_NO_MEM;
+        return stopped_at("the game task's own memory", ESP_ERR_NO_MEM);
     }
     new (R.hud) Hud();
     // The frame the game draws into, in internal RAM if there is room: last, once everything else has what it needs.
@@ -273,8 +316,7 @@ esp_err_t start(Game &game, const Board &board, const Config &config)
         selfcheck::stage("frame");
     }
     if (spawn(game_task, "lw_game", uint32_t(std::max(config.stack, 8192)), nullptr, config.priority, config.core, true, &R.task) != pdPASS) {
-        ESP_LOGE(TAG, "no memory for the game task");
-        return ESP_ERR_NO_MEM;
+        return stopped_at("the game task", ESP_ERR_NO_MEM);
     }
     logdefer::defer(R.task);
     selfcheck::after_start();

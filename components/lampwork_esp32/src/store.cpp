@@ -193,6 +193,7 @@ esp_err_t store_start(const char *ns)
         return St.init;
     }
     if (!key_ok(ns)) {
+        ESP_LOGE(TAG, "NVS namespace \"%s\": 1 to 15 characters; nothing is saved or loaded", ns ? ns : "");
         return ESP_ERR_INVALID_ARG;
     }
     St.ns = ns;
@@ -276,6 +277,11 @@ namespace store {
 bool started()
 {
     return St.task != nullptr;
+}
+
+bool name_ok(const char *name)
+{
+    return key_ok(name);
 }
 }  // namespace store
 }  // namespace lampwork::esp32

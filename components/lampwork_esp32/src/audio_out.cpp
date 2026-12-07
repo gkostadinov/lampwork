@@ -35,7 +35,8 @@ constexpr int STACK = 4096;
 // The game's events are the mixer's effects, bit for bit (EV_SAVE's bit is SND_START's, never played for it).
 static_assert(EV_PICKUP == 1u << SND_PICKUP && EV_OVER == 1u << SND_OVER && EV_SPLASH == 1u << SND_SPLASH, "events are sounds");
 static_assert(EV_CLUNK == 1u << SND_CLUNK && EV_THUNDER == 1u << SND_THUNDER && EV_BEHIND == 1u << SND_BEHIND, "events are sounds");
-// The effects by weight, the mixer's own order (its RANK): two a step at most, the weightiest first.
+// The effects by weight, the mixer's own order (its RANK, kept in its source): two a step at most, the weightiest
+// first. This and play()'s pairing rules are the runtime's documented sound policy (README, "Sound").
 constexpr Sound ORDER[] = {
     SND_OVER, SND_WRECK, SND_HIT, SND_FANFARE, SND_THUD, SND_SHIMMER, SND_CRANK, SND_SPLASH, SND_CLUNK, SND_THUNDER,
     SND_DISCOVER, SND_LEVEL, SND_WARN, SND_RADIO, SND_RUMBLE, SND_STAR, SND_POWER, SND_AHEAD, SND_BEHIND, SND_PICKUP,
@@ -233,6 +234,8 @@ void play(uint32_t ev, const Hud &hud)
     if (!A.queue || A.amp == 0 || !ev) {
         return;
     }
+    // The engine raises some events with a plainer one, for apps that know only that (lampwork.h): the specific one
+    // is heard, not both.
     uint32_t heard = ev;
     if (ev & (EV_SHIMMER | EV_FANFARE | EV_DISCOVER)) {
         heard &= ~(EV_LEVEL | EV_PICKUP);  // (the stinger in place of the plain jingle)

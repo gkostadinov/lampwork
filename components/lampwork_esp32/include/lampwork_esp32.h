@@ -18,7 +18,9 @@
 // the game draws into a third in internal RAM when the frame plus Config::internal_reserve is free there as one
 // block after everything else has started (claimed last), else straight into the PSRAM ones. The DMA chunks, the
 // mixer and the internal stacks above come out of internal RAM, the rest out of PSRAM. On targets without PSRAM
-// everything is internal. Set CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0 so the game's own allocations go to PSRAM.
+// everything is internal. Set CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0 so the game's own allocations go to PSRAM. The
+// stacks "in PSRAM" need CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM (on by default but on the classic ESP32): without
+// it they take internal RAM (about 31 KB), and the log says so.
 //
 // Start order: call your board's speaker set-up and start_audio() first (its DMA buffers and task need internal
 // RAM, which Wi-Fi, Bluetooth and the internal frame take a lot of), then start the radios, then start().
@@ -102,6 +104,9 @@ struct Config {
     size_t save_capacity = 8192;  // (a PSRAM buffer of this size, with save_key set)
 
     // ---- The app's hooks (null: none) -----------------------------------------------------------------------------
+    // button_at, on_input and on_frame run on the game task, inside its frame time: keep them short. Its stack is in
+    // PSRAM, so never write flash from them (NVS, esp_partition, a file system: save() hands a copy to the store
+    // worker instead) and never hand a buffer on the stack to DMA.
     void *ctx = nullptr;  // handed to every hook (row_shade and row_hook too)
     // Where the app drew the game's HUD buttons (Hud::button): the button at frame pixel (x, y), else -1. On the game
     // task, as a finger goes down and as it lifts. A finger that goes down on a button presses it (Input::button on
@@ -114,8 +119,9 @@ struct Config {
     void (*on_input)(void *ctx, Input &in) = nullptr;
     // On the game task after each Game::render(): the frame drawn (W x H, native RGB565; null on a still frame not
     // drawn again), the game's HUD and this step's events, before they are heard, saved and sent. The app may draw
-    // into the frame, change the HUD (a field zeroed is not heard) and the events (EV_SAVE cleared: not saved).
-    // Returns true when the app's own HUD changed, so that a still frame is sent again.
+    // into the frame, change the HUD (a field zeroed is not heard) and the events (EV_SAVE cleared: not saved; which
+    // events and fields are heard: the README's "Sound"). Returns true when the app's own HUD changed, so that a
+    // still frame is sent again.
     bool (*on_frame)(void *ctx, Game &game, uint16_t *frame, Hud &hud, uint32_t &events) = nullptr;
 };
 
@@ -126,16 +132,22 @@ struct Config {
 esp_err_t start_audio(const Board &board, int volume);
 
 // Brings the runtime up and starts the game task: the deferred log, the speaker (unless started), the store, the
-// input reader, the panel and its sender, the chip's temperature sensor, the internal frame (last) and the
+// panel and its sender, the input reader, the chip's temperature sensor, the internal frame (last) and the
 // self-check, logging free internal RAM after each. game must outlive the runtime; set it up (reset() or resume())
-// first. Once, from app_main. ESP_ERR_INVALID_STATE: started already; ESP_ERR_NO_MEM; ESP_ERR_INVALID_SIZE: the frame
-// doesn't fit the panel.
+// first. Once, from app_main.
+// Checked before anything starts (nothing then is): ESP_ERR_INVALID_SIZE, the frame doesn't fit the panel;
+// ESP_ERR_INVALID_ARG, the panel's size isn't set, or Config::save_key or (with no store started)
+// Config::nvs_namespace isn't 1 to 15 characters.
+// A failure after that (ESP_ERR_NO_MEM, or the panel's or the input's driver error) is final: what had started stays
+// up, idle, and start() returns ESP_ERR_INVALID_STATE from then on. Treat it as fatal (ESP_ERROR_CHECK) or restart
+// the chip. The store and the speaker failing are not failures: the game then runs unsaved or silent (logged).
 esp_err_t start(Game &game, const Board &board, const Config &config);
 
 // The speaker's volume, 0..100 (0: silent), in even steps of loudness, from its next 2.7 ms block. Any task.
 void set_volume(int volume);
 // The panel's brightness, 0..100, through Board::set_brightness once the frame going out has been sent (waits up to
-// 250 ms, else skipped). Any task but the sender.
+// 250 ms, else skipped). After start() (before it, set it through the board's glue, as its Options::brightness: a
+// call here is ignored, with a warning). Any task but the sender.
 void brightness(int percent);
 // The tilt's level (where the board's tilt reads zero) taken anew from how the board is held now, at the next
 // frame: when a run starts or resumes. It is taken at the first frame too. Any task.

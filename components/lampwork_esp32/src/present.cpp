@@ -25,6 +25,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "hal/gpio_ll.h"
 #include "internal.h"
 #include "sdkconfig.h"
 
@@ -34,6 +35,8 @@ const char *TAG = "lw_present";
 constexpr size_t FRAME_BYTES = size_t(W) * H * sizeof(uint16_t);
 static_assert(W % 2 == 0, "the frame's rows go out two pixels to a word: an even width");
 constexpr int SENDER_STACK = 4096;
+// A chunk takes about 1 ms to go out: one still going after this long means the panel's link has stalled.
+constexpr int STALL_MS = 500;
 
 struct State {
     esp_lcd_panel_handle_t panel = nullptr;
@@ -60,7 +63,17 @@ struct State {
     SemaphoreHandle_t job = nullptr, frame_done = nullptr, chunk_done = nullptr, scan = nullptr, link = nullptr;
     SemaphoreHandle_t woken = nullptr;  // (the sender's rest)
     esp_timer_handle_t timer = nullptr;
+    bool started = false;           // start() went through
+    bool io_hooked = false;         // the IO's transfer-done callback is ours
+    bool te_hooked = false;         // the TE pin's handler is in the GPIO service
     std::atomic<bool> busy{false};
+    // The chunks' transfers, oldest first (the sender's own). The panel's IO finishes them in the order they were
+    // queued, so each transfer-done is the oldest one's; a chunk is never filled while its transfer is in flight.
+    bool in_flight[2] = {};
+    int flight[2] = {};
+    int flights = 0;
+    bool stalled = false;           // a transfer outlasted STALL_MS: frames are given up until it is done
+    uint32_t given_up = 0;
     // The TE pin, timed in its interrupt (32-bit microseconds: read whole on a 32-bit core; differences wrap right).
     int te = -1;
     bool te_off = false;  // no edge ever came: the sender stopped waiting for one
@@ -75,12 +88,14 @@ struct State {
 } P;
 
 // TE marks the panel's vertical blanking. The shorter of its two phases is the blank; the edge that ends it is where
-// the panel starts scanning from the top. (Not an IRAM interrupt: the GPIO service is installed without the flag, so
-// it waits out a flash write, and gpio_get_level need not be in IRAM.)
+// the panel starts scanning from the top. Safe with the cache off: the GPIO service this lands in may have been
+// installed with ESP_INTR_FLAG_IRAM before start() (a BSP's button does that), and then it runs while flash is
+// written. So the pin is read through the inline HAL (gpio_get_level is in flash unless GPIO_CTRL_FUNC_IN_IRAM),
+// and the rest is P (internal RAM), esp_timer_get_time and the semaphore's give, all in IRAM.
 void IRAM_ATTR te_isr(void *)
 {
     const uint32_t now = uint32_t(esp_timer_get_time());
-    const bool high = gpio_get_level(gpio_num_t(P.te)) != 0;
+    const bool high = gpio_ll_get_level(&GPIO, uint32_t(P.te)) != 0;
     P.edges = P.edges + 1;
     if (high) {
         if (P.fell) {
@@ -262,6 +277,46 @@ IRAM_ATTR NOINLINE_ATTR void fill(uint16_t *dst, const uint16_t *src, int r, int
     }
 }
 
+// Waits for chunk b's transfer, if it has one, to finish (each transfer-done taken is the oldest one's). false: still
+// in flight after STALL_MS; the chunk must not be filled.
+bool settle(int b)
+{
+    while (P.in_flight[b]) {
+        if (xSemaphoreTake(P.chunk_done, pdMS_TO_TICKS(STALL_MS)) != pdTRUE) {
+            return false;
+        }
+        P.in_flight[P.flight[0]] = false;
+        P.flight[0] = P.flight[1];
+        --P.flights;
+    }
+    return true;
+}
+
+// Chunk b to the panel's window x0, y0 .. x1, y1 (settled first); with an IO, in flight until its transfer-done.
+void send(int b, int x0, int y0, int x1, int y1)
+{
+    if (esp_lcd_panel_draw_bitmap(P.panel, x0, y0, x1, y1, P.chunk[b]) == ESP_OK && P.io) {
+        P.in_flight[b] = true;
+        P.flight[P.flights++] = b;
+    }
+}
+
+// A frame given up on a stalled transfer (said once a stall), or one sent whole (the link back, if it had stalled).
+void note_stall(bool now)
+{
+    if (now) {
+        ++P.given_up;
+        if (!P.stalled) {
+            P.stalled = true;
+            ESP_LOGW(TAG, "a DMA chunk still going out after %d ms: frames are given up until it is done", STALL_MS);
+        }
+    } else if (P.stalled) {
+        P.stalled = false;
+        ESP_LOGW(TAG, "the panel's link is back (%u frames given up)", unsigned(P.given_up));
+        P.given_up = 0;
+    }
+}
+
 // A part of the panel outside the frame, black: sent once, as the sender starts, a chunk's worth at a time.
 void clear(int x, int y, int w, int h)
 {
@@ -274,13 +329,18 @@ void clear(int x, int y, int w, int h)
     if (th > 1) {
         th &= ~1;  // (an even height: some panels take windows only in pairs of rows)
     }
+    if (!settle(0)) {
+        note_stall(true);
+        return;
+    }
     memset(P.chunk[0], 0, P.chunk_bytes);
     for (int yy = y; yy < y + h; yy += th) {
         for (int xx = x; xx < x + w; xx += tw) {
-            const int x1 = std::min(x + w, xx + tw), y1 = std::min(y + h, yy + th);
-            if (esp_lcd_panel_draw_bitmap(P.panel, xx, yy, x1, y1, P.chunk[0]) == ESP_OK && P.io) {
-                xSemaphoreTake(P.chunk_done, pdMS_TO_TICKS(200));
+            if (!settle(0)) {
+                note_stall(true);
+                return;
             }
+            send(0, xx, yy, std::min(x + w, xx + tw), std::min(y + h, yy + th));
         }
     }
 }
@@ -297,34 +357,34 @@ void sender(void *)
         xSemaphoreTake(P.job, portMAX_DELAY);
         xSemaphoreTake(P.link, portMAX_DELAY);  // (a panel command being sent finishes first)
         follow_scan();
-        while (xSemaphoreTake(P.chunk_done, 0) == pdTRUE) {
+        if (P.flights == 0) {
+            while (xSemaphoreTake(P.chunk_done, 0) == pdTRUE) {  // (none should be left: none may count as a chunk's)
+            }
         }
         const int64_t began = esp_timer_get_time();
         const uint16_t *src = P.src;
         const bool transposed = P.src_transposed;
-        int inflight = 0, b = 0;
-        for (int r = 0; r < H; r += P.rows) {
-            if (inflight == 2) {
-                xSemaphoreTake(P.chunk_done, pdMS_TO_TICKS(200));  // (the older transfer was from this chunk)
-                --inflight;
+        bool whole = true;
+        for (int r = 0, b = 0; r < H; r += P.rows, b ^= 1) {
+            if (!settle(b)) {  // (never filled while its transfer may still be reading it: the frame given up)
+                whole = false;
+                break;
             }
             const int rows = std::min(P.rows, H - r);
             fill(P.chunk[b], src, r, rows, transposed);
             const int y = P.y0 + r * P.scale;
-            if (esp_lcd_panel_draw_bitmap(P.panel, P.x0, y, P.x0 + P.fw, y + rows * P.scale, P.chunk[b]) == ESP_OK && P.io) {
-                ++inflight;
-            }
-            b ^= 1;
+            send(b, P.x0, y, P.x0 + P.fw, y + rows * P.scale);
         }
-        while (inflight-- > 0) {
-            xSemaphoreTake(P.chunk_done, pdMS_TO_TICKS(200));
+        whole = whole && settle(0) && settle(1);  // (the frame is out when its last transfers are done)
+        note_stall(!whole);
+        if (whole) {
+            const int64_t took = esp_timer_get_time() - began;
+            taskENTER_CRITICAL(&P.lock);
+            ++P.sent;
+            P.send_total += took;
+            P.send_worst = std::max(P.send_worst, took);
+            taskEXIT_CRITICAL(&P.lock);
         }
-        const int64_t took = esp_timer_get_time() - began;
-        taskENTER_CRITICAL(&P.lock);
-        ++P.sent;
-        P.send_total += took;
-        P.send_worst = std::max(P.send_worst, took);
-        taskEXIT_CRITICAL(&P.lock);
         xSemaphoreGive(P.link);
         P.busy = false;
         xSemaphoreGive(P.frame_done);
@@ -335,6 +395,44 @@ void *frame_alloc(uint32_t caps)
 {
     void *p = heap_caps_aligned_calloc(64, 1, FRAME_BYTES, caps);
     return p;
+}
+
+// What a failed start() set up, undone: nothing of the presenter's is left allocated or hooked. (The sender is the
+// last thing started: when it runs, start() went through.)
+void release()
+{
+    if (P.te_hooked) {
+        gpio_isr_handler_remove(gpio_num_t(P.te));
+        P.te_hooked = false;
+    }
+    if (P.io_hooked) {
+        esp_lcd_panel_io_callbacks_t none = {};
+        esp_lcd_panel_io_register_event_callbacks(P.io, &none, nullptr);
+        P.io_hooked = false;
+    }
+    if (P.timer) {
+        esp_timer_delete(P.timer);
+        P.timer = nullptr;
+    }
+    SemaphoreHandle_t *const sems[] = {&P.job, &P.frame_done, &P.chunk_done, &P.scan, &P.link, &P.woken};
+    for (SemaphoreHandle_t *s : sems) {
+        if (*s) {
+            vSemaphoreDelete(*s);
+            *s = nullptr;
+        }
+    }
+    for (auto &b : P.frame) {
+        heap_caps_free(b);
+        b = nullptr;
+    }
+    for (auto &b : P.chunk) {
+        heap_caps_free(b);
+        b = nullptr;
+    }
+    heap_caps_free(P.column);
+    P.column = nullptr;
+    P.panel = nullptr, P.io = nullptr, P.te = -1;
+    P.set_brightness = nullptr, P.board_ctx = nullptr;
 }
 }  // namespace
 
@@ -360,7 +458,9 @@ esp_err_t place(const Board &board, Layout *out)
     return ESP_OK;
 }
 
-esp_err_t start(const Board &board, const Config &config)
+namespace {
+// start()'s work: on failure, what it set up is left for release().
+esp_err_t setup(const Board &board, const Config &config)
 {
     for (auto &f : P.frame) {  // the frames the sender reads
         f = static_cast<uint16_t *>(frame_alloc(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -423,6 +523,7 @@ esp_err_t start(const Board &board, const Config &config)
             ESP_LOGE(TAG, "the panel's transfer-done callback: %s", esp_err_to_name(err));
             return err;
         }
+        P.io_hooked = true;
     }
     if (board.te_gpio >= 0) {
         gpio_config_t te = {};
@@ -437,6 +538,7 @@ esp_err_t start(const Board &board, const Config &config)
         }
         if (err == ESP_OK) {
             err = gpio_isr_handler_add(gpio_num_t(P.te), te_isr, nullptr);
+            P.te_hooked = err == ESP_OK;
         }
         if (err != ESP_OK) {
             ESP_LOGW(TAG, "the TE pin (GPIO %d): %s; frames go out unsynchronised", P.te, esp_err_to_name(err));
@@ -445,12 +547,25 @@ esp_err_t start(const Board &board, const Config &config)
     }
     if (spawn(sender, "lw_send", SENDER_STACK, nullptr, CONFIG_LAMPWORK_ESP32_SENDER_PRIORITY, CONFIG_LAMPWORK_ESP32_SENDER_CORE,
               false) != pdPASS) {
+        ESP_LOGE(TAG, "no memory for the sender's task");
         return ESP_ERR_NO_MEM;
     }
     ESP_LOGI(TAG, "panel %dx%d: the frame %dx%d at %d,%d%s, %s, %s; chunks of %d rows (2 x %u bytes)", P.pw, P.ph, W, H, P.x0, P.y0,
              P.scale == 2 ? " doubled" : "", P.te >= 0 ? "sent behind the TE scan" : "no TE pin", P.swap ? "bytes swapped" : "native bytes",
              P.rows * P.scale, unsigned(P.chunk_bytes));
     return ESP_OK;
+}
+}  // namespace
+
+esp_err_t start(const Board &board, const Config &config)
+{
+    const esp_err_t err = setup(board, config);
+    if (err == ESP_OK) {
+        P.started = true;
+    } else {
+        release();
+    }
+    return err;
 }
 
 void claim_internal(size_t reserve)
@@ -519,6 +634,10 @@ void take_stats(Stats *out)
 
 void brightness(int percent)
 {
+    if (!P.started) {
+        ESP_LOGW(TAG, "brightness %d%% asked for before start(): until then the board's glue sets it", percent);
+        return;
+    }
     if (!P.set_brightness) {
         return;
     }

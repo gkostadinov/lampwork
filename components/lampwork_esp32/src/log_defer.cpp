@@ -4,6 +4,10 @@
 // (86.8 us a byte), and a print spins on its 128-byte FIFO for every byte past it, holding the console until the last
 // one is in: a 450-byte profile line every ten seconds held a game task 28-34 ms, a frame. Every other task's lines
 // print as they are said. Lines said just before a crash may not get out.
+//
+// Made for Log V1 (ESP-IDF's default), which hands each line to the output as it is. Log V2 holds the console's lock
+// (stdout's) across the three parts of every line, a deferred task's too: such a task still never prints, but it
+// waits for the lock while another task prints, lw_log's own long lines included.
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -175,6 +179,10 @@ esp_err_t start()
     }
     L.ring = mem;
     L.print = esp_log_set_vprintf(log_vprintf);  // (the one before: every other task's lines)
+#ifdef CONFIG_LOG_VERSION_2
+    ESP_LOGW(TAG, "with Log V2 the game task and the speaker still wait for the console's lock while a line prints "
+             "(Log V1 doesn't take it): an occasional hitch");
+#endif
     return ESP_OK;
 }
 

@@ -6,7 +6,7 @@ rate, and it does not depend on any one board. It does the following:
 - reads the touch panel and the IMU and turns them into each step's `lampwork::Input`;
 - steps and draws the game, pacing each frame with an esp_timer;
 - sends the frame to the panel in DMA chunks, just behind the panel's scan (TE pin);
-- feeds the speaker from the engine's mixer;
+- feeds the speaker from the engine's mixer (see [Sound](#sound));
 - saves the game's progress to NVS;
 - prints a profile line.
 
@@ -20,13 +20,23 @@ ESP-IDF 5.4 or later. Built so far for the ESP32-S31 (a preview target in ESP-ID
 
 ## Use
 
+In the app's `main/idf_component.yml`:
+
+```yaml
+dependencies:
+  gkostadinov/lampwork_esp32: "0.1.*"   # brings the engine with it
+```
+
+Add your board's glue too (`boards/README.md`). In `app_main`:
+
 ```cpp
+#include "lampwork_board_esp_mosaico.h"            // your board's glue
 #include "lampwork_esp32.h"
 
 extern "C" void app_main(void)
 {
-    static MyBoardGlue glue;                       // the board's BSP brought up: the panel, the speaker, ...
-    lampwork::esp32::Board board = glue.board();   // what the runtime needs of it
+    lampwork::esp32::Board board;                  // (left as constructed: the null board)
+    lampwork::esp32::esp_mosaico::init(&board);    // the glue brings the board up and fills the Board in
 
     lampwork::esp32::start_audio(board, 30);       // 1. the speaker, before anything else takes internal RAM
     start_radios();                                // 2. Wi-Fi, Bluetooth: the app's own
@@ -59,6 +69,11 @@ extern "C" void app_main(void)
 Start the speaker first and the radios before `start()`. The speaker's DMA buffers and its task's stack must come
 from internal RAM, and Wi-Fi and Bluetooth take a lot of it.
 
+`start()` checks the frame against the panel and the NVS names (`save_key`, `nvs_namespace`: 1 to 15 characters)
+before it starts anything. A failure after that is final: what had started stays up, idle, and `start()` returns
+`ESP_ERR_INVALID_STATE` from then on. Treat it as fatal (`ESP_ERROR_CHECK`) or restart the chip. The store and the
+speaker are not failures: without them the game runs unsaved or silent, and the log says why.
+
 ## Tasks
 
 | Task | Core | Priority | Stack | Does |
@@ -70,10 +85,12 @@ from internal RAM, and Wi-Fi and Bluetooth take a lot of it.
 | `lw_store` | any | 2 | 4 KB, internal | every NVS read and write; `SaveDone` callbacks |
 | `lw_log` | any | 1 | 3 KB, PSRAM | prints the game's and the speaker's log lines |
 
-The cores and priorities are in Kconfig. On a single-core chip, everything runs on core 0.
+The cores and priorities are in Kconfig. On a single-core chip, everything runs on core 0. The stacks in PSRAM need
+`CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM` (see [Memory](#memory)).
 
 - **The game task** never writes flash. Its stack is in PSRAM, and while flash is written the cache is off. Saves
-  go to the store worker as copies.
+  go to the store worker as copies. The app's hooks (`button_at`, `on_input`, `on_frame`) run on it, inside its
+  frame time: keep them short, never write flash from them (call `save()`), and never hand a stack buffer to DMA.
 - **The speaker worker** runs above the sender on the same core. A mixed block is short, but a sender blending
   every chunk (a card over the whole screen) runs long enough to starve a lower task.
 - **The sender** waits for the panel's TE edge, then writes behind the scan, top to bottom. Keep the panel at its
@@ -81,6 +98,9 @@ The cores and priorities are in Kconfig. On a single-core chip, everything runs 
   then go out unsynchronised.
 - **The log printer:** the game task and the speaker worker never print to the console. A 450-byte line held a
   game task for 28-34 ms while the UART took it. Their lines wait in a ring in PSRAM, and `lw_log` prints them.
+  This is made for Log V1, ESP-IDF's default. Log V2 (`CONFIG_LOG_VERSION_2`) holds the console's lock across every
+  line, a deferred task's too: the game task then still waits for the lock while another task prints, `lw_log`'s
+  own lines included. Fewer hitches than without the deferred log, but not none; the log warns at start.
 
 ## Memory
 
@@ -98,6 +118,12 @@ The frame is `lampwork::W` x `lampwork::H` RGB565: 115,200 bytes at 240 x 240.
 
 On a target without PSRAM, everything is in internal RAM. Set `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0` so that the
 game's own allocations go to PSRAM.
+
+The task stacks in PSRAM (the game task, the input reader, the log printer) need
+`CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM`. It is on by default on every chip but the classic ESP32. Without it, or
+when PSRAM has no room, those stacks take about 31 KB of internal RAM, and the log warns for each. The internal
+stacks are asked for as internal, so `CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM` doesn't move them: the store
+worker writes flash from its stack.
 
 On the ESP32-S31, IRAM and DRAM are the same 512 KB. The engine's hot code in IRAM (LAMPWORK_HOT_IN_IRAM) comes out
 of the same internal RAM as the heap and the internal frame.
@@ -136,7 +162,9 @@ For example, an ESP-Mosaico glue sets:
 - a BMI270 IMU with map 8;
 - the panel's brightness command.
 
-Board glue lives in its own component, next to the board's BSP. This runtime depends only on esp_lcd's types.
+Board glue lives in its own component, next to the board's BSP. This runtime depends on no BSP: only on esp_lcd (it
+draws through the panel handle and takes over its IO's transfer-done callback) and on ESP-IDF's own drivers (GPIO for
+the TE pin, the temperature sensor, NVS).
 
 ## The HUD, its buttons and the game's menus
 
@@ -174,6 +202,33 @@ Taps are mapped like this:
   along the top looks round, and its tap is the action.
 - **A full-screen map** (`Hud::map`): every finger drags it.
 
+## Sound
+
+The speaker worker plays the engine's mixer (`lampwork::Mixer`, `lampwork_audio.h`). After `Config::on_frame`, the
+game task hands it the step's sounds:
+
+- **Effects, from the step's events.** The events with a sound are the mixer's effects bit for bit (`EV_PICKUP` to
+  `EV_BEHIND`; `EV_SAVE` is never heard). At most two are played a step, the weightiest first, in the mixer's own
+  order: `EV_OVER`, `EV_WRECK`, `EV_HIT`, `EV_FANFARE`, `EV_THUD`, `EV_SHIMMER`, `EV_CRANK`, `EV_SPLASH`,
+  `EV_CLUNK`, `EV_THUNDER`, `EV_DISCOVER`, `EV_LEVEL`, `EV_WARN`, `EV_RADIO`, `EV_RUMBLE`, `EV_STAR`, `EV_POWER`,
+  `EV_AHEAD`, `EV_BEHIND`, `EV_PICKUP`.
+- **The specific event over the plain one.** The engine raises some events together with a plainer one, for apps
+  that know only that (`lampwork.h`). Only the specific one is heard:
+  - with `EV_SHIMMER`, `EV_FANFARE` or `EV_DISCOVER`: not `EV_LEVEL` or `EV_PICKUP`;
+  - with `EV_RUMBLE`: not `EV_THUNDER`;
+  - with `EV_STAR` or `EV_RADIO`: not `EV_POWER`;
+  - with `EV_WRECK`: not `EV_HIT`;
+  - with `EV_AHEAD` or `EV_BEHIND`: not `EV_PICKUP`.
+- **An animal's call:** with `EV_CALL`, `Hud::call` at `Hud::call_level`.
+- **What sounds on,** from the HUD each step (it lapses 0.3 s after the game last says it): the engine (`Hud::engine`
+  from 0, with `engine_load`, `engine_whine`, `engine_slip`, `engine_miss` and `engine_kind`), the ambient bed
+  (`ambient_wind`, `ambient_rain`, `ambient_birds`, `ambient_crickets`, `ambient_falls`, `ambient_land`), and
+  `crunch`, `ground`, `wade`, `reel`, `strain`, `hiss`, `pump`, `music`, `key` and `pulse`.
+
+To change what is heard, edit the step in `Config::on_frame`, which runs first. Clear an event's bit to mute it
+(`events &= ~lampwork::EV_HIT`), or clear it and set another's to play that effect instead. Zero a HUD field (or set
+`Hud::engine` below 0) to silence what it drives. `set_volume(0)` silences everything and closes the speaker.
+
 ## Saves
 
 `save()` copies a blob to PSRAM and returns at once. The store worker writes it, and a newer save of the same key
@@ -194,7 +249,7 @@ then fail.
 | `LAMPWORK_ESP32_STILL_REST_MS` | 30 | a still frame's rest |
 | `LAMPWORK_ESP32_INTERNAL_FRAME` | y | draw into internal RAM when there is room |
 | `LAMPWORK_ESP32_INTERNAL_FRAME_RESERVE` | 32768 | internal RAM left free besides it |
-| `LAMPWORK_ESP32_LOG_DEFER` | y | the game's and the speaker's lines printed by `lw_log` |
+| `LAMPWORK_ESP32_LOG_DEFER` | y | the game's and the speaker's lines printed by `lw_log` (made for Log V1) |
 | `LAMPWORK_ESP32_LOG_RING` | 4096 | the deferred log's ring, bytes of PSRAM |
 | `LAMPWORK_ESP32_PROFILE_S` | 10 | the profile line's period, s (0: none) |
 | Tasks: `*_CORE`, `*_PRIORITY`, `GAME_STACK` | see above | |
