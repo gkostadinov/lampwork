@@ -2,6 +2,8 @@
 // A sky for 3D scenes (lampwork_sky.h).
 #include "lampwork_sky.h"
 
+#include <assert.h>
+
 namespace lampwork {
 
 namespace {
@@ -105,6 +107,7 @@ void Sky::make_clouds(uint32_t seed, int count)
 
 void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkyStyle &st, float time)
 {
+    assert(reinterpret_cast<uintptr_t>(fb) % 4 == 0);  // the frame is 4-byte aligned (lampwork.h): put2 stores 32-bit words
     const int64_t t0 = clock_us ? clock_us() : 0;
     // per block column: the ridge lines (no roll: a column is one azimuth)
     constexpr int BW = W / 2, BH = H / 2;

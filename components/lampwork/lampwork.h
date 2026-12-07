@@ -11,6 +11,7 @@
 namespace lampwork {
 
 constexpr int W = 240, H = 240;  // the frame, in pixels (the reference board, an ESP-Mosaico, shows it doubled on its 480 x 480 panel)
+static_assert(W % 2 == 0, "the frame's width must be even: the sky stores two pixels at a time");
 
 // What happened during a step, for sounds and haptics (take_events()).
 enum : uint32_t {
@@ -203,7 +204,9 @@ public:
     // A new run; demo: it plays itself, for the title screen (and never ends).
     virtual void reset(uint32_t seed, bool demo) = 0;
     virtual void step(float dt, const Input &in) = 0;  // dt in seconds
-    virtual void render(uint16_t *frame) = 0;          // W x H, RGB565 in native byte order
+    // Draws the frame: W x H pixels, RGB565 in native byte order. The frame must be 4-byte aligned, and W must be
+    // even (the sky stores two pixels at a time, as one 32-bit word).
+    virtual void render(uint16_t *frame) = 0;
     virtual void hud(Hud *out) const = 0;
     // Why the game ended, for the game-over card.
     virtual const char *ending() const = 0;
