@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// The desktop runner, as each game's <id>_run calls it (run_main.cpp: headless, a script in, a report and pictures
-// out). lampwork_add_game() (cmake/LampworkGame.cmake) makes it.
+// The desktop runner and player, as each game's executables call them: <id>_run (run_main.cpp: headless, a script
+// in, a report and pictures out) and <id>_play (play_main.cpp: an SDL2 window, when SDL2 is found). Both are made by
+// lampwork_add_game() (cmake/LampworkGame.cmake).
 #pragma once
 
 #include <stddef.h>
@@ -28,6 +29,9 @@ struct GameInfo {
 // <id>_run: plays a script (script.cpp) and writes the report and pictures. Exit status: 0 the run was played and
 // its files written (whatever happened in the game); 1 a file couldn't be read or written; 2 bad usage or script.
 int run_main(int argc, char **argv, const GameInfo &info);
+
+// <id>_play: an SDL2 window (player.cpp). 0 on a normal quit, 1 when no window could be opened, 2 bad usage.
+int play_main(int argc, char **argv, const GameInfo &info);
 
 // Allocations made through operator new while counting is on. run_main.cpp replaces the global operator new and
 // delete to count here (and sets hooked); other executables count nothing. The runner counts during step() and

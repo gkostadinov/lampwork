@@ -2,9 +2,11 @@
 #
 # Builds a game made with Lampwork for the desktop tools:
 #   <id>_run   the headless runner (tools/runner): plays a script, writes report.json, PNGs and frame hashes
+#   <id>_play  an SDL2 window to play it in, made when SDL2 is found
 # One of the game's sources names it with LAMPWORK_GAME(Class, "<id>", "Title") (tools/runner/lampwork_game.h), with
-# the same id. TITLE, when given, is shown in place of the source's title. LIBRARIES are linked to it. The game's
-# sources are compiled with the compiler's warnings on (-Wall -Wextra), and as errors when LAMPWORK_WERROR is on.
+# the same id. TITLE, when given, is shown in place of the source's title. LIBRARIES are linked to both executables.
+# The game's sources are compiled once for both, with the compiler's warnings on (-Wall -Wextra), and as errors when
+# LAMPWORK_WERROR is on.
 #
 # In Lampwork's own build this file is included by the top-level CMakeLists.txt. A game project elsewhere adds
 # Lampwork and then its game:
@@ -12,7 +14,7 @@
 #   lampwork_add_game(marble SOURCES marble.cpp TITLE "Marble Hill")
 include_guard(GLOBAL)
 
-# Where Lampwork is, for the runner's main (a cache entry: functions run in their caller's scope).
+# Where Lampwork is, for the runner's and player's mains (a cache entry: functions run in their caller's scope).
 get_filename_component(_lampwork_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(LAMPWORK_ROOT_DIR "${_lampwork_root}" CACHE INTERNAL "Lampwork's source directory")
 
@@ -68,7 +70,7 @@ function(lampwork_add_game id)
         file(WRITE "${target_cpp}" "${content}")
     endif()
 
-    # The game's own sources, compiled once for the tools' executables.
+    # The game's own sources, compiled once for both executables.
     add_library(lampwork_game_${id} OBJECT ${GAME_SOURCES})
     target_link_libraries(lampwork_game_${id} PUBLIC lampwork_runner lampwork::lampwork ${GAME_LIBRARIES})
     lampwork_warnings(lampwork_game_${id})
@@ -77,5 +79,12 @@ function(lampwork_add_game id)
     target_link_libraries(${id}_run PRIVATE lampwork_game_${id})
     lampwork_warnings(${id}_run)
     set(targets lampwork_game_${id} ${id}_run)
+
+    if(TARGET lampwork_player)
+        add_executable(${id}_play "${LAMPWORK_ROOT_DIR}/tools/runner/play_main.cpp" "${target_cpp}")
+        target_link_libraries(${id}_play PRIVATE lampwork_game_${id} lampwork_player)
+        lampwork_warnings(${id}_play)
+        list(APPEND targets ${id}_play)
+    endif()
     set_target_properties(${targets} PROPERTIES CXX_EXTENSIONS OFF)
 endfunction()
