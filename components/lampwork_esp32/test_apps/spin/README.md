@@ -5,6 +5,9 @@ and a save. It runs on a null board (no panel, speaker, touch panel or IMU), so 
 sets the app hooks (`button_at`, `on_input`, `on_frame`) and calls the store directly, so the whole public API is
 compiled. CI and anyone changing the runtime can build it for a chip without a board package.
 
+The game itself is in `main/spin_game.h`; `main/main.cpp` is the app around it. The board glues' on-board checks
+(`boards/*/test_apps`, such as the ESP-Mosaico's `smoke`) run the same game on their boards.
+
 The engine and the runtime come from this repository through `override_path` in `main/idf_component.yml`, so the
 build downloads nothing. An app of your own lists their registry versions instead (see the runtime's README).
 
