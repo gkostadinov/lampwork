@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lampwork's own checks. Each example is run headless at a fixed step of 1/30 s, with the clock (lampwork::clock_us)
+// unset, and checked for:
+// - determinism: two runs from the same seed draw byte-identical frames, and so does a game reset and run again;
+// - a picture: a frame has a few dozen colours or more, and no one colour covers half of it;
+// - the input: a scripted input draws other frames than no input;
+// - the demo: a demo run moves by itself;
+// - no allocation: step() and render() call no operator new once the first few frames are done;
+// - the frame's bounds: render() writes nothing outside the W x H frame (guard pixels round it stay as they were).
+// Then the mixer: the drive example's events and engine make sound that is not silent, and the same every time.
+// It prints a line a check and a summary; the exit status is 0 only when all pass. CTest runs it built as it is
+// (240 x 240) and built again with a 320 x 240 frame, and the LAMPWORK_SANITIZE build runs both under ASan and UBSan.
+#include <math.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <new>
+#include <vector>
+
+#include "examples.h"
+#include "lampwork_audio.h"
+
+// ---- counting allocations ----------------------------------------------------------------------
+// Every operator new goes through these while a step or a render is watched (the aligned forms are left to the library:
+// nothing in the engine is over-aligned).
+namespace {
+bool g_watch = false;
+long g_news = 0;
+void *allocate(std::size_t n)
+{
+    if (g_watch) {
+        ++g_news;
+    }
+    return malloc(n ? n : 1);
+}
+}  // namespace
+
+void *operator new (std::size_t n)
+{
+    if (void *p = allocate(n)) {
+        return p;
+    }
+    throw std::bad_alloc();
+}
+void *operator new[](std::size_t n)
+{
+    return operator new (n);
+}
+void *operator new (std::size_t n, const std::nothrow_t &) noexcept
+{
+    return allocate(n);
+}
+void *operator new[](std::size_t n, const std::nothrow_t &) noexcept
+{
+    return allocate(n);
+}
+void operator delete (void *p) noexcept
+{
+    free(p);
+}
+void operator delete[](void *p) noexcept
+{
+    free(p);
+}
+void operator delete (void *p, std::size_t) noexcept
+{
+    free(p);
+}
+void operator delete[](void *p, std::size_t) noexcept
+{
+    free(p);
+}
+void operator delete (void *p, const std::nothrow_t &) noexcept
+{
+    free(p);
+}
+void operator delete[](void *p, const std::nothrow_t &) noexcept
+{
+    free(p);
+}
+
+namespace {
+using lampwork::H;
+using lampwork::W;
+using lampwork_examples::Example;
+
+constexpr int FRAMES = 90, WARMUP = 5;  // a run's frames (3 s), and those before allocations are counted
+constexpr float DT = 1.f / 30;
+
+int g_checks = 0, g_failed = 0;
+
+void check(bool ok, const char *fmt, ...)
+{
+    ++g_checks;
+    g_failed += ok ? 0 : 1;
+    printf("%s ", ok ? "ok  " : "FAIL");
+    va_list ap;
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+    printf("\n");
+}
+
+// A frame with guard pixels on both sides: what render() writes outside W x H shows there.
+struct Frame {
+    static constexpr int GUARD = 256;  // pixels each side (an even count: the frame stays 4-byte aligned)
+    static constexpr uint16_t MARK = 0xA5C3;
+    std::vector<uint16_t> buf = std::vector<uint16_t>(size_t(W) * H + 2 * GUARD, MARK);
+    uint16_t *px()
+    {
+        return buf.data() + GUARD;
+    }
+    bool guards_ok() const
+    {
+        for (size_t i = 0; i < GUARD; ++i) {
+            if (buf[i] != MARK || buf[buf.size() - 1 - i] != MARK) {
+                return false;
+            }
+        }
+        return true;
+    }
+};
+
+uint64_t fnv(const uint16_t *p, size_t n)
+{
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < n; ++i) {
+        h = (h ^ p[i]) * 1099511628211ull;
+    }
+    return h;
+}
+
+// The inputs a run is given: none, or a script (steering from side to side, ahead, the action now and then).
+lampwork::Input no_input(int)
+{
+    return {};
+}
+lampwork::Input scripted(int frame)
+{
+    lampwork::Input in;
+    in.x = sinf(float(frame) * DT * 1.3f), in.y = 1, in.action = frame % 60 == 30;
+    return in;
+}
+
+struct Run {
+    std::vector<uint64_t> hashes;  // each frame's
+    std::vector<uint16_t> last;    // the last frame
+    uint32_t events = 0;
+    long news = 0;  // operator new calls in step() and render() after the warm-up
+    bool guards = true;
+    lampwork::Hud hud;
+};
+
+Run run(lampwork::Game &game, uint32_t seed, bool demo, lampwork::Input(*input)(int))
+{
+    Run r;
+    r.hashes.reserve(FRAMES);
+    game.reset(seed, demo);
+    Frame f;
+    for (int n = 0; n < FRAMES; ++n) {
+        const lampwork::Input in = input(n);
+        g_news = 0;
+        g_watch = n >= WARMUP;
+        game.step(DT, in);
+        game.render(f.px());
+        g_watch = false;
+        r.news += g_news;
+        r.events |= game.take_events();
+        r.guards = r.guards && f.guards_ok();
+        r.hashes.push_back(fnv(f.px(), size_t(W) * H));
+    }
+    r.last.assign(f.px(), f.px() + size_t(W) * H);
+    game.hud(&r.hud);
+    return r;
+}
+
+// How much of two frames differs, 0..1.
+float differ(const std::vector<uint16_t> &a, const std::vector<uint16_t> &b)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        n += a[i] != b[i];
+    }
+    return float(n) / float(a.size());
+}
+
+void check_example(const Example &ex)
+{
+    auto game = ex.make(), other = ex.make();
+    const Run a = run(*game, 7, false, scripted), b = run(*other, 7, false, scripted);
+    check(a.hashes == b.hashes, "%s: deterministic: %d frames byte-identical in two runs from seed 7", ex.name, FRAMES);
+    run(*game, 99, true, no_input);  // (another run first: reset() must start afresh)
+    const Run again = run(*game, 7, false, scripted);
+    check(again.hashes == a.hashes, "%s: reset: a game reset and run again draws the same frames as a new one", ex.name);
+
+    std::vector<bool> seen(65536);
+    std::vector<int> count(65536);
+    int colours = 0, most = 0;
+    for (const uint16_t c : a.last) {
+        colours += seen[c] ? 0 : 1, seen[c] = true;
+        most = std::max(most, ++count[c]);
+    }
+    const float share = float(most) / float(a.last.size());
+    check(colours >= 32 && share < 0.5f, "%s: a picture: %d colours, the commonest on %.0f%% of the frame", ex.name, colours, double(share) * 100);
+
+    const Run still = run(*game, 7, false, no_input);
+    const float d = differ(still.last, a.last);
+    check(d > 0.05f, "%s: the input matters: %.0f%% of the last frame differs with the scripted input", ex.name, double(d) * 100);
+
+    auto demo_game = ex.make();
+    demo_game->reset(7, true);
+    Frame f;
+    demo_game->step(DT, {});
+    demo_game->render(f.px());
+    const std::vector<uint16_t> first(f.px(), f.px() + size_t(W) * H);
+    for (int n = 1; n < FRAMES; ++n) {
+        demo_game->step(DT, {});
+    }
+    demo_game->render(f.px());
+    const float moved = differ(first, std::vector<uint16_t>(f.px(), f.px() + size_t(W) * H));
+    check(moved > 0.05f, "%s: the demo moves by itself: %.0f%% of the frame differs after 3 s", ex.name, double(moved) * 100);
+
+    check(a.news == 0 && still.news == 0, "%s: no allocation in step() and render() after %d frames (%ld calls)", ex.name, WARMUP,
+          a.news + still.news);
+    check(a.guards && still.guards, "%s: render() writes only inside its %dx%d frame", ex.name, W, H);
+}
+
+// A step's events as the mixer's effects: lampwork.h's EV_* bits are in lampwork_audio.h's SND_* order, but for
+// EV_SAVE (bit 6, where SND_START is: a save makes no sound) and EV_CALL (an animal: Mixer::call, by the HUD).
+void cue(lampwork::Mixer &m, uint32_t events)
+{
+    for (int bit = 0; bit < lampwork::SND_COUNT; ++bit) {
+        if ((events >> bit & 1) && bit != 6) {
+            m.play(lampwork::Sound(bit));
+        }
+    }
+}
+
+// One second of a mixer's sound after cueing events, with the engine running as the HUD has it.
+std::vector<int16_t> sound(uint32_t events, const lampwork::Hud &hud, bool engine)
+{
+    lampwork::Mixer m;
+    m.init(12000);
+    lampwork::AudioState s;
+    s.engine = engine && hud.engine >= 0;
+    s.revs = hud.engine, s.load = hud.engine_load, s.slip = hud.engine_slip;
+    s.crunch = hud.crunch, s.ground = hud.ground;
+    m.set(s);
+    cue(m, events);
+    std::vector<int16_t> out(48000);
+    for (size_t at = 0; at < out.size(); at += 480) {
+        m.mix(out.data() + at, 480);
+    }
+    return out;
+}
+
+int peak(const std::vector<int16_t> &v)
+{
+    int p = 0;
+    for (const int16_t s : v) {
+        p = std::max(p, std::abs(int(s)));
+    }
+    return p;
+}
+
+void check_mixer()
+{
+    const Example *drive = lampwork_examples::find("drive");
+    if (!drive) {
+        check(false, "mixer: the drive example is there");
+        return;
+    }
+    auto game = drive->make();
+    const Run r = run(*game, 7, false, scripted);
+    check((r.events & lampwork::EV_CRANK) && r.hud.speed > 3, "drive: the engine starts (EV_CRANK) and the vehicle drives (%.0f km/h)",
+          double(r.hud.speed) * 3.6);
+    const std::vector<int16_t> a = sound(r.events, r.hud, false), b = sound(r.events, r.hud, false);
+    check(peak(a) > 1000 && a == b, "mixer: the drive example's events make sound (peak %d of 32767), the same in two runs", peak(a));
+    const std::vector<int16_t> e = sound(0, r.hud, true), e2 = sound(0, r.hud, true);
+    check(peak(e) > 300 && e == e2, "mixer: the drive example's engine makes sound (peak %d), the same in two runs", peak(e));
+    check(peak(sound(0, lampwork::Hud{}, false)) == 0, "mixer: silent with nothing cued, no engine and nothing under the tyres");
+}
+}  // namespace
+
+int main(int argc, char **argv)
+{
+    if (argc > 1 && strcmp(argv[1], "--misaligned") == 0) {
+        // The frame must be 4-byte aligned (lampwork.h). Drawn 2 bytes off, the sanitizers' alignment check (or, in a
+        // Debug build, the sky's assert) stops the run: CTest runs this in the LAMPWORK_SANITIZE build and looks for
+        // the report. (Stopped, it exits rather than aborts: CTest counts an abort as a failure whatever was said.)
+        signal(SIGABRT, [](int) {
+            std::_Exit(1);
+        });
+        auto game = lampwork_examples::EXAMPLES[0].make();
+        game->reset(1, true);
+        game->step(DT, {});
+        std::vector<uint16_t> buf(size_t(W) * H + 2);
+        game->render(buf.data() + 1);
+        printf("drawn into a misaligned frame: not caught\n");
+        return 0;
+    }
+    printf("lampwork_check: %d examples, a %dx%d frame\n", lampwork_examples::EXAMPLE_COUNT, W, H);
+    for (int i = 0; i < lampwork_examples::EXAMPLE_COUNT; ++i) {
+        check_example(lampwork_examples::EXAMPLES[i]);
+    }
+    check_mixer();
+    if (g_failed) {
+        printf("%d of %d checks failed\n", g_failed, g_checks);
+        return 1;
+    }
+    printf("all %d checks passed\n", g_checks);
+    return 0;
+}

@@ -1,15 +1,26 @@
 # Lampwork 3D Engine, built with plain CMake: the desktop development loop and any host that is not ESP-IDF.
-#   cmake -S . -B build -G Ninja && cmake --build build
+#   cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
 # ESP-IDF projects use components/lampwork as a component instead (see its CMakeLists.txt and Kconfig).
 cmake_minimum_required(VERSION 3.16...3.31)
 project(lampwork VERSION 0.1.0 LANGUAGES CXX)
 
 option(LAMPWORK_BUILD_EXAMPLES "Build the examples and tools/play" ON)
-option(LAMPWORK_BUILD_TESTS "Build the tests" ON)
+option(LAMPWORK_BUILD_TESTS "Build the checks, and the examples they run" ON)
+option(LAMPWORK_SANITIZE "Build everything with AddressSanitizer and UndefinedBehaviorSanitizer (GCC or Clang)" OFF)
 
 # Built on its own, the repository is optimised unless a build type is given: tools/play times its frames.
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "The build type: Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
+
+# With LAMPWORK_SANITIZE, a stray read or write, undefined behaviour or a misaligned access stops the run with a report.
+# It is slower: give it a build directory of its own (-B build-asan).
+if(LAMPWORK_SANITIZE)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        message(FATAL_ERROR "LAMPWORK_SANITIZE needs GCC or Clang")
+    endif()
+    add_compile_options(-fsanitize=address,undefined,alignment -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address,undefined,alignment)
 endif()
 
 # Strict C++17 for everything built here (-std=c++17, not gnu++17), as the engine's own target has it.
@@ -26,12 +37,13 @@ endif()
 # The engine: target lampwork, alias lampwork::lampwork. LAMPWORK_FRAME_W and LAMPWORK_FRAME_H set the frame's size.
 add_subdirectory(components/lampwork)
 
-if(LAMPWORK_BUILD_EXAMPLES)
+if(LAMPWORK_BUILD_EXAMPLES OR LAMPWORK_BUILD_TESTS)
     add_subdirectory(examples)
+endif()
+if(LAMPWORK_BUILD_EXAMPLES)
     add_subdirectory(tools/play)
 endif()
-
-if(LAMPWORK_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt)
+if(LAMPWORK_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
