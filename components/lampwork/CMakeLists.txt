@@ -13,7 +13,9 @@ set(lampwork_srcs
     lampwork_vehicle.cpp
     lampwork_vehicle_fx.cpp
     lampwork_audio.cpp
-    lampwork_calls.cpp)
+    lampwork_calls.cpp
+    lampwork_font.cpp
+    lampwork_hud.cpp)
 
 if(ESP_PLATFORM)
     # ESP-IDF. The frame's size and the IRAM placement come from Kconfig (menuconfig: "Lampwork 3D Engine").
