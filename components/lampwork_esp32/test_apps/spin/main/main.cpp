@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Spin, the build check for lampwork_esp32: the smallest game (spin_game.h: a sky over hills and a box turning in
-// front of it) on a null board (no panel, speaker or input: frames are drawn, not sent). It sets the app's hooks so
-// the whole API builds; on any board it runs as it is, logging its profile line every ten seconds.
+// front of it) on a null board (no panel, speaker or input: frames are drawn, not sent). It sets the app's hooks and
+// calls the rest of the API once, so all of it builds; on any board it runs as it is, logging its profile line every
+// ten seconds.
 #include "esp_log.h"
 #include "lampwork_esp32.h"
 #include "spin_game.h"
@@ -45,6 +46,8 @@ void on_input(void *, lampwork::Input &in)
 
 extern "C" void app_main(void)
 {
+    const lampwork::esp32::Board board;  // a null board: nothing to send to, hear or read
+    lampwork::esp32::start_audio(board, 30);  // (as on a board, first: a null board has none, ESP_ERR_NOT_SUPPORTED)
     auto *game = new spin::Spin;
     // The store first, so the game goes on from its last save.
     uint8_t blob[16];
@@ -54,7 +57,6 @@ extern "C" void app_main(void)
     if (!saved_game) {
         game->reset(1, false);
     }
-    const lampwork::esp32::Board board;  // a null board: nothing to send to, hear or read
     lampwork::esp32::Config config;
     config.nvs_namespace = TAG;
     config.save_key = SAVE_KEY;
@@ -64,4 +66,11 @@ extern "C" void app_main(void)
     config.on_frame = on_frame;
     const esp_err_t err = lampwork::esp32::start(*game, board, config);
     ESP_LOGI(TAG, "%s: %s", saved_game ? "resumed" : "a new run", esp_err_to_name(err));
+    if (err == ESP_OK) {  // the rest of the API, harmless on a null board: no speaker, panel or IMU to change
+        lampwork::esp32::set_volume(30);
+        lampwork::esp32::brightness(80);
+        lampwork::esp32::level_tilt();
+        char line[64];
+        ESP_LOGI(TAG, "profile line so far: %u bytes", unsigned(lampwork::esp32::profile_line(line, sizeof(line))));
+    }
 }

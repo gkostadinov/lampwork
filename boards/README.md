@@ -7,7 +7,7 @@ few extras. An app calls the glue's `init()` once, first thing in `app_main`.
 
 | Component | Board | Chip | BSP | State |
 |---|---|---|---|---|
-| `lampwork_board_esp_mosaico` | ESP-Mosaico | ESP32-S31 | esp-mosaico-bsp, from its public repository at a pinned commit | built with ESP-IDF 6.2; not yet run |
+| `lampwork_board_esp_mosaico` | ESP-Mosaico | ESP32-S31 | esp-mosaico-bsp, from its public repository at a pinned commit | built with ESP-IDF 6.2; not yet run; by git only (not in the ESP Component Registry) |
 | `lampwork_board_esp_box_3` | ESP32-S3-BOX-3 | ESP32-S3 | `espressif/esp-box-3` (esp-bsp) | **not built**: written from the BSP's documented API |
 
 Each glue also has a `sdkconfig.defaults` with the settings an app on that board needs, each line commented. Copy it
@@ -81,12 +81,20 @@ been tried here.
 
 ## Using a glue
 
-In the app's `main/idf_component.yml`:
+The ESP-Mosaico's glue is not in the ESP Component Registry. The registry takes no git dependencies, and the board's
+BSP is published only in its own repository, so an app takes the glue from this repository by git. In the app's
+`main/idf_component.yml`:
 
 ```yaml
 dependencies:
-  gkostadinov/lampwork_board_esp_mosaico: "0.1.*"   # brings the runtime and the engine with it
+  gkostadinov/lampwork_board_esp_mosaico:   # brings the runtime and the engine with it, and the board's BSP
+    git: https://github.com/gkostadinov/lampwork.git
+    path: boards/lampwork_board_esp_mosaico
+    version: v0.1.0                         # a release's tag or a commit: pin one
 ```
+
+A glue whose dependencies are all in the registry (the ESP32-S3-BOX-3's) can go in the registry itself, and an app
+then names its version instead.
 
 In `app_main`:
 
@@ -150,7 +158,7 @@ Every callback gets `ctx` first and runs on the runtime task named here, never i
 | `audio_close(ctx)` | `lw_audio` | power the codec down; called after about 0.6 s of quiet |
 | `read_touch(ctx, out)` | `lw_input` (stack in PSRAM, 100 times a second) | fill the fingers (0..2) in panel pixels and return `ESP_OK`. Return `ESP_ERR_NOT_FINISHED` when the controller has no new report, so the runtime keeps the last fingers (for up to 150 ms) instead of seeing a lift |
 | `read_motion(ctx, out)` | `lw_input` | fill the accelerometer in g and the gyroscope in degrees a second, in the sensor's own axes |
-| `battery_c(ctx, celsius)` | `lw_game` (stack in PSRAM, every 2 s with heat easing on) | read the battery's temperature; return false if it can't |
+| `battery_c(ctx, celsius)` | `lw_game` (stack in PSRAM), every 2 s, for the profile line and the heat easing (not read with both off) | read the battery's temperature; return false if it can't |
 
 The audio callbacks are optional together: set `audio_write` for a speaker, and `audio_open` and `audio_close` if
 the codec has to be opened and powered down.
