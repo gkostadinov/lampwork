@@ -167,6 +167,7 @@ public:
         if (!(dt > 0)) {
             return;
         }
+        dt = std::min(dt, 0.1f);  // a long pause (a hitch, a bad first reading of the clock) counts as a tenth of a second
         time_ += dt;
         float steer = in.x, pedal = in.y;
         if (demo_) {  // the pilot: a weave along a wide loop, at a steady pace
@@ -176,7 +177,7 @@ public:
         car_.ctl.steer = clampf(steer, -1, 1);
         car_.ctl.throttle = braking ? 0 : clampf(pedal, -1, 1);
         car_.ctl.brake = braking ? fabsf(pedal) : 0;
-        const int n = std::clamp(int(dt / STEP + 0.5f), 1, 8);  // small fixed steps: stiff springs stay stable
+        const int n = std::max(1, int(dt / STEP + 0.5f));  // steps near STEP (1/80 s at most): stiff springs stay stable
         for (int k = 0; k < n; ++k) {
             car_.step(dt / float(n), land_);
         }
