@@ -1,0 +1,17 @@
+version: "0.1.0"
+description: >-
+  Lampwork 3D Engine: 3D games for the ESP32 in plain C++17. A CPU-only 3D
+  renderer for an RGB565 frame (terrain, sky, light, effects, models,
+  vehicles) and a 48 kHz sound mixer, with no allocation while drawing and
+  its hottest code in IRAM. The same sources build on a desktop with CMake.
+url: https://github.com/gkostadinov/lampwork
+repository: https://github.com/gkostadinov/lampwork.git
+license: Apache-2.0
+tags:
+  - game-engine
+  - 3d-graphics
+  - graphics
+  - games
+  - audio
+dependencies:
+  idf: ">=5.4"
