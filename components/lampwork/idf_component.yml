@@ -6,6 +6,8 @@ description: >-
   its hottest code in IRAM. The same sources build on a desktop with CMake.
 url: https://github.com/gkostadinov/lampwork
 repository: https://github.com/gkostadinov/lampwork.git
+repository_info:
+  path: components/lampwork
 license: Apache-2.0
 tags:
   - game-engine

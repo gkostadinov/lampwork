@@ -43,3 +43,11 @@ elseif(MSVC)
     target_compile_options(lampwork_check_320x240 PRIVATE /fp:fast)
 endif()
 add_test(NAME lampwork_check_320x240 COMMAND lampwork_check_320x240)
+
+# The component's own copies of LICENSE and NOTICE match the repository's. (They are there because a registry archive,
+# or a git dependency with path: components/lampwork, holds only that folder.)
+foreach(file LICENSE NOTICE)
+    add_test(NAME lampwork_component_${file}
+             COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol ${PROJECT_SOURCE_DIR}/${file}
+             ${PROJECT_SOURCE_DIR}/components/lampwork/${file})
+endforeach()
