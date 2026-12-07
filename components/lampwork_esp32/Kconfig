@@ -1,0 +1,139 @@
+menu "Lampwork ESP32 runtime"
+
+    config LAMPWORK_ESP32_FPS
+        int "Frames a second at most"
+        range 5 120
+        default 30
+        help
+            The game task's cap (Config::fps), paced by esp_timer. A panel sent behind its TE scan shows at most every
+            other refresh: 30 frames a second on a 60 Hz panel.
+
+    config LAMPWORK_ESP32_HEAT
+        bool "Ease off when the chip is hot"
+        default y
+        help
+            The chip's own temperature sensor (where the chip has one) and the board's battery (Board::battery_c, at
+            20 C over its reading) read every two seconds: warm, the game eases to fewer frames a second; hot, to fewer
+            still; back a step once it is 4 C under the mark. The cores rest between frames and the board settles,
+            instead of climbing on to where it would have to stop.
+
+    config LAMPWORK_ESP32_WARM_C
+        int "Warm from (C)"
+        depends on LAMPWORK_ESP32_HEAT
+        range 40 120
+        default 70
+
+    config LAMPWORK_ESP32_WARM_FPS
+        int "Frames a second when warm"
+        depends on LAMPWORK_ESP32_HEAT
+        range 5 120
+        default 20
+
+    config LAMPWORK_ESP32_HOT_C
+        int "Hot from (C)"
+        depends on LAMPWORK_ESP32_HEAT
+        range 40 125
+        default 73
+
+    config LAMPWORK_ESP32_HOT_FPS
+        int "Frames a second when hot"
+        depends on LAMPWORK_ESP32_HEAT
+        range 5 120
+        default 15
+
+    config LAMPWORK_ESP32_STILL_REST_MS
+        int "Rest on a still frame (ms)"
+        range 1 500
+        default 30
+        help
+            While the game stands still (Game::still(): a card or a map up, nothing behind it moving), its frame isn't
+            drawn again and the game task rests at least this long a turn. It still reads the input every turn.
+
+    config LAMPWORK_ESP32_INTERNAL_FRAME
+        bool "Draw into internal RAM when there is room"
+        default y
+        help
+            The game draws into a frame in internal RAM, copied to a PSRAM frame as it is shown, when the frame and
+            the reserve below are free there as one block once everything else has started. Every span then hits
+            SRAM instead of PSRAM's cache lines. Without the room the game draws straight into PSRAM; the log says
+            which.
+
+    config LAMPWORK_ESP32_INTERNAL_FRAME_RESERVE
+        int "Internal RAM to leave free besides it (bytes)"
+        range 0 262144
+        default 32768
+
+    config LAMPWORK_ESP32_LOG_DEFER
+        bool "Print the game's and the speaker's log lines from a low-priority task"
+        default y
+        help
+            A console line printed by the game task holds it while the UART takes every byte (a 450-byte line: about
+            30 ms, a frame). With this, the game's and the speaker's lines wait in a ring in PSRAM and a task of
+            priority 1 prints them.
+
+    config LAMPWORK_ESP32_LOG_RING
+        int "Deferred log ring (bytes)"
+        depends on LAMPWORK_ESP32_LOG_DEFER
+        range 1024 65535
+        default 4096
+
+    config LAMPWORK_ESP32_PROFILE_S
+        int "Profile line every (s; 0: never)"
+        range 0 3600
+        default 10
+        help
+            Frame rate, the game's own sections, each core's idle share and the busiest tasks (with
+            FREERTOS_USE_TRACE_FACILITY and FREERTOS_GENERATE_RUN_TIME_STATS), the panel's send and wait, the mixer's
+            worst block, free memory's low-water marks and the chip's temperature.
+
+    menu "Tasks"
+
+        config LAMPWORK_ESP32_GAME_CORE
+            int "Game task's core (-1: either)"
+            range -1 1
+            default 0 if FREERTOS_UNICORE
+            default 1
+
+        config LAMPWORK_ESP32_GAME_PRIORITY
+            int "Game task's priority"
+            range 1 24
+            default 3
+
+        config LAMPWORK_ESP32_GAME_STACK
+            int "Game task's stack (bytes, PSRAM)"
+            range 8192 131072
+            default 24576
+
+        config LAMPWORK_ESP32_SENDER_CORE
+            int "Panel sender's core (-1: either)"
+            range -1 1
+            default 0
+
+        config LAMPWORK_ESP32_SENDER_PRIORITY
+            int "Panel sender's priority"
+            range 1 24
+            default 8
+
+        config LAMPWORK_ESP32_AUDIO_CORE
+            int "Speaker worker's core (-1: either)"
+            range -1 1
+            default 0
+
+        config LAMPWORK_ESP32_AUDIO_PRIORITY
+            int "Speaker worker's priority (above the sender's)"
+            range 1 24
+            default 9
+
+        config LAMPWORK_ESP32_INPUT_CORE
+            int "Input reader's core (-1: either)"
+            range -1 1
+            default 0
+
+        config LAMPWORK_ESP32_INPUT_PRIORITY
+            int "Input reader's priority"
+            range 1 24
+            default 6
+
+    endmenu
+
+endmenu
