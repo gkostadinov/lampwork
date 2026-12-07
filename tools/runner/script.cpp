@@ -19,6 +19,11 @@
 //   frames <t>               how long the run is, 1 frame to 30 minutes (default 300: 10 s); "seconds <s>" too
 //   after_demo <t>           first the title demo for this long, on the same object, as a board plays it before a run
 //   stop over|never          end the run on the frame over() turns true (default), or play every frame anyway
+//   dt <seconds>|jitter      each step's dt (default 1/30: frames and times stay counted at 30 a second): a fixed
+//                            one ("0.0667"), or jitter: a board's uneven frame times, fast and slow frames, a stall
+//                            of a quarter second and a step of no time, in a fixed order
+//   stack measure            step() and render() called on a thread whose stack is painted, and the most each took
+//                            reported (report.json's stack; a board's game task has a fixed stack)
 //   view frame|panel|both    the captures' pictures: frame, W x H as drawn; panel, doubled with the HUD drawn over it
 //                            as a board shows it (default panel)
 //   dim <0..32>              the panel's odd rows at dim/32 brightness, a board's dimmed rows (default 32: none)
@@ -199,8 +204,9 @@ bool fail(std::string *error, int line, const std::string &what)
     return false;
 }
 
-const char *const INSTRUCTIONS = "seed, mode, level, frames, seconds, after_demo, stop, view, dim, out, capture, input, "
-                                 "hold, tap, action, shake, button, choice, scanned, debug, save, load, roundtrip";
+const char *const INSTRUCTIONS = "seed, mode, level, frames, seconds, after_demo, stop, dt, stack, view, dim, out, "
+                                 "capture, input, hold, tap, action, shake, button, choice, scanned, debug, save, load, "
+                                 "roundtrip";
 
 }  // namespace
 
@@ -267,6 +273,20 @@ bool parse_script(const std::string &text, Script *out, std::string *error)
                 return fail(error, n, "stop is over or never");
             }
             s.stop_on_over = w[1] == "over";
+        } else if (op == "dt") {
+            float dt = 0;
+            if (args == 1 && w[1] == "jitter") {
+                s.dt_jitter = true, s.dt = 0;
+            } else if (args == 1 && parse_float(w[1], 0, 1, &dt) && dt > 0) {
+                s.dt = dt, s.dt_jitter = false;
+            } else {
+                return fail(error, n, "dt takes seconds, more than 0 and at most 1 (\"0.0667\"), or jitter");
+            }
+        } else if (op == "stack") {
+            if (args != 1 || w[1] != "measure") {
+                return fail(error, n, "stack takes measure");
+            }
+            s.measure_stack = true;
         } else if (op == "view") {
             if (args != 1 || (w[1] != "frame" && w[1] != "panel" && w[1] != "both")) {
                 return fail(error, n, "view is frame, panel or both");

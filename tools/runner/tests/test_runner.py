@@ -293,7 +293,41 @@ class Runs(unittest.TestCase):
         self.assertGreater(step["first_second"]["count"], 0)
         self.assertGreater(step["rest"]["count"], 0)
         self.assertEqual(step["first_second"]["frames"][:3], [0, 1, 2])
+        self.assertEqual(step["first_second"]["last"], 29)
+        self.assertEqual(step["rest"]["last"], 59)
         self.assertEqual(r["allocations"]["render"]["rest"]["count"], 0)
+        self.assertIsNone(r["allocations"]["render"]["rest"]["last"])
+
+    def test_dt(self) -> None:
+        script = "seed 7\nframes 2s\nhold 0 end y=1\ncapture end\n"
+        r30, a = played(self, "dt_30", script)
+        r15, b = played(self, "dt_15", script + "dt 0.0666667\n")
+        self.assertAlmostEqual(r30["script"]["dt"], 1 / 30, places=6)
+        self.assertAlmostEqual(r15["script"]["dt"], 1 / 15, places=6)
+        self.assertEqual(r15["frames_run"], 60)  # (frames stay counted at 30 a second)
+        self.assertNotEqual(hashes(a)[30:], hashes(b)[30:])  # (twice the time a step: further down the field)
+        rj, c = played(self, "dt_jitter", script + "dt jitter\n")
+        self.assertEqual(rj["script"]["dt"], "jitter")
+        self.assertNotEqual(hashes(a), hashes(c))
+        _, d = played(self, "dt_jitter_again", script + "dt jitter\n")
+        self.assertEqual(hashes(c), hashes(d))  # (the same uneven times each run)
+        self.assertEqual(rj["warnings"], [])
+
+    def test_stack_measured(self) -> None:
+        r, out = played(self, "stack", SMOKE + "stack measure\n")
+        st = r["stack"]
+        if os.name != "posix":
+            self.assertFalse(st["measured"])
+            return
+        self.assertTrue(st["measured"])
+        for call in ("step", "render"):
+            self.assertGreater(st[call]["peak"], 0)
+            self.assertLess(st[call]["peak"], 24 * 1024)  # (the fixture is no deep game)
+            self.assertLess(st[call]["peak"], st["size"])
+        _, plain = played(self, "stack_plain", SMOKE)
+        self.assertEqual(hashes(out), hashes(plain))  # (the same game, on another thread)
+        r, _ = played(self, "stack_off", "frames 2\n")
+        self.assertFalse(r["stack"]["measured"])
 
     def test_default_captures(self) -> None:
         r, out = played(self, "defaults", "frames 100\n")
@@ -308,6 +342,9 @@ class Runs(unittest.TestCase):
             ("tap 0 300 5\n", "line 1: expected tap"),
             ("frames 10\ncapture 12\n", "capture at frame 12"),
             ("mode fast\n", "line 1: mode is play, demo or bot"),
+            ("dt 0\n", "line 1: dt takes seconds"),
+            ("dt 2\n", "line 1: dt takes seconds"),
+            ("stack 24k\n", "line 1: stack takes measure"),
         )
         for script, words in cases:
             proc, _ = play("bad", script)

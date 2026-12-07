@@ -29,6 +29,7 @@
 #include "lampwork_hud.h"
 #include "png.h"
 #include "script.h"
+#include "stack_probe.h"
 
 namespace lampwork {
 namespace runner {
@@ -38,6 +39,7 @@ AllocCounter allocs;
 namespace {
 
 constexpr float DT = 1.0f / FPS;
+constexpr size_t PROBE_STACK = 256 * 1024;  // the stack step() and render() get when it is measured
 constexpr int SAVE_CAPACITY = 64 * 1024;  // the most a save() may write
 constexpr size_t FIRST_FRAMES = 5;        // frames listed for each event and allocation
 constexpr int SHEET_TILES = 24;           // the most captures on the contact sheet
@@ -188,16 +190,53 @@ struct Roundtrip {
 struct AllocPhase {
     uint64_t count = 0, bytes = 0;
     std::vector<int> frames;
+    int last = -1;  // the last frame that allocated
     void add(uint64_t c, uint64_t b, int f)
     {
         if (c) {
-            count += c, bytes += b;
+            count += c, bytes += b, last = f;
             if (frames.size() < FIRST_FRAMES) {
                 frames.push_back(f);
             }
         }
     }
 };
+
+// A frame's dt: 1/30 s, the script's own, or (jitter) one of a board's uneven frame times: quick and slow frames, a
+// stall such as a save to flash makes, and a step of no time, in an order fixed by the frame number.
+const float JITTER[] = {
+    1.0f / 30, 1.0f / 60, 1.0f / 20, 1.0f / 120, 1.0f / 12, 0.25f, 1.0f / 45, 0.0f, 1.0f / 15, 1.0f / 24, 1.0f / 30, 0.1f,
+};
+float dt_for(const Script &s, int f)
+{
+    if (s.dt_jitter) {
+        uint32_t h = uint32_t(f) * 2654435761u;
+        h ^= h >> 15;
+        return JITTER[h % (sizeof(JITTER) / sizeof(JITTER[0]))];
+    }
+    return s.dt > 0 ? s.dt : DT;
+}
+
+// The game's calls, as the stack probe makes them (a function and its arguments).
+struct StepCall {
+    Game *game;
+    float dt;
+    const Input *in;
+};
+void call_step(void *p)
+{
+    const StepCall &c = *static_cast<const StepCall *>(p);
+    c.game->step(c.dt, *c.in);
+}
+struct RenderCall {
+    Game *game;
+    uint16_t *frame;
+};
+void call_render(void *p)
+{
+    const RenderCall &c = *static_cast<const RenderCall *>(p);
+    c.game->render(c.frame);
+}
 
 struct Warning {
     std::string kind, detail;
@@ -235,6 +274,12 @@ private:
     bool write_file(const std::string &name, const void *data, size_t n);
     void warn(const std::string &key, const char *kind, int f, const std::string &detail);
     bool warned(const std::string &key);
+    void probed(int call, size_t used, int f)  // a call's stack use (0 step, 1 render)
+    {
+        if (used > stack_[call]) {
+            stack_[call] = used, stack_frame_[call] = f;
+        }
+    }
     void write_sample(Json &j, const Sample &s) const;
     std::string path(const std::string &name) const
     {
@@ -270,6 +315,10 @@ private:
     std::vector<float> step_us_, render_us_, hud_us_;
     AllocPhase alloc_[2][2];  // [step, render][first second, the rest]
     std::map<std::string, Warning> warnings_;
+    StackProbe probe_;
+    bool probed_ = false;  // step() and render() called on the probe's thread
+    size_t stack_[2] = {0, 0};  // the most stack step() and render() took
+    int stack_frame_[2] = {-1, -1};  // and when
     const char *name_ptr_[2] = {nullptr, nullptr};
     std::string name_text_[2];
 };
@@ -659,6 +708,7 @@ bool Run::play()
         }
     }
     step_us_.reserve(size_t(s_.frames)), render_us_.reserve(size_t(s_.frames)), hud_us_.reserve(size_t(s_.frames));
+    probed_ = s_.measure_stack && probe_.start(PROBE_STACK);
     uint64_t last_hash = 0;
     bool ok = true;
     int f = 0;
@@ -666,11 +716,17 @@ bool Run::play()
         const Input in = input_for(f);
         calls_before(*game, f);
         const int second = f < FPS ? 0 : 1;
+        const float dt = dt_for(s_, f);
 
         uint64_t c0 = allocs.count.load(), b0 = allocs.bytes.load();
         allocs.on = true;
         const Clock::time_point t0 = Clock::now();
-        game->step(DT, in);
+        if (probed_) {
+            StepCall call{game.get(), dt, &in};
+            probed(0, probe_.call(call_step, &call), f);
+        } else {
+            game->step(dt, in);
+        }
         const Clock::time_point t1 = Clock::now();
         allocs.on = false;
         alloc_[0][second].add(allocs.count.load() - c0, allocs.bytes.load() - b0, f);
@@ -689,7 +745,12 @@ bool Run::play()
         c0 = allocs.count.load(), b0 = allocs.bytes.load();
         allocs.on = true;
         const Clock::time_point t2 = Clock::now();
-        game->render(frame_.data());
+        if (probed_) {
+            RenderCall call{game.get(), frame_.data()};
+            probed(1, probe_.call(call_render, &call), f);
+        } else {
+            game->render(frame_.data());
+        }
         const Clock::time_point t3 = Clock::now();
         allocs.on = false;
         alloc_[1][second].add(allocs.count.load() - c0, allocs.bytes.load() - b0, f);
@@ -709,7 +770,7 @@ bool Run::play()
         check_menu(menu, f);
         painted_ = frame_;
         const Clock::time_point t4 = Clock::now();
-        painter_.draw(painted_.data(), transposed_, hud_, menu, DT);
+        painter_.draw(painted_.data(), transposed_, hud_, menu, dt);
         const Clock::time_point t5 = Clock::now();
         menu_open_ = menu && menu->open;
         step_us_.push_back(micros(t0, t1)), render_us_.push_back(micros(t2, t3)), hud_us_.push_back(micros(t4, t5));
@@ -990,6 +1051,11 @@ bool Run::write_report()
     j.field("frames", s_.frames);
     j.field("after_demo", s_.after_demo);
     j.field("stop", s_.stop_on_over ? "over" : "never");
+    if (s_.dt_jitter) {
+        j.field("dt", "jitter");
+    } else {
+        j.field("dt", double(s_.dt > 0 ? s_.dt : DT));
+    }
     j.field("view", s_.view_frame && s_.view_panel ? "both" : s_.view_frame ? "frame" : "panel");
     j.field("dim", s_.dim);
     j.begin_object("input");
@@ -1123,6 +1189,11 @@ bool Run::write_report()
             const AllocPhase &a = alloc_[p][k];
             j.begin_object(parts[k]);
             j.field("count", a.count), j.field("bytes", a.bytes);
+            if (a.last >= 0) {
+                j.field("last", a.last);
+            } else {
+                j.key("last"), j.null();
+            }
             j.begin_array("frames");
             for (int f : a.frames) {
                 j.integer(f);
@@ -1131,6 +1202,25 @@ bool Run::write_report()
             j.end_object();
         }
         j.end_object();
+    }
+    j.end_object();
+
+    j.begin_object("stack");
+    j.field("measured", probed_);
+    if (probed_) {
+        j.field("note", "the most stack step() and render() took, in bytes, on this desktop; a board's 32-bit frames "
+                "are smaller, its game task's stack fixed (24 KB on the reference board)");
+        j.field("size", uint64_t(probe_.size()));
+        static const char *const calls[2] = {"step", "render"};
+        for (int c = 0; c < 2; ++c) {
+            j.begin_object(calls[c]);
+            j.field("peak", uint64_t(stack_[c]));
+            j.field("frame", stack_frame_[c]);
+            j.end_object();
+        }
+    } else {
+        j.field("note", s_.measure_stack ? "not measured: no stack probe on this platform"
+                : "not measured (the script's \"stack measure\" asks for it)");
     }
     j.end_object();
 

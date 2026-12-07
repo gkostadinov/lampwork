@@ -56,6 +56,9 @@ struct Script {
     int frames = 300;
     int after_demo = 0;
     bool stop_on_over = true;
+    float dt = 0;             // each step's dt in seconds (0: 1/30)
+    bool dt_jitter = false;   // or a board's uneven frame times, in a fixed order
+    bool measure_stack = false;  // step() and render() on a thread whose stack use is measured (stack_probe.h)
     bool view_frame = false, view_panel = true;
     int dim = 32;
     std::string out = "lampwork-run";
