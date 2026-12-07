@@ -11,6 +11,13 @@
 
 #include "lampwork.h"
 
+// A function never inlined, such as a rare path called from a hot loop. MSVC spells it its own way.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define LAMPWORK_NOINLINE __declspec(noinline)
+#else
+#define LAMPWORK_NOINLINE __attribute__((noinline))
+#endif
+
 namespace lampwork {
 
 constexpr float PI = 3.14159265358979f, TAU = 2 * PI;

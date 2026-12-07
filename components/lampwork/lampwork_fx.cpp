@@ -32,7 +32,7 @@ struct SoftRamp {
     uint32_t c[8][16];  // (each set as it is made)
     uint16_t made[8] = {};
     SoftRamp(C3 l, C3 s, C3 rc, float rm) : lit(l), shade(s), rimc(rc), rim(rm) {}
-    __attribute__((noinline)) void make(int ti, int ui)
+    LAMPWORK_NOINLINE void make(int ti, int ui)
     {
         const C3 k = mixc(shade, lit, float(ti) / 15) * (ui < 4 ? 1 - 0.2f * float(ui) / 3 : 1.f);
         c[ui][ti] = spread(to565(ui < 4 ? k : mixc(k, rimc, rim * float(ui - 3) / 4)));
