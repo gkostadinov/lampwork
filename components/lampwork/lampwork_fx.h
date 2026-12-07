@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Effects for the games' 3D scenes, each a small physical thing:
+// Effects for 3D scenes, each a small physical thing:
 // - clouds (dust, smoke, snow powder, spray mist) billow, climb or settle
 //   and drift on the wind, lighter on the light's side; smoke and spray are
 //   drawn solid (a ragged rim, never see-through) and break into smaller
@@ -13,7 +13,7 @@
 // - motes (snowflakes, leaves, dust) fill the air round the camera.
 // Everything lives in fixed pools: nothing is allocated per frame. Each
 // effect is drawn on its own, so a scene can sort them with everything else
-// (an effect behind a truck is hidden by it).
+// (an effect behind a vehicle is hidden by it).
 #pragma once
 
 #include "lampwork_light.h"

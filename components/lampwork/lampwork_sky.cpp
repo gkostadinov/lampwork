@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A sky for the games' 3D scenes (lampwork_sky.h).
+// A sky for 3D scenes (lampwork_sky.h).
 #include "lampwork_sky.h"
 
 namespace lampwork {

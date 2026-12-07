@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Effects for the games' 3D scenes (lampwork_fx.h).
+// Effects for 3D scenes (lampwork_fx.h).
 #include "lampwork_fx.h"
 
 namespace lampwork {
@@ -102,7 +102,7 @@ void cloud_px(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float
     // the lobes reach no further out than this (and no further in than inner): pixels past it aren't looked at
     const float outer = std::min(1.3f, 1 + fabsf(a1) + fabsf(a2) + fabsf(a3)), outer2 = outer * outer;
     // A pixel between inner and outer: in the outline or not, and the colour if it is (the outline's test: no divide
-    // or root, the board's dearest steps).
+    // or root, the dearest steps on the ESP32-S31).
     auto rim_px = [&](uint16_t *row, int x, int y, float dx, float dy, float d2, float t, float under) {
         const float id = rsqrt_fast(d2), d = d2 * id;
         const float sn = dy * id, cs = dx * id, c2s2 = cs * cs - sn * sn;
@@ -332,8 +332,8 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
     float r = q.size * cam.focal / c.z;
     const C3 haze = c3(light.haze);
     // how much light there is where it is: as bright as by day in the day, as dim as the land by night (a quarter),
-    // brighter where the headlamps or a camp's lanterns catch it; and its colour, lm (as lit as lk): by night the moon's
-    // and the sky's, warmer in the lamps' and lanterns' light (it glowed grey), by day white
+    // brighter where the lamp (headlamps) or a glow (a lantern) catches it; and its colour, lm (as lit as lk): by night
+    // the moon's and the sky's, warmer in the lamp's and the glows' light (it glowed grey), by day white
     const C3 sky = light.light_at(V3{0, 1, 0}) * 1.18f;
     const float lamp = 1.4f * light.lamp_at(q.p);
     float lk = lum(sky) + lamp;
@@ -352,7 +352,7 @@ void Fx::draw(uint16_t *fb, const Camera &cam, const Light &light, int i, const 
         float cover = smoothstep(1.2f, 4.5f, c.z);  // thin near the lens, never a wall in front of it
         if (c.z < view.avoid_depth) {               // between the camera and the player: smaller over them
             const float ex = s.x - view.avoid_x, ey = s.y - view.avoid_y, dd = sqrtf(ex * ex + ey * ey);
-            cover *= 0.12f + 0.88f * smoothstep(view.avoid_r * 0.6f, view.avoid_r * 1.4f + r, dd);  // (the truck stays in sight)
+            cover *= 0.12f + 0.88f * smoothstep(view.avoid_r * 0.6f, view.avoid_r * 1.4f + r, dd);  // (the vehicle stays in sight)
         }
         if (q.kind == FX_SMOKE) {
             cover *= q.alpha;

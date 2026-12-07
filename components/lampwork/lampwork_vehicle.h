@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A vehicle for the games: a rigid body on four wheel discs.
+// A vehicle: a rigid body on four wheel discs.
 // - Each wheel finds the ground at points round its lower rim (so it climbs
 //   a ledge's face instead of popping onto it) and pushes along the line from
 //   that point to its centre.
@@ -75,7 +75,7 @@ struct VehicleSpec {
     int hull_n = 0;
     // A lifted body on big tyres: the tyres' forces act this far above the ground (m, along the body's up), so they tip
     // and rear it no more than the body stock; and the most a tyre takes sideways, times its load (0: its grip), under
-    // the track's roll limit, so a hard turn slides the truck wide rather than rolls it.
+    // the track's roll limit, so a hard turn slides the vehicle wide rather than rolls it.
     float force_lift = 0, side_grip = 0;
 };
 

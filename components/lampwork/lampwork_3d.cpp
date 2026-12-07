@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The games' shared 3D engine (lampwork_3d.h).
+// The engine's 3D core (lampwork_3d.h).
 #include "lampwork_3d.h"
 
 namespace lampwork {

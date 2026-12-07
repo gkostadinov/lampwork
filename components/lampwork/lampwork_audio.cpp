@@ -125,8 +125,8 @@ const Mixer::Effect Mixer::CALLS[CALL_ELK] = {FX(CALL_DEER_N), FX(CALL_FOX_N), F
                                               FX(CALL_PATTER_N), FX(CALL_HAWK_N), FX(CALL_CREAK_N)
                                              };
 #undef FX
-// Each effect's weight: what tells the driver most about the run comes first (the run over, damage, a big step, a
-// hard landing), then what the truck does (a splash, the hook), then the world (thunder), then news and chimes.
+// Each effect's weight: what tells the player most about the run comes first (the run over, damage, a big step, a
+// hard landing), then what the vehicle does (a splash, the hook), then the world (thunder), then news and chimes.
 // A weightier one cuts a lighter one short; a lighter one never takes a weightier one's turn.
 constexpr uint8_t RANK[] = {
     2,   // pickup
@@ -300,8 +300,8 @@ void Mixer::control()
     const int32_t load = lvl(s.load), slip = lvl(s.slip);
     // the engine's voice: its revs (idle to redline, a wobble at idle), the cycle's pace, each pipe's ring
     const Layout &L = LAYOUTS[std::min<int>(s.engine_kind, NLAYOUTS - 1)];
-    // the garage's engine on top of the truck's own: ported, it breathes louder and rasps; bigger, it turns lower and
-    // rings deeper; a turbo whistles (and blows off) whatever the engine
+    // the engine's upgrades (engine_tier) on top of its kind: ported, it breathes louder and rasps; bigger, it turns
+    // lower and rings deeper; a turbo whistles (and blows off) whatever the engine
     const int tier = std::min<int>(s.engine_tier, 3);
     const float deeper = tier >= 2 ? 0.92f : 1.f;
     lope_phase_ += uint32_t(1.4f * float(CHUNK) * float(HZ));
@@ -418,7 +418,7 @@ void Mixer::control()
     slosh_ += (slosh_to_ - slosh_) / 4;
     // the music: phrases of plucked notes on the region's pentatonic scale, sparse (a camp's more often, night's lower and slower)
     g_.music = amp_ * 2 / 7;
-    // a run's pulse: a soft beat, 66 to 144 a minute by the truck's speed, an octave under the music's root (eased in and out)
+    // a run's pulse: a soft beat, 66 to 144 a minute by its pace (a vehicle's speed), an octave under the music's root (eased in and out)
     {
         static const uint16_t ROOT_LOW[4] = {98, 73, 82, 110};
         const int32_t to = s.pulse > 0 ? 256 : 0;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Light for the games' 3D scenes (lampwork_light.h).
+// Light for 3D scenes (lampwork_light.h).
 #include "lampwork_light.h"
 
 namespace lampwork {

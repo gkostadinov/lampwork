@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Light for the games' 3D scenes: a colour in floats, a light model (sky
-// light from above, the sun, a fill from the other side, gloss and a bright
-// rim for shiny surfaces), distance fog, and three-shade ramps: a material
-// that keeps its hue in any light picks between hand-chosen shadow, middle
-// and highlight colours by how much light it gets.
+// Light for 3D scenes: a colour in floats, a light model (sky light from
+// above, the sun, a fill from the other side, gloss and a bright rim for shiny
+// surfaces), distance fog, and three-shade ramps: a material that keeps its
+// hue in any light picks between hand-chosen shadow, middle and highlight
+// colours by how much light it gets.
 #pragma once
 
 #include "lampwork_3d.h"
@@ -58,7 +58,7 @@ struct Light {
     float sun_k = 0.6f, amb_k = 0.55f;
     uint32_t haze = 0xE6DAC2;  // the fog's colour
     float fog0 = 16, fog1 = 54;
-    // A lamp (a truck's headlights at night): a cone from lamp_p along lamp_d (unit), lamp_reach metres, strength
+    // A lamp (a vehicle's headlights at night): a cone from lamp_p along lamp_d (unit), lamp_reach metres, strength
     // lamp_k (0: off). Faces in it are lit by it as by a light of their own: lit() adds it.
     V3 lamp_p{}, lamp_d{0, 0, 1};
     float lamp_k = 0, lamp_reach = 30;
@@ -81,8 +81,8 @@ struct Light {
         const float r = dist / lamp_reach;
         return lamp_k * smoothstep(0.74f, 0.92f, c) * (1 - r * r) / (1 + 6 * r * r);
     }
-    // Point lights at night (a camp's lanterns, a lit cabin, a meteorite, the truck's tail lamps): each lights what is
-    // within its reach as the lamp does, falling off with distance; none by day.
+    // Point lights at night (a camp's lanterns, a lit cabin, a vehicle's tail lamps): each lights what is within its
+    // reach as the lamp does, falling off with distance; none by day.
     struct Glow {
         V3 p;
         C3 col;

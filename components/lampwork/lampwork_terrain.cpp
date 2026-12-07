@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Land for the games' 3D scenes (lampwork_terrain.h).
+// Land for 3D scenes (lampwork_terrain.h).
 #include "lampwork_terrain.h"
 
 namespace lampwork {

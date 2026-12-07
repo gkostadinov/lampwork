@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A vehicle for the games (lampwork_vehicle.h).
+// A vehicle on four wheels (lampwork_vehicle.h).
 #include "lampwork_vehicle.h"
 
 namespace lampwork {
@@ -50,7 +50,7 @@ void Vehicle::step(float dt, VehicleWorld &world)
         T = T + cross(at_point - p, f);
     };
     F = F - v * (1.4f * length(v));
-    apply(p + by * 0.8f, push);  // (high on the body: it sways the truck as well as shoving it)
+    apply(p + by * 0.8f, push);  // (high on the body: it sways the vehicle as well as shoving it)
     {
         const float want = ctl.steer * s.steer_max, rate = (fabsf(want) < fabsf(steer) ? s.steer_return : s.steer_rate) * dt;
         steer += clampf(want - steer, -rate, rate);
@@ -139,7 +139,7 @@ void Vehicle::step(float dt, VehicleWorld &world)
     }
     const float gear = (ctl.low_range ? s.low_speed : 1) * (ctl.aired ? 0.85f : 1);
     // locked axles in a turn: both wheels of an axle made to turn alike, though the outer one must go farther, so on
-    // ground that grips they scrub, drag and push the truck wide (on mud, sand or snow they slip and it hardly shows)
+    // ground that grips they scrub, drag and push the vehicle wide (on mud, sand or snow they slip and it hardly shows)
     const float turn = s.steer_max > 0 ? clampf(fabsf(steer) / (0.6f * s.steer_max), 0, 1) : 0;
     bind = 0;
     for (int k = 0; k < 4; ++k) {
@@ -193,7 +193,7 @@ void Vehicle::step(float dt, VehicleWorld &world)
         }
         // Standing still, a tyre holds where it stands (static friction): a spring to that spot, sideways always
         // and along it as far as the brake holds; without it the forces above only resist motion, and a parked
-        // truck crept down a slope. A slip past the spring (or moving off) lets go.
+        // vehicle crept down a slope. A slip past the spring (or moving off) lets go.
         bool holding = false;
         if (ctl.throttle == 0 && fabsf(vlon) < 0.3f && fabsf(vlat) < 0.3f) {
             if (!wh.held) {

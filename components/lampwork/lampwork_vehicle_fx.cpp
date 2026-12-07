@@ -174,7 +174,7 @@ void VehicleFx::breathe(float dt, const Vehicle &v, Fx &fx, bool wading)
         soot_ = 0;
         return;
     }
-    const V3 tail = v.at(exhaust), out = v.v * 0.6f - v.bz * 0.9f;  // (blown back off the pipe, carried on with the truck)
+    const V3 tail = v.at(exhaust), out = v.v * 0.6f - v.bz * 0.9f;  // (blown back off the pipe, carried on with the vehicle)
     const float vapour = (1 - warm) * 0.9f + b.cold * 0.8f;
     if (vapour > 0.05f && !wading) {
         emit(rng, vapour * (4.f + 6 * pedal), dt, [&] {

@@ -8,10 +8,11 @@
 // voice of their own) and a sparse music of plucked notes, all summed and
 // softly limited. Integer maths in the sample loop.
 //
-// Plain C++17 (no RTOS calls): the app's audio task owns a Mixer, gives it the
-// state a few times a second or more (set), cues effects (play) and calls
-// mix() for each block it feeds the speaker. Not thread-safe by itself: the
-// app passes the game's state across (atomics) to the task that mixes.
+// Plain C++17 (no RTOS calls): the host's audio thread owns a Mixer, gives it
+// the state a few times a second or more (set), cues effects (play) and calls
+// mix() for each block it sends to the sound output. Not thread-safe by
+// itself: the host passes the game's state across (atomics) to the thread
+// that mixes.
 #pragma once
 
 #include <stdint.h>
@@ -23,13 +24,13 @@ enum Sound : uint8_t {
     SND_CLUNK,  // metal on metal: a hook on, a winch let go, a stake driven
     SND_THUD,   // a hard landing
     SND_DISCOVER,  // a place found: three soft rising notes
-    SND_FANFARE,   // a trail run, a cabin open again, a pass open: a bright arpeggio
-    SND_SHIMMER,   // a meteorite out: a quick sparkle
+    SND_FANFARE,   // a big step (a course run, a place opened up): a bright arpeggio
+    SND_SHIMMER,   // a treasure found: a quick sparkle
     SND_THUNDER,   // a storm's thunder near by: a crack, then a long low roll dying away
     SND_RUMBLE,    // thunder far off: a low rumble swelling and dying away
     SND_STAR,      // a falling star: a whistle falling away, a far thump
     SND_RADIO,     // a radio call: a squelch, a two-tone beep
-    SND_WRECK,     // the truck wrecked: a clank of metal, a part falling, the engine's last thump
+    SND_WRECK,     // the vehicle wrecked: a clank of metal, a part falling, the engine's last thump
     SND_CRANK,     // the starter turning the engine over (a running engine held till it ends, then its catch)
     SND_AHEAD,     // a run's flag ahead of the ghost: a chime rising
     SND_BEHIND,    // behind it: a chime falling
@@ -75,7 +76,7 @@ struct AudioState {
     float strain = 0;    // the cable's tension (of the winch's pull)
     float hiss = 0;      // air let out of the tyres
     float pump = 0;      // the compressor pumping them up
-    uint8_t music = 0;   // the mood: 0 none, 1 the open land, 2 at a camp, 3 night, 4 a moment (a summit's view, a cabin reopened), 5 a swell,
+    uint8_t music = 0;   // the mood: 0 none, 1 the open land, 2 at a camp, 3 night, 4 a moment (a summit's view, a goal reached), 5 a swell,
     // 6 the title (the regions' tunes back to back, round their keys: key is not used)
     uint8_t key = 0;     // whose tunes: 0..3 (a region's scale)
     float pulse = 0;     // a run under way: a soft bass pulse in the key, its pace (0 none; else 0.01 slow .. 1 fast)
@@ -99,7 +100,7 @@ public:
     void call(Call c, int level);
     bool calling(Call c) const;  // that call playing now
     void set(const AudioState &s);
-    // Anything still sounding or fading out (the app may close the speaker when not).
+    // Anything still sounding or fading out (the host may close its sound output when not).
     bool busy() const;
     void mix(int16_t *out, int n);  // n samples
 
@@ -122,7 +123,7 @@ public:
 private:
     static const Effect EFFECTS[SND_COUNT];
     static const Effect CALLS[CALL_ELK];
-    static const Effect RARE_CALLS[CALL_COUNT - CALL_ELK];  // (lampwork_calls.cpp: out of internal RAM, read a note at a time)
+    static const Effect RARE_CALLS[CALL_COUNT - CALL_ELK];  // (lampwork_calls.cpp: out of the board build's internal RAM, read a note at a time)
     struct Gains {  // each layer's gains for this chunk (worked out in control(), used per sample)
         uint32_t e_step, w_step, e_res_step[2], t_step;
         int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;

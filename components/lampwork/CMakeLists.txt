@@ -1,7 +1,7 @@
-# The games engine: a 3D software renderer drawing a 240 x 240 RGB565 frame,
-# the modules on it (light, effects, sky, terrain, models, vehicles) and a
-# sound mixer (lampwork_audio). Plain
-# C++17: no ESP-IDF or RTOS calls, so it also builds on a desktop (tests).
+# Lampwork, a software 3D game engine for the ESP32: a renderer drawing a
+# 240 x 240 RGB565 frame, the modules on it (light, effects, sky, terrain,
+# models, vehicles) and a sound mixer (lampwork_audio). Plain C++17: no ESP-IDF
+# or RTOS calls, so it also builds on a desktop.
 set(srcs lampwork_common.cpp lampwork_3d.cpp lampwork_light.cpp lampwork_fx.cpp lampwork_sky.cpp lampwork_sky_tables.cpp lampwork_terrain.cpp
     lampwork_model.cpp lampwork_vehicle.cpp lampwork_vehicle_fx.cpp lampwork_audio.cpp lampwork_calls.cpp)
 idf_component_register(SRCS ${srcs} INCLUDE_DIRS ".")

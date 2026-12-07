@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// The games' shared 3D engine: vectors, a camera (perspective projection and
+// The engine's 3D core: vectors, a camera (perspective projection and
 // near-plane clipping), flat-shaded meshes drawn far faces first, and
-// particles. Every game draws through it. Where a world is drawn faster
-// another way (Ember Crypt's ray caster, Skyglide's voxel land, the rally
-// road), the game's own renderer draws that world, and the engine's camera,
-// meshes and particles go on top.
+// particles. Where a world is drawn faster another way (a ray caster's
+// corridors, a voxel landscape, a racing game's road), the game's own
+// renderer draws that world, and the engine's camera, meshes and particles
+// go on top.
 #pragma once
 
 #include "lampwork_common.h"

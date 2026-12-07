@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The rarer animals' calls (lampwork_audio.h's Call, from CALL_ELK on), as the effects' notes. Apart from
-// lampwork_audio.cpp, which the board maps whole into internal RAM: these stay out of it, and the mixer reads them a
-// note at a time. An elk's bugle (a low grunt rising to a long whistle, falling away, then grunts), a lynx's yowl
-// (rising and wavering, twice), a tortoise clambering (its shell knocking on stone) and drawing into its shell (a
-// thump, a hiss).
+// lampwork_audio.cpp, which the build for the ESP32-S31 reference board maps whole into its scarce internal RAM: these
+// stay out of it, and the mixer reads them a note at a time. An elk's bugle (a low grunt rising to a long whistle,
+// falling away, then grunts), a lynx's yowl (rising and wavering, twice), a tortoise clambering (its shell knocking on
+// stone) and drawing into its shell (a thump, a hiss).
 #include "lampwork_audio.h"
 
 namespace lampwork {

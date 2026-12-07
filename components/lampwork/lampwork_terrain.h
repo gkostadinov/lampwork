@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Land for the games' 3D scenes, and a scene to draw it with everything on it:
+// Land for 3D scenes, and a scene to draw it with everything on it:
 // - Heightfield: a grid of heights (a game's own function, often noise,
 //   costly) worked out once a lattice point and kept in a direct-mapped
 //   cache, so drawing and physics near the camera reuse them. Each cell is

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// A sky for the games' 3D scenes: a gradient from the haze at the horizon to
-// the zenith, two layers of ridges (the game's own outline, say mesas or
-// jagged peaks), the sun's glow, a storm front coming (the sky dark toward
-// it), clouds (lit billows on a flat, shaded base, drifting) and a far flock
-// of birds. The gradient and ridges are worked out in 2 x 2 pixel blocks:
-// smooth enough at this size, a quarter of the work.
+// A sky for 3D scenes: a gradient from the haze at the horizon to the zenith,
+// two layers of ridges (the game's own outline, say mesas or jagged peaks),
+// the sun's glow, a storm front coming (the sky dark toward it), clouds (lit
+// billows on a flat, shaded base, drifting) and a far flock of birds. The
+// gradient and ridges are worked out in 2 x 2 pixel blocks: smooth enough at
+// this size, a quarter of the work.
 #pragma once
 
 #include "lampwork_fx.h"
@@ -121,8 +121,8 @@ private:
             return k * (1 - smoothstep(top - 0.1f, top + 0.05f, e));
         }
     };
-    // the colour tables made again (lampwork_sky_tables.cpp: out of the internal RAM lampwork_sky.cpp is mapped to, as only
-    // a change in the light makes them; the frame is drawn from them)
+    // the colour tables made again (lampwork_sky_tables.cpp: out of the internal RAM the board build maps lampwork_sky.cpp
+    // to, as only a change in the light makes them; the frame is drawn from them)
     void make_tables(const SkyStyle &st, const FrontLook &front, bool warm, int front_q);
     struct Star {
         int8_t x, y, z;  // its direction (x127)

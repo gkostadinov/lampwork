@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Models for the games' 3D scenes, made of convex parts (boxes, prisms,
-// lofts between two outlines, hulls of points) built once in the model's own
-// space, with decals (windows, lamps, stripes) lying on their faces.
+// Models for 3D scenes, made of convex parts (boxes, prisms, lofts between two
+// outlines, hulls of points) built once in the model's own space, with decals
+// (windows, lamps, stripes) lying on their faces.
 //
 // Drawn without a depth buffer: a convex part's faces turned to the camera
 // never overlap, so only the parts need ordering. For each pair, every axis
@@ -193,7 +193,8 @@ private:
 
 public:
     // The drawer's scratch for ordering parts (here, not static: it is big,
-    // and a game keeps its frame in PSRAM).
+    // and a game can keep its ModelFrame where there is room, as in PSRAM on
+    // the ESP32-S31, whose internal RAM is scarce).
     static constexpr int MAX_ORDER = 128;
     struct Order {
         uint8_t rule[MAX_ORDER][MAX_ORDER];  // 0 none, 1 firm, 2 soft: row before column

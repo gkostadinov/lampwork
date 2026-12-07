@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Helpers the games share: RGB565 colour maths, a small random number
-// generator, value noise and a flat polygon and line rasterizer.
+// Helpers the engine and its games share: RGB565 colour maths, a small random
+// number generator, value noise and a flat polygon and line rasterizer.
 #pragma once
 
 #include <math.h>
@@ -23,7 +23,7 @@ inline float mixf(float a, float b, float k)
 {
     return a + (b - a) * k;
 }
-// x to a whole power by squaring (powf is slow on the board).
+// x to a whole power by squaring (powf is slow on the ESP32-S31).
 inline float ipow(float x, int n)
 {
     float r = 1;
@@ -36,8 +36,8 @@ inline float ipow(float x, int n)
     }
     return r;
 }
-// 1/sqrt(x) for x > 0 to about 0.2 %, with multiplies only (the board's divide and root are slow: one each costs
-// about as much as filling 30 pixels).
+// 1/sqrt(x) for x > 0 to about 0.2 %, with multiplies only (on the ESP32-S31 a divide and a root are slow: one each
+// costs about as much as filling 30 pixels).
 inline float rsqrt_fast(float x)
 {
     uint32_t u;
@@ -153,7 +153,7 @@ inline float hash2(int x, int y, uint32_t seed)
 // Smooth value noise on a grid of cell pixels, wrapping every period cells.
 float value_noise(float x, float y, int period, uint32_t seed);
 
-// ---- profiling (on the board: where drawing time goes) ---------------------------------------
+// ---- profiling (where drawing time goes) ------------------------------------------------------
 // Sections are timed from one mark to the next; report() gives milliseconds
 // per frame and starts over. Nothing happens without lampwork::clock_us.
 struct Profile {
@@ -182,7 +182,8 @@ struct Profile {
 // ---- raster ---------------------------------------------------------------------------------
 // A frame is row-major (pixel x, y at y * W + x), or transposed (x * H + y)
 // for the games that draw column by column: their writes then run along
-// memory, which matters with the frame in PSRAM.
+// memory, which matters when the frame is in slower external RAM (PSRAM on
+// the ESP32-S31).
 inline int at(int x, int y, bool transposed)
 {
     return transposed ? x * H + y : y * W + x;

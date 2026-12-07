@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Shared drawing for the games (lampwork_common.h) and thumbnails for a picker.
+// Shared drawing (lampwork_common.h), and thumbnail() (lampwork.h) for a host's list of games.
 #include "lampwork_common.h"
 
 #include <stdio.h>
@@ -50,7 +50,7 @@ float value_noise(float x, float y, int period, uint32_t seed)
 }
 
 namespace {
-// floor and ceiling to int without the library (the board's are slow)
+// floor and ceiling to int without the library (the library's are slow on the ESP32-S31)
 inline int ifloor(float x)
 {
     const int i = int(x);
