@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The desktop runner, as each game's <id>_run calls it from its main: headless, a script in, a report and pictures
-// out.
+// The desktop runner, as each game's <id>_run calls it (run_main.cpp: headless, a script in, a report and pictures
+// out). lampwork_add_game() (cmake/LampworkGame.cmake) makes it.
 #pragma once
 
 #include <stddef.h>
@@ -13,8 +13,8 @@
 namespace lampwork {
 namespace runner {
 
-// The game an executable was built for: its factory, id and title, and the build target's id and title (the
-// target's title, when given, is shown in place of the game's own).
+// The game an executable was built for: LAMPWORK_GAME's factory, id and title, and the CMake target's id and title
+// (lampwork_add_game's; its TITLE, when given, is shown in place of the source's).
 struct GameInfo {
     Game *(*make)() = nullptr;
     const char *id = "", *title = "";
@@ -29,7 +29,7 @@ struct GameInfo {
 // its files written (whatever happened in the game); 1 a file couldn't be read or written; 2 bad usage or script.
 int run_main(int argc, char **argv, const GameInfo &info);
 
-// Allocations made through operator new while counting is on. A runner's main replaces the global operator new and
+// Allocations made through operator new while counting is on. run_main.cpp replaces the global operator new and
 // delete to count here (and sets hooked); other executables count nothing. The runner counts during step() and
 // render() only. (malloc() called directly isn't seen.)
 struct AllocCounter {
