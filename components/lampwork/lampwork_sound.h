@@ -4,11 +4,13 @@
 // it owns no sound output and reads no clock.
 //
 // Two threads, as on the ESP32 (the game's task, and an audio task feeding the sound output), or one (a runner
-// recording a run, mixing each step's samples after it):
-//     // the game's thread, each frame (after the step; also each frame the game isn't stepped, paused, with no events):
+// recording a run, mixing each step's samples after it). A host's whole frame, with the HUD (lampwork_hud.h):
+//     // the game's thread, each frame (also each frame the game isn't stepped, paused: no step, no events):
 //     game.step(dt, input);
-//     game.hud(&hud);
-//     const uint32_t events = game.take_events();
+//     game.render(frame);
+//     game.hud(&hud);                                  // once a frame: the HUD and the sound read the same Hud
+//     const uint32_t events = game.take_events();      // once a frame, after the step
+//     painter.draw(frame, game.transposed(), hud, game.menu(), dt);
 //     if (sound.update(events, hud, game.menu(), dt, SOUND_PLAY)) {
 //         // something is to be heard: wake the audio thread if it sleeps (its output closed)
 //     }
@@ -17,6 +19,9 @@
 //     sound.apply(mixer, n);
 //     mixer.mix(block, n);
 //     // (it may close its output once Mixer::busy() has been false a while: the mixer's fades are done)
+// While a SoundPolicy drives a Mixer, the host calls only Mixer::init() and mix() itself: apply() sets the mixer's
+// state and level each block, so the host's own effects go through play() and call(), its volume through
+// SoundSettings::level.
 // update() turns the step into at most two effects (the weightiest first) and an animal's call, cued for the audio
 // thread, and into the AudioState of what sounds on: the engine, the land's bed, the tyres, the winch and the music.
 // apply() plays the cues and hands the Mixer the newest state and the level (SoundSettings).
@@ -52,7 +57,7 @@
 // audio thread was asleep).
 //
 // Cost: update() and apply() take about 25 ns together on a desktop (the Mixer's mix() of a 128-sample block there,
-// about 3 us); about 3 KB of code on the ESP32.
+// about 3 us); about 4 KB of code on the ESP32 (the component's -O3).
 #pragma once
 
 #include <stdint.h>
@@ -104,13 +109,15 @@ public:
     // A frame's sound: events (Game::take_events()) and hud as the game gave them this frame, menu (Game::menu();
     // nullptr: none), dt the seconds since the last update (it eases the engine and times the cues), mode what the
     // host is doing. Cues the step's effects and call and hands over the state. Returns whether anything is to be
-    // heard (an effect or call cued, or a layer sounding on), for a host that closes its output when quiet.
+    // heard (an effect or call cued, cues of the host's own still waiting, or a layer sounding on), for a host that
+    // closes its output when quiet: true wakes the audio thread.
     bool update(uint32_t events, const Hud &hud, const Menu *menu, float dt, SoundMode mode = SOUND_PLAY);
     // An effect of the host's own (a run's start, a setting's tick): cued as the game's are. false: not cued (the
-    // sound off, the level 0, the ring full).
+    // sound off, the level 0, the ring full). true needs the same wake as update()'s (or it waits for the next
+    // update(), which reports it): a cue left over 0.5 s of game time is dropped as stale.
     bool play(Sound s);
     // An animal's call of the host's own, as near as level says (0..1: Hud::call_level's scale). false: not cued (as
-    // play(), or a call too faint to hear or the bed's own).
+    // play(), or a call too faint to hear or the bed's own). true needs a wake, as play()'s.
     bool call(Call c, float level);
     // The state the last update() handed over.
     const AudioState &state() const

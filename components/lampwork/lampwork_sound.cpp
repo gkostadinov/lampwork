@@ -48,11 +48,15 @@ constexpr int32_t STALE_MS = 500;         // a cue older than this (game time) i
 constexpr int CALL_FLOOR = 18;            // a call fainter than this (of 256, ~0.07) is too far off to hear
 
 // Not a NaN or an infinity, judged by its bits: the component builds with -ffast-math, under which a comparison may
-// let a NaN through (the ESP32's fmin and fmax make one 1), and the mixer turns levels into integers.
+// let a NaN through (the ESP32's fmin and fmax make one 1), and the mixer turns levels into integers. The bits pass
+// through an empty asm, which clang can't see into: under -ffast-math it would take the test for true.
 bool number(float v)
 {
     uint32_t b;
     memcpy(&b, &v, sizeof b);
+#if defined(__GNUC__)
+    __asm__("" : "+r"(b));
+#endif
     return (b & 0x7F800000u) != 0x7F800000u;
 }
 
@@ -211,7 +215,9 @@ bool SoundPolicy::update(uint32_t events, const Hud &hud, const Menu *menu, floa
     w.level = settings.level < 0 ? 0 : settings.level > 20000 ? 20000 : settings.level;
     w.at = clock_ms_;
     back_ = middle_.exchange(back_ | FRESH, std::memory_order_acq_rel) & 3;
-    return on && (cued || audible(s));
+    // (cues still waiting count too: the host's own, cued since the audio thread last ran, need it awake)
+    const bool waiting = head_.load(std::memory_order_relaxed) != tail_.load(std::memory_order_acquire);
+    return on && (cued || waiting || audible(s));
 }
 
 void SoundPolicy::apply(Mixer &mixer, int samples)
