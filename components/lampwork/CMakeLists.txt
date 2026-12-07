@@ -21,8 +21,11 @@ if(ESP_PLATFORM)
     if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         # The IRAM fragment names the component's archive, lib<component name>.a: liblampwork.a as a plain
         # component, libgkostadinov__lampwork.a through the component manager. ldgen ignores a fragment whose
-        # archive does not exist without a word, so the fragment is written here from the real name. (ESP-IDF's
-        # early pass, which only collects requirements, skips this.)
+        # archive does not exist without a word, so the fragment is written here from the real name. Its mapping's
+        # name must be a C identifier, so that is made from the name too: a hyphen or a dot in it (a folder
+        # named lampwork-engine, a git dependency some-user/lampwork) would stop the build. (ESP-IDF's early pass,
+        # which only collects requirements, skips this.)
+        string(MAKE_C_IDENTIFIER "${COMPONENT_NAME}_iram" lampwork_mapping)
         configure_file(iram.lf.in ${CMAKE_CURRENT_BINARY_DIR}/lampwork_iram.lf @ONLY)
         if(CONFIG_LAMPWORK_HOT_IN_IRAM)
             list(APPEND lampwork_fragments ${CMAKE_CURRENT_BINARY_DIR}/lampwork_iram.lf)

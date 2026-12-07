@@ -7,9 +7,10 @@
 # Two objects stay out on purpose: lampwork_sky_tables (making the sky's colour
 # tables, which is not per pixel) and lampwork_calls (the rarer animals' calls,
 # constant notes the mixer reads one at a time; noflash would copy them to DRAM).
-# CMakeLists.txt writes the archive's name from the component's name and passes
-# this fragment to ESP-IDF only when LAMPWORK_HOT_IN_IRAM is on.
-[mapping:@COMPONENT_NAME@_iram]
+# CMakeLists.txt writes the archive's name and the mapping's (an identifier) from
+# the component's name, and passes this fragment to ESP-IDF only when
+# LAMPWORK_HOT_IN_IRAM is on.
+[mapping:@lampwork_mapping@]
 archive: lib@COMPONENT_NAME@.a
 entries:
     lampwork_common (noflash)
