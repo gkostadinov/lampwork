@@ -10,8 +10,18 @@
 
 namespace lampwork {
 
-constexpr int W = 240, H = 240;  // the frame, in pixels (the reference board, an ESP-Mosaico, shows it doubled on its 480 x 480 panel)
-static_assert(W % 2 == 0, "the frame's width must be even: the sky stores two pixels at a time");
+// The frame's size in pixels, fixed when the engine is built: 240 x 240 unless the build defines LAMPWORK_FRAME_W
+// and LAMPWORK_FRAME_H (16 to 1024 each, the width even). The engine, the game and the host must all be built with the
+// same values. The reference board, an ESP-Mosaico, shows the 240 x 240 frame doubled on its 480 x 480 panel.
+#ifndef LAMPWORK_FRAME_W
+#define LAMPWORK_FRAME_W 240
+#endif
+#ifndef LAMPWORK_FRAME_H
+#define LAMPWORK_FRAME_H 240
+#endif
+constexpr int W = LAMPWORK_FRAME_W, H = LAMPWORK_FRAME_H;
+static_assert(W >= 16 && W <= 1024 && H >= 16 && H <= 1024, "LAMPWORK_FRAME_W and LAMPWORK_FRAME_H: 16 to 1024 pixels");
+static_assert(W % 2 == 0, "the frame's width (LAMPWORK_FRAME_W) must be even: the sky stores two pixels at a time");
 
 // What happened during a step, for sounds and haptics (take_events()).
 enum : uint32_t {
