@@ -1,0 +1,19 @@
+# The engine's hottest code in internal RAM (IRAM): the polygon, span and line
+# fillers, the camera's projection and clipping, the terrain cells, the sky and
+# the sound mixer's sample loop (an audio task's, often on the other core).
+# Code otherwise runs from flash or PSRAM through the instruction cache (16 KB
+# on the ESP32-S31), and per-call cost, not pixels, bounds the drawing.
+#
+# Two objects stay out on purpose: lampwork_sky_tables (making the sky's colour
+# tables, which is not per pixel) and lampwork_calls (the rarer animals' calls,
+# constant notes the mixer reads one at a time; noflash would copy them to DRAM).
+# CMakeLists.txt writes the archive's name from the component's name and passes
+# this fragment to ESP-IDF only when LAMPWORK_HOT_IN_IRAM is on.
+[mapping:@COMPONENT_NAME@_iram]
+archive: lib@COMPONENT_NAME@.a
+entries:
+    lampwork_common (noflash)
+    lampwork_3d (noflash)
+    lampwork_terrain (noflash)
+    lampwork_sky (noflash)
+    lampwork_audio (noflash)

@@ -1,0 +1,31 @@
+menu "Lampwork 3D Engine"
+
+    config LAMPWORK_FRAME_W
+        int "Frame width in pixels"
+        range 16 1024
+        default 240
+        help
+            The width of the RGB565 frame the engine draws. It must be even: the sky stores two pixels at a
+            time, and the engine stops the build if it is odd. Everything built against the engine gets this
+            value, so the game and the host draw and show the same frame. The ESP-Mosaico board shows a
+            240 x 240 frame doubled on its 480 x 480 panel.
+
+    config LAMPWORK_FRAME_H
+        int "Frame height in pixels"
+        range 16 1024
+        default 240
+        help
+            The height of the RGB565 frame the engine draws. Everything built against the engine gets this
+            value.
+
+    config LAMPWORK_HOT_IN_IRAM
+        bool "Keep the hottest drawing and mixing code in internal RAM (about 36 KB)"
+        default y
+        help
+            Places the polygon, span and line fillers, the camera's projection and clipping, the terrain cells,
+            the sky and the sound mixer in internal RAM (IRAM), and their constant data in DRAM. Other code
+            runs from flash or PSRAM through the instruction cache, where the drawing's many short calls can
+            miss. The code takes about 36 KB of internal RAM, and on the ESP32-S3, ESP32-S31 and ESP32-P4
+            that memory is shared with the heap. Turn it off when internal RAM is short.
+
+endmenu

@@ -1,9 +1,68 @@
-# Lampwork, a software 3D game engine for the ESP32: a renderer drawing a
-# 240 x 240 RGB565 frame, the modules on it (light, effects, sky, terrain,
-# models, vehicles) and a sound mixer (lampwork_audio). Plain C++17: no ESP-IDF
-# or RTOS calls, so it also builds on a desktop.
-set(srcs lampwork_common.cpp lampwork_3d.cpp lampwork_light.cpp lampwork_fx.cpp lampwork_sky.cpp lampwork_sky_tables.cpp lampwork_terrain.cpp
-    lampwork_model.cpp lampwork_vehicle.cpp lampwork_vehicle_fx.cpp lampwork_audio.cpp lampwork_calls.cpp)
-idf_component_register(SRCS ${srcs} INCLUDE_DIRS ".")
-# The drawing is the hot loop: full optimisation, relaxed float rules.
-set_source_files_properties(${srcs} PROPERTIES COMPILE_OPTIONS "-O3;-ffast-math")
+# Lampwork 3D Engine: a software 3D renderer drawing a W x H RGB565 frame, the modules on it (light, effects, sky,
+# terrain, models, vehicles) and a sound mixer (lampwork_audio). Plain C++17 with no ESP-IDF or RTOS calls, so the
+# same sources build as an ESP-IDF component and as a plain CMake library on a desktop.
+set(lampwork_srcs
+    lampwork_common.cpp
+    lampwork_3d.cpp
+    lampwork_light.cpp
+    lampwork_fx.cpp
+    lampwork_sky.cpp
+    lampwork_sky_tables.cpp
+    lampwork_terrain.cpp
+    lampwork_model.cpp
+    lampwork_vehicle.cpp
+    lampwork_vehicle_fx.cpp
+    lampwork_audio.cpp
+    lampwork_calls.cpp)
+
+if(ESP_PLATFORM)
+    # ESP-IDF. The frame's size and the IRAM placement come from Kconfig (menuconfig: "Lampwork 3D Engine").
+    set(lampwork_fragments "")
+    if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+        # The IRAM fragment names the component's archive, lib<component name>.a: liblampwork.a as a plain
+        # component, libgkostadinov__lampwork.a through the component manager. ldgen ignores a fragment whose
+        # archive does not exist without a word, so the fragment is written here from the real name. (ESP-IDF's
+        # early pass, which only collects requirements, skips this.)
+        configure_file(iram.lf.in ${CMAKE_CURRENT_BINARY_DIR}/lampwork_iram.lf @ONLY)
+        if(CONFIG_LAMPWORK_HOT_IN_IRAM)
+            list(APPEND lampwork_fragments ${CMAKE_CURRENT_BINARY_DIR}/lampwork_iram.lf)
+        endif()
+    endif()
+
+    idf_component_register(SRCS ${lampwork_srcs}
+                           INCLUDE_DIRS "."
+                           LDFRAGMENTS ${lampwork_fragments})
+
+    # The engine, the game and the host must agree on the frame's size: PUBLIC passes it to every component that
+    # requires this one.
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC
+                               LAMPWORK_FRAME_W=${CONFIG_LAMPWORK_FRAME_W}
+                               LAMPWORK_FRAME_H=${CONFIG_LAMPWORK_FRAME_H})
+
+    # Drawing is the hot loop: full optimisation and relaxed float rules, whatever the project's optimisation level.
+    # Set on the source files so they come after ESP-IDF's own -O flag.
+    set_source_files_properties(${lampwork_srcs} PROPERTIES COMPILE_OPTIONS "-O3;-ffast-math")
+else()
+    # Plain CMake (desktop and other hosts): add_subdirectory() this folder, then link lampwork::lampwork.
+    set(LAMPWORK_FRAME_W 240 CACHE STRING "Lampwork's frame width in pixels: 16 to 1024, even")
+    set(LAMPWORK_FRAME_H 240 CACHE STRING "Lampwork's frame height in pixels: 16 to 1024")
+
+    add_library(lampwork STATIC ${lampwork_srcs})
+    add_library(lampwork::lampwork ALIAS lampwork)
+    target_include_directories(lampwork PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_features(lampwork PUBLIC cxx_std_17)
+    set_target_properties(lampwork PROPERTIES CXX_EXTENSIONS OFF)
+
+    # As on ESP-IDF, everything built against the engine sees the same frame size.
+    target_compile_definitions(lampwork PUBLIC
+                               LAMPWORK_FRAME_W=${LAMPWORK_FRAME_W}
+                               LAMPWORK_FRAME_H=${LAMPWORK_FRAME_H})
+
+    # Full optimisation and relaxed float rules for the engine's own sources only (PRIVATE), except in Debug builds,
+    # where the engine stays easy to step through.
+    if(MSVC)
+        target_compile_options(lampwork PRIVATE /fp:fast $<$<NOT:$<CONFIG:Debug>>:/O2>)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(lampwork PRIVATE -ffast-math $<$<NOT:$<CONFIG:Debug>>:-O3>)
+    endif()
+endif()
