@@ -123,7 +123,7 @@ public:
 private:
     static const Effect EFFECTS[SND_COUNT];
     static const Effect CALLS[CALL_ELK];
-    static const Effect RARE_CALLS[CALL_COUNT - CALL_ELK];  // (lampwork_calls.cpp: out of the board build's internal RAM, read a note at a time)
+    static const Effect RARE_CALLS[CALL_COUNT - CALL_ELK];  // (lampwork_calls.cpp: out of the mixer's internal RAM, read a note at a time)
     struct Gains {  // each layer's gains for this chunk (worked out in control(), used per sample)
         uint32_t e_step, w_step, e_res_step[2], t_step;
         int32_t e_amp, grit, wind, rain, birds, crickets, crunch, wade, click, creak, music, hiss, pump;

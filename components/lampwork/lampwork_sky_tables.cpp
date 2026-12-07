@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// The sky's colour tables (lampwork_sky.h), made again as the light changes. Apart from lampwork_sky.cpp, which the build
-// for the ESP32-S31 reference board maps whole into its scarce internal RAM: the frame is drawn from the tables, and
-// making them need not be there.
+// The sky's colour tables (lampwork_sky.h), made again as the light changes. Apart from lampwork_sky.cpp, which
+// iram.lf.in places whole in internal RAM on ESP-IDF (with LAMPWORK_HOT_IN_IRAM on): the frame is drawn from the
+// tables, and making them need not be there.
 #include "lampwork_sky.h"
 
 namespace lampwork {

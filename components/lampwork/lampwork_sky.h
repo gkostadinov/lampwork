@@ -121,8 +121,8 @@ private:
             return k * (1 - smoothstep(top - 0.1f, top + 0.05f, e));
         }
     };
-    // the colour tables made again (lampwork_sky_tables.cpp: out of the internal RAM the board build maps lampwork_sky.cpp
-    // to, as only a change in the light makes them; the frame is drawn from them)
+    // the colour tables made again (lampwork_sky_tables.cpp: out of the internal RAM iram.lf.in places lampwork_sky.cpp
+    // in, as only a change in the light makes them; the frame is drawn from them)
     void make_tables(const SkyStyle &st, const FrontLook &front, bool warm, int front_q);
     struct Star {
         int8_t x, y, z;  // its direction (x127)
