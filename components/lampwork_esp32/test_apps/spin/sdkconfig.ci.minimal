@@ -1,0 +1,9 @@
+# The other side of every option the runtime branches on: no PSRAM, no run-time stats, no heat easing, no deferred
+# log, no internal frame, no profile line. Built on top of sdkconfig.defaults (README.md).
+CONFIG_SPIRAM=n
+CONFIG_FREERTOS_USE_TRACE_FACILITY=n
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=n
+CONFIG_LAMPWORK_ESP32_HEAT=n
+CONFIG_LAMPWORK_ESP32_LOG_DEFER=n
+CONFIG_LAMPWORK_ESP32_INTERNAL_FRAME=n
+CONFIG_LAMPWORK_ESP32_PROFILE_S=0

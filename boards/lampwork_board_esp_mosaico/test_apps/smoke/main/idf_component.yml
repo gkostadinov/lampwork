@@ -1,0 +1,14 @@
+# The engine, the runtime and the board's glue from this repository. (An app of your own takes the glue from this
+# repository by git, and the glue brings the runtime and the engine with it: boards/README.md.) The glue brings the
+# board's BSP from the BSP's public repository.
+dependencies:
+  idf: ">=6.2"
+  gkostadinov/lampwork:
+    version: "*"
+    override_path: "../../../../../components/lampwork"
+  gkostadinov/lampwork_esp32:
+    version: "*"
+    override_path: "../../../../../components/lampwork_esp32"
+  gkostadinov/lampwork_board_esp_mosaico:
+    version: "*"
+    override_path: "../../.."

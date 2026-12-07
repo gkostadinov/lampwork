@@ -1,0 +1,31 @@
+version: "0.1.0"
+description: >-
+  The ESP32 runtime for the Lampwork 3D game engine: runs one game at a steady frame rate, with a TE-synced, chunked
+  DMA presenter (1:1 or 2x), an esp_timer-paced game task with heat easing, a speaker worker for the engine's mixer,
+  touch and IMU input with tilt steering, NVS saves on an internal-stack worker, a deferred log and a profile line.
+  Board-agnostic: a small glue component describes the panel, speaker, touch panel and IMU.
+url: https://github.com/gkostadinov/lampwork
+repository: https://github.com/gkostadinov/lampwork.git
+repository_info:
+  path: components/lampwork_esp32
+issues: https://github.com/gkostadinov/lampwork/issues
+license: Apache-2.0
+tags:
+  - game-engine
+  - games
+  - graphics
+  - display
+  - audio
+dependencies:
+  idf: ">=5.4"
+  gkostadinov/lampwork:
+    version: "0.1.*"
+    require: public
+files:
+  exclude:
+    - "test_apps/**/build/**"
+    - "test_apps/**/build_*/**"
+    - "test_apps/**/managed_components/**"
+    - "test_apps/**/dependencies.lock"
+    - "test_apps/**/sdkconfig"
+    - "test_apps/**/sdkconfig.old"

@@ -1,0 +1,4 @@
+# Smoke's own settings, on top of the board's (../../sdkconfig.defaults, listed first in CMakeLists.txt).
+# The board's partition table (partitions.csv): the app goes in main_app, 0xdf0000 bytes at 0x210000.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

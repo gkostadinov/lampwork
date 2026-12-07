@@ -1,0 +1,39 @@
+# ESP32-S3-BOX-3 settings for a Lampwork app: copy them into the app's sdkconfig.defaults, or list this file first in
+# the app's SDKCONFIG_DEFAULTS. Not built yet (as the glue); each says why it is here.
+
+# The module (an ESP32-S3-WROOM-1): 16 MB of flash on a quad link, 16 MB of octal PSRAM.
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+# The app's code and read-only data copied into PSRAM at boot and run from there (XIP), as on the ESP-Mosaico.
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+# malloc() tries PSRAM first, so internal RAM stays for what has to be there (the DMA chunks, the internal frame,
+# the internal stacks); code that needs internal or DMA memory asks for it by its caps.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
+# For an app with Wi-Fi or TLS: their buffers in PSRAM too (each would otherwise take tens of KB of internal RAM).
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
+# Both cores at their fastest.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+# Code runs out of PSRAM through the instruction cache: 32 KB of it rather than 16. The data cache stays at 32 KB
+# with 64-byte lines (a 64 KB data cache would take another 32 KB of internal RAM: measure before choosing it).
+CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+
+# Speed over size (-O2): the engine's inner loops are what the board spends its time in.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# The profile line's per-core idle share and busiest tasks.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+
+# The tick at 100 Hz (FreeRTOS's default): the runtime paces with esp_timer, never with tick delays, so a 1000 Hz
+# tick would buy nothing here and cost an interrupt a millisecond on each core.
+CONFIG_FREERTOS_HZ=100
+
+# app_main brings the board up (the BSP's start-up) and starts the runtime: 8 KB of stack for that, given back when
+# app_main returns.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

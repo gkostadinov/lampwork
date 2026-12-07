@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// The runtime's pieces, as they see each other (lampwork_esp32.h is what an app sees). Each piece keeps its own state
+// in a small struct of handles and counters in internal RAM; what is large (frames, rings, buffers) is allocated, in
+// PSRAM where there is any.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "lampwork.h"
+#include "lampwork_esp32.h"
+
+namespace lampwork::esp32 {
+
+// A task on core (-1: either; clamped to the cores there are), its stack in PSRAM when psram is set and the build
+// allows it (else, or if that fails, in internal RAM, with a warning when there is PSRAM). Without psram the stack
+// is always in internal RAM, whatever CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM says: flash may be written from
+// it. pdPASS when it runs.
+BaseType_t spawn(TaskFunction_t fn, const char *name, uint32_t stack, void *arg, int priority, int core, bool psram,
+                 TaskHandle_t *out = nullptr);
+// Memory that works with or without PSRAM: PSRAM when there is any, else internal.
+void *psram_alloc(size_t bytes, size_t align = 4);
+
+namespace present {
+// Where the frame goes on the board's panel: enlarged by scale (2 falls back to 1 where it doesn't fit), centred at
+// x0, y0 (panel pixels, even). ESP_ERR_INVALID_SIZE: it doesn't fit at 1. No panel: ESP_OK, the frame at 0, 0.
+struct Layout {
+    int scale = 1, x0 = 0, y0 = 0;
+};
+esp_err_t place(const Board &board, Layout *out);
+struct Stats {
+    uint32_t frames;                       // sent since the last take
+    uint32_t send_avg_us, send_worst_us;   // a frame out to the panel (following the scan included)
+    uint32_t wait_avg_us;                  // the game task held up in present() by the frame before
+    uint32_t refresh_us;                   // the panel's refresh period by its TE pin (0: none seen)
+};
+// The frames, the DMA chunks and the sender (no panel: the frames only). Not the internal frame: claim_internal().
+esp_err_t start(const Board &board, const Config &config);
+// The frame the game draws into in internal RAM, if the frame plus reserve is free there as one block (last).
+void claim_internal(size_t reserve);
+bool drawn_internal();
+uint16_t *back();                 // the frame to draw into (game task)
+void show(bool transposed);       // hands it to the sender (game task)
+void take_stats(Stats *out);
+void brightness(int percent);
+// Where the frame sits on the panel (panel pixels) and how much it is enlarged: for the touch's frame pixels.
+int x0();
+int y0();
+int scale();
+}  // namespace present
+
+namespace audio {
+bool started();
+TaskHandle_t task();  // the speaker worker (null: none)
+// The game's sounds this step: up to two effects by weight, and an animal's call (game task).
+void play(uint32_t events, const Hud &hud);
+// What sounds on, from the game's HUD (game task): it lapses 0.3 s after the last call.
+void set_state(const Hud &hud);
+uint32_t take_worst_us();  // the longest mix of a block since the last take
+}  // namespace audio
+
+namespace input {
+// The reader task, if the board has touch or an IMU; frame placement from present (after present::start).
+esp_err_t start(const Board &board);
+// The game's input for this step (game task). map: the game's full-screen map is up (every finger drags it).
+Input make(const Config &config, uint32_t wants, bool map, int64_t now);
+uint32_t take_skipped();  // touch reports that came late since the last take
+}  // namespace input
+
+namespace store {
+bool started();
+bool name_ok(const char *name);  // an NVS key or namespace: 1 to 15 characters
+}  // namespace store
+
+namespace logdefer {
+// From now on the named tasks' log lines wait in a PSRAM ring for a low-priority task to print them.
+esp_err_t start();
+void defer(TaskHandle_t task);  // (up to four)
+}  // namespace logdefer
+
+namespace prof {
+// The runtime's own numbers for the line (game task).
+struct Turn {
+    int64_t now;
+    int frames;        // since the last line
+    int fps_cap;       // the cap now (eased when hot)
+    int heat;          // 0 cool, 1 warm, 2 hot
+    float chip_c;      // (-1000: no sensor)
+    float battery_c;   // (-1000: none)
+};
+// Makes the line every Kconfig period and logs it; true when it did (frames then start over).
+bool tick(Game &game, const Turn &turn);
+}  // namespace prof
+
+namespace selfcheck {
+void stage(const char *what);  // free internal RAM after a stage of start()
+esp_err_t frame(const Board &board);  // the frame against the panel: before anything is allocated
+void after_start();  // what start() set up: where the frame is drawn, the engine's hot code in IRAM
+}  // namespace selfcheck
+
+}  // namespace lampwork::esp32
