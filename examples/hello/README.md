@@ -1,0 +1,12 @@
+# hello
+
+The smallest complete Lampwork scene, in about 120 lines: a sky with the sun,
+clouds and far ridges, hills of value noise that fade into the haze, and a
+camera flying over them.
+
+- Input: x turns, y flies ahead or back. In demo mode the camera flies slowly by
+  itself.
+- What it shows: `Game`, `Sky` with a ridge profile, `Heightfield`, `Light` with
+  fog, `in_view()` and `Scene` for drawing far to near.
+
+To use it, link `lampwork_hello` and call `make_hello()` (`hello.h`).

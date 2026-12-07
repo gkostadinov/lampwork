@@ -7,10 +7,21 @@ project(lampwork VERSION 0.1.0 LANGUAGES CXX)
 option(LAMPWORK_BUILD_EXAMPLES "Build the examples" ON)
 option(LAMPWORK_BUILD_TESTS "Build the tests" ON)
 
+# Strict C++17 for everything built here (-std=c++17, not gnu++17), as the engine's own target has it.
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Our own code (the examples, tools and checks; not the engine, which sets its own flags) builds with warnings as
+# errors. A project that copies an example leaves this unset, and gets its own compiler's defaults.
+if(MSVC)
+    set(LAMPWORK_WARNINGS /W4 /WX)
+else()
+    set(LAMPWORK_WARNINGS -Wall -Wextra -Wpedantic -Werror)
+endif()
+
 # The engine: target lampwork, alias lampwork::lampwork. LAMPWORK_FRAME_W and LAMPWORK_FRAME_H set the frame's size.
 add_subdirectory(components/lampwork)
 
-if(LAMPWORK_BUILD_EXAMPLES AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/examples/CMakeLists.txt)
+if(LAMPWORK_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
 
