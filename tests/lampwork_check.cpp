@@ -11,7 +11,9 @@
 // It prints a line a check and a summary; the exit status is 0 only when all pass. CTest runs it built as it is
 // (240 x 240) and built again with a 320 x 240 frame, and the LAMPWORK_SANITIZE build runs both under ASan and UBSan.
 #include <math.h>
+#if !defined(__wasi__)  // (WASI has no signals)
 #include <signal.h>
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,7 +47,11 @@ void *operator new (std::size_t n)
     if (void *p = allocate(n)) {
         return p;
     }
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
     throw std::bad_alloc();
+#else
+    std::abort();  // (built without exceptions)
+#endif
 }
 void *operator new[](std::size_t n)
 {
@@ -299,9 +305,11 @@ int main(int argc, char **argv)
         // The frame must be 4-byte aligned (lampwork.h). Drawn 2 bytes off, the sky's assert stops the run (the
         // LAMPWORK_SANITIZE build keeps asserts on in every build type): CTest runs this in that build and looks for
         // the report. (Stopped, it exits rather than aborts: CTest counts an abort as a failure whatever was said.)
+#if defined(SIGABRT)
         signal(SIGABRT, [](int) {
             std::_Exit(1);
         });
+#endif
         auto game = lampwork_examples::EXAMPLES[0].make();
         game->reset(1, true);
         game->step(DT, {});
