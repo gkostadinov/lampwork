@@ -71,10 +71,23 @@ void dim_frame(uint16_t *frame)
     }
 }
 
-// v within 0..1 (not a number: 0).
+// Not a NaN or an infinity, judged by its bits: the component builds with -ffast-math, under which a comparison may
+// let a NaN through (the ESP32's fmin and fmax make one 1), so a desktop and a board would draw it differently. The
+// bits pass through an empty asm, which clang can't see into: under -ffast-math it would take the test for true.
+inline bool number(float v)
+{
+    uint32_t b;
+    memcpy(&b, &v, sizeof b);
+#if defined(__GNUC__)
+    __asm__("" : "+r"(b));
+#endif
+    return (b & 0x7F800000u) != 0x7F800000u;
+}
+
+// v within 0..1 (a NaN or an infinity: 0, on every build).
 inline float unit(float v)
 {
-    return v > 0 ? (v < 1 ? v : 1) : 0;
+    return number(v) ? (v > 0 ? (v < 1 ? v : 1) : 0) : 0;
 }
 
 // An alpha 0..32 from a strength 0..1.
@@ -124,6 +137,75 @@ void round_rect(const Canvas &c, int x, int y, int w, int h, int r, uint16_t col
             span(c, left + 1, hole0, py, color, alpha);
             span(c, hole1, right, py, color, alpha);
         }
+    }
+}
+
+// Words with a number in them ("Stage 4", "Best 112 400"): a style's words with their first "%d" replaced by the
+// number (copied, never used as a printf format: a host's words can't misbehave), and where its digits are, so they
+// are drawn in groups of three with a little room between (locale-neutral, unlike a comma).
+struct Numbered {
+    char s[48];
+    int d0 = 0, d1 = 0;  // its digits: s[d0 .. d1)
+    Numbered(const char *words, int v)
+    {
+        char digits[16];
+        snprintf(digits, sizeof(digits), "%d", v);
+        const int most = int(sizeof(s)) - 1;
+        int n = 0;
+        bool put = false;
+        for (const char *p = words ? words : "%d"; *p && n < most;) {
+            if (!put && p[0] == '%' && p[1] == 'd') {
+                const char *dg = digits;
+                if (*dg == '-' && n < most) {
+                    s[n++] = *dg++;
+                }
+                d0 = n;
+                while (*dg && n < most) {
+                    s[n++] = *dg++;
+                }
+                d1 = n, put = true, p += 2;
+            } else {
+                s[n++] = *p++;
+            }
+        }
+        s[n] = 0;
+    }
+    // Where the piece starting at a ends: at the next group of digits, or the words' end.
+    int piece_end(int a) const
+    {
+        for (int i = a + 1; i < d1; ++i) {
+            if (i > d0 && (d1 - i) % 3 == 0) {
+                return i;
+            }
+        }
+        return length(s, int(sizeof(s)));
+    }
+};
+
+// The room between two groups of digits: two pixels more than between letters, so a pixel of the scene shows between
+// the groups' outlines.
+inline int group_gap(TextFace face)
+{
+    return text_gap(face) + 2;
+}
+
+// The width of t's words in face, its digits grouped.
+int numbered_width(TextFace face, const Numbered &t)
+{
+    int w = 0;
+    for (int a = 0, b; t.s[a]; a = b) {
+        b = t.piece_end(a);
+        w += (a ? group_gap(face) : 0) + text_width(face, t.s + a, b - a);
+    }
+    return w;
+}
+
+// Draws t's words, its digits grouped, the top of its cell at y and its left at x.
+void draw_numbered(const Canvas &c, TextFace face, int x, int y, const Numbered &t, const TextInk &ink)
+{
+    for (int a = 0, b; t.s[a]; a = b) {
+        b = t.piece_end(a);
+        x = draw_text(c, face, x, y, t.s + a, ink, b - a) + group_gap(face);
     }
 }
 
@@ -203,7 +285,7 @@ void HudPainter::draw(uint16_t *frame, bool transposed, const Hud &hud, const Me
 {
     if (hud.toast_seq != toast_seq_) {
         toast_seq_ = hud.toast_seq, toast_age_ = 0;
-    } else if (dt > 0 && toast_age_ < 1e6f) {
+    } else if (number(dt) && dt > 0 && toast_age_ < 1e6f) {
         toast_age_ += dt;
     }
     for (int i = 0; i < HUD_BUTTONS; ++i) {
@@ -255,7 +337,11 @@ void HudPainter::draw(uint16_t *frame, bool transposed, const Hud &hud, const Me
 int HudPainter::draw_top(const Canvas &c, const Hud &hud, const Look &k)
 {
     const int y = style.inset + TOP;
-    int bottom = y + CHIP_H, left_end = 0, right_start = W;
+    int bottom = y + CHIP_H, left_end = clear_x(y, 17, 0) - 8;
+    // the stage's chip at the top right, placed first: the meters' names give way to it
+    const Numbered stage(style.stage, hud.stage);
+    const int stage_w = numbered_width(TEXT_SMALL, stage) + 2 * PAD;
+    int stage_x = W - clear_x(y, CHIP_H, CHIP_R) - stage_w, stage_y = y;
     // the meters: a panel at the top left, a row for each named one (its name, then its bar)
     const char *names[2] = {hud.meter_name, hud.meter2_name};
     const float values[2] = {hud.meter, hud.meter2};
@@ -268,44 +354,52 @@ int HudPainter::draw_top(const Canvas &c, const Hud &hud, const Look &k)
         }
     }
     if (n) {
-        const int bar_w = W / 8, h = CHIP_H + (n - 1) * 11, w = PAD + name_w + 5 + bar_w + PAD, x = clear_x(y, h, CHIP_R);
+        const int bar_w = W / 8, h = CHIP_H + (n - 1) * 11, x = clear_x(y, h, CHIP_R), fixed = 2 * PAD + 5 + bar_w;
+        // the names cut (with an ellipsis) to a quarter of the frame, and shorter to leave the stage its place, but
+        // never below a few letters (the stage then moves down)
+        const int room = hud.stage ? stage_x - 6 - x - fixed : W;
+        name_w = std::min(name_w, std::max(std::min(W / 4, room), W / 10));
+        const int w = fixed + name_w;
         fill_round(c, x, y, w, h, CHIP_R, k.panel, k.panels);
         for (int j = 0; j < n; ++j) {
             const int i = shown[j], ly = y + 4 + j * 11, bx = x + PAD + name_w + 5;
-            draw_text(c, TEXT_SMALL, x + PAD, ly, names[i], k.ink(k.muted));
+            draw_text_fit(c, TEXT_SMALL, x + PAD, ly, name_w, TEXT_LEFT, names[i], k.ink(k.muted));
             // the bar: a dark track, filled in its colour as far as its value (dimmed by night as the words are)
-            const float v = values[i] > 0 ? (values[i] < 1 ? values[i] : 1) : 0;
+            const float v = unit(values[i]);
             fill_round(c, bx, ly + 1, bar_w, BAR_H, 2, k.edge, k.words);
             fill_round(c, bx + 1, ly + 2, int(float(bar_w - 2) * v + 0.5f), BAR_H - 2, 1, shade(colors[i], k.kn), k.words);
         }
         left_end = x + w;
         bottom = std::max(bottom, y + h);
     }
-    // the stage: a panel at the top right
-    char s[24];
+    // the stage: in the top row when clear of the meters, else under them at the right
+    int right_start = W - clear_x(y, 17, 0) + 8;
     if (hud.stage) {
-        snprintf(s, sizeof(s), "Stage %d", hud.stage);
-        const int w = text_width(TEXT_SMALL, s) + 2 * PAD, x = W - clear_x(y, CHIP_H, CHIP_R) - w;
-        fill_round(c, x, y, w, CHIP_H, CHIP_R, k.panel, k.panels);
-        draw_text(c, TEXT_SMALL, x + PAD, y + 4, s, k.ink(k.text));
-        right_start = x;
+        if (stage_x < left_end + 6) {
+            stage_y = bottom + 3, stage_x = W - clear_x(stage_y, CHIP_H, CHIP_R) - stage_w;
+        } else {
+            right_start = stage_x;
+        }
+        fill_round(c, stage_x, stage_y, stage_w, CHIP_H, CHIP_R, k.panel, k.panels);
+        draw_numbered(c, TEXT_SMALL, stage_x + PAD, stage_y + 4, stage, k.ink(k.text));
+        bottom = std::max(bottom, stage_y + CHIP_H);
     }
     // the score, large in the middle (moved aside as little as the panels need; under them if they leave no room)
-    snprintf(s, sizeof(s), "%d", hud.score);
-    const int sw = text_width(TEXT_LARGE, s);
+    const Numbered score("%d", hud.score);
+    const int sw = numbered_width(TEXT_LARGE, score);
     int sx = (W - sw) / 2, sy = y + 1;
     if (right_start - left_end - 16 >= sw) {
         sx = std::clamp(sx, left_end + 8, right_start - 8 - sw);
     } else {
         sy = bottom + 3;
     }
-    draw_text(c, TEXT_LARGE, sx, sy, s, k.ink(k.text));
-    bottom = std::max(bottom, sy + text_cap(TEXT_LARGE) + 1);
+    draw_numbered(c, TEXT_LARGE, sx, sy, score, k.ink(k.text));
+    bottom = std::max(bottom, sy + text_cap(TEXT_LARGE) + 2);
     if (hud.lifetime) {
-        snprintf(s, sizeof(s), "Best %d", hud.lifetime);
-        const int lw = text_width(TEXT_SMALL, s);
-        draw_text(c, TEXT_SMALL, sx + (sw - lw) / 2, sy + 17, s, k.ink(k.muted));
-        bottom = std::max(bottom, sy + 17 + text_cell(TEXT_SMALL));
+        const Numbered best(style.best, hud.lifetime);
+        const int lw = numbered_width(TEXT_SMALL, best);
+        draw_numbered(c, TEXT_SMALL, sx + (sw - lw) / 2, sy + 18, best, k.ink(k.muted));
+        bottom = std::max(bottom, sy + 18 + text_cell(TEXT_SMALL));
     }
     return bottom;
 }
@@ -334,25 +428,33 @@ void HudPainter::draw_toast(const Canvas &c, const Hud &hud, const Look &k, int 
 // The game's buttons in a row along the bottom; returns their top (H: no buttons).
 int HudPainter::draw_buttons(const Canvas &c, const Hud &hud, const Look &k)
 {
-    int n = 0, natural = 44;
-    for (const HudButton &b : hud.button) {
+    int want[HUD_BUTTONS] = {}, n = 0, total = 0, cap = 0;
+    for (int i = 0; i < HUD_BUTTONS; ++i) {
+        const HudButton &b = hud.button[i];
         if (b.label[0]) {
-            ++n;
-            natural = std::max(natural, text_width(TEXT_SMALL, Words<sizeof(b.label)>(b.label).s) + 2 * BUTTON_PAD + 4);
+            want[i] = std::max(44, text_width(TEXT_SMALL, Words<sizeof(b.label)>(b.label).s) + 2 * BUTTON_PAD + 4);
+            ++n, total += want[i], cap = std::max(cap, want[i]);
         }
     }
     if (!n) {
         return H;
     }
-    // as wide as the widest label needs (all alike), as far as the row's room goes
-    const int y = H - style.inset - 2 - BUTTON_H, room = W - 2 * clear_x(y, BUTTON_H, BUTTON_R);
-    const int w = std::min(natural, (room - (n - 1) * BUTTON_GAP) / n);
-    int x = (W - (n * w + (n - 1) * BUTTON_GAP)) / 2;
+    // each as wide as its label needs; when the row lacks the room, the widest are cut down alike (the narrow ones
+    // keep theirs), as far as the row's room goes
+    const int y = H - style.inset - 2 - BUTTON_H, room = W - 2 * clear_x(y, BUTTON_H, BUTTON_R) - (n - 1) * BUTTON_GAP;
+    while (total > room && cap > 2 * BUTTON_PAD + 8) {
+        --cap, total = 0;
+        for (const int wi : want) {
+            total += std::min(wi, cap);
+        }
+    }
+    int x = (W - (total + (n - 1) * BUTTON_GAP)) / 2;
     for (int i = 0; i < HUD_BUTTONS; ++i) {
         const HudButton &b = hud.button[i];
         if (!b.label[0]) {
             continue;
         }
+        const int w = std::min(want[i], cap);
         const Words<sizeof(b.label)> label(b.label);
         if (b.on) {  // lit: filled in the accent colour, dark words
             fill_round(c, x, y, w, BUTTON_H, BUTTON_R, k.accent, k.words);
@@ -398,15 +500,16 @@ void HudPainter::draw_map(const Canvas &c, const Hud &hud, const Look &k)
         fill_round(c, x - 2, y - 2, 5, 5, 2, shade(TONES[mk.tone & 7], k.kn), k.words);
         const Words<sizeof(mk.name)> name(mk.name);
         if (name.s[0]) {
-            const int tw = text_width(TEXT_SMALL, name.s);
-            const int tx = x + 6 + tw <= W - style.inset ? x + 6 : x - 6 - tw;
+            // at its right, or at its left when that runs into the frame's edge or the display's corner
+            const int tw = text_width(TEXT_SMALL, name.s), lx = clear_x(y - 4, 9, 0), rx = W - lx;
+            const int tx = x + 6 + tw <= rx ? x + 6 : std::max(lx, x - 6 - tw);
             draw_text(c, TEXT_SMALL, tx, y - 4, name.s, k.ink(k.text));
         }
     }
     if (hud.map_truck_x >= 0) {
         // an arrow pointing along the vehicle's heading (0 up the map, clockwise), dark-edged
         const float x = float(hud.map_truck_x) / 2, y = float(hud.map_truck_y) / 2;
-        const float turn = hud.map_truck_yaw, yaw = turn > -100 && turn < 100 ? turn : 0, s = sinf(yaw), co = cosf(yaw);
+        const float turn = hud.map_truck_yaw, yaw = number(turn) && fabsf(turn) < 100 ? turn : 0, s = sinf(yaw), co = cosf(yaw);
         static const float SHAPE[4][2] = {{0, -7}, {-5, 5}, {0, 2.5f}, {5, 5}};
         P2 p[4];
         for (int i = 0; i < 4; ++i) {
@@ -453,51 +556,50 @@ void HudPainter::draw_menu(const Canvas &c, const Menu &m, const Hud &hud, const
 {
     const int n = std::clamp(m.rows, 0, MENU_ROWS);
     const Words<sizeof(m.title)> title(m.title);
-    const Words<sizeof(m.close)> close(m.close);
+    const Words<sizeof(m.close)> close_words(m.close);
     const Words<sizeof(m.body)> body(m.body);
     const Words<sizeof(hud.toast)> notice(hud.toast);
-    const char *words = toast > 0 ? notice.s : body.s;  // (a message from the game: in the body's place)
-    const int close_w = std::max(56, text_width(TEXT_SMALL, close.s[0] ? close.s : "Close") + 2 * 12);
+    const char *close_label = close_words.s[0] ? close_words.s : style.close ? style.close : "";
+    // a message from the game shows in the body's place, else the title's, so nothing on the card moves while it
+    // shows (a row tapped again stays that row); a card with neither keeps a line at its top for one
+    const int notice_line = !title.s[0] && !body.s[0] ? 13 : 0;
 
-    // its size: as wide as the frame allows (within reason), as tall as what it holds (squeezed to fit the frame)
+    // its size: as wide as the frame allows (within reason), as tall as what it holds, squeezed to fit the frame
     int w = std::min(W - 2 * (style.inset + 3), 300), x = (W - w) / 2;
     const int room_h = H - 2 * (style.inset + 2);
-    int rh[MENU_ROWS], gap = ROW_GAP, tight = 0, body_most = 3, h = 0, title_h = 0, body_lines = 0, r = 8;
-    bool large = false;
+    int rh[MENU_ROWS], gap = ROW_GAP, tight = 0, h = 0, title_h = 0, body_lines = 0, r = 8;
+    bool large = false, subs = true;
     for (int pass = 0; pass < 2; ++pass) {
         const int inner = w - 2 * CARD_PAD;
-        large = text_width(TEXT_LARGE, title.s) <= inner - 2 * r;
+        // too tall: two body lines, then the rows tighter, then one body line, then the title small and the rows
+        // as short as their words allow; then the rows without their second lines, then no body
         for (int squeeze = 0;; ++squeeze) {
+            const int body_most = squeeze < 1 ? 3 : squeeze < 3 ? 2 : squeeze < 6 ? 1 : 0;
+            gap = squeeze < 2 ? ROW_GAP : 2, tight = squeeze < 2 ? 0 : 3, subs = squeeze < 5;
+            large = squeeze < 4 && text_width(TEXT_LARGE, title.s) <= inner - 2 * r;
             title_h = title.s[0] ? (large ? text_cap(TEXT_LARGE) + 5 : text_cell(TEXT_SMALL) + 2) : 0;
-            body_lines = text_lines(TEXT_SMALL, words, inner, body_most);
-            h = CARD_PAD + title_h + (title_h ? 4 : 0) + (body_lines ? body_lines * 10 + 3 : 0);
+            body_lines = text_lines(TEXT_SMALL, body.s, inner, body_most);
+            h = CARD_PAD + title_h + (title_h ? 4 : 0) + notice_line + (body_lines ? body_lines * 10 + 3 : 0);
             for (int i = 0; i < n; ++i) {  // (a row with no words: not shown)
-                rh[i] = m.row[i][0] ? (m.sub[i][0] ? ROW_H2 : ROW_H) - tight : 0;
+                rh[i] = m.row[i][0] ? (subs && m.sub[i][0] ? ROW_H2 : ROW_H) - tight : 0;
                 h += rh[i] ? rh[i] + gap : 0;
             }
             h += 3 + CLOSE_H + CARD_PAD;
-            if (h <= room_h || squeeze > 4) {
+            if (squeeze >= 4 && h > room_h && n) {  // the rows share what is left, down to what their words need
+                const int cut = (h - room_h + n - 1) / n;
+                for (int i = 0; i < n; ++i) {
+                    const int was = rh[i];
+                    rh[i] = was ? std::max(subs && m.sub[i][0] ? 20 : 13, was - cut) : 0;
+                    h -= was - rh[i];
+                }
+            }
+            if (h <= room_h || squeeze == 6) {
                 break;
             }
-            // too tall: two body lines, then the rows tighter, then one body line, then the title small
-            if (body_most > 2) {
-                --body_most;
-            } else if (gap > 2) {
-                gap = 2, tight = 3;
-            } else if (body_most > 1) {
-                --body_most;
-            } else {
-                large = false;
-            }
         }
-        if (h > room_h && n) {  // still too tall: the rows share what is left, down to what their words need
-            const int cut = (h - room_h + n - 1) / n;
-            for (int i = 0; i < n; ++i) {
-                const int was = rh[i];
-                rh[i] = was ? std::max(m.sub[i][0] ? 20 : 13, was - cut) : 0;
-                h -= was - rh[i];
-            }
-        }
+        // still too tall (a small frame): the card as tall as the frame allows, its last rows cut off above the
+        // close button, which stays in the frame
+        h = std::min(h, room_h);
         // its corners: rounded enough to keep clear of the display's (else in from the sides)
         const int y0 = (H - h) / 2;
         int cx = clear_x(y0, h, r);
@@ -512,19 +614,48 @@ void HudPainter::draw_menu(const Canvas &c, const Menu &m, const Hud &hud, const
     const int y0 = (H - h) / 2, inner = w - 2 * CARD_PAD, ix = x + CARD_PAD;
     fill_round(c, x, y0, w, h, r, k.card, 32);
 
+    // the way out: a button at the bottom, in the middle
+    const int close_w = std::min(inner, std::max(56, text_width(TEXT_SMALL, close_label) + 2 * 12));
+    const int cy = y0 + h - CARD_PAD - CLOSE_H, cxl = x + (w - close_w) / 2;
+    fill_round(c, cxl, cy, close_w, CLOSE_H, CLOSE_H / 2, k.row, 32);
+    span(c, cxl + 6, cxl + close_w - 6, cy, k.row_lit, 32);
+    draw_text_fit(c, TEXT_SMALL, cxl + 6, cy + 5, close_w - 12, TEXT_CENTER, close_label, k.flat(k.text));
+    close_ = {int16_t(cxl), int16_t(cy), int16_t(close_w), int16_t(CLOSE_H)};
+    close_live_ = true;
+
+    const bool telling = toast > 0;
     int y = y0 + CARD_PAD;
+    if (notice_line) {
+        if (telling) {
+            draw_text_fit(c, TEXT_SMALL, ix, y + 1, inner, TEXT_CENTER, notice.s, k.flat(k.accent));
+            toast_shown_ = true;
+        }
+        y += notice_line;
+    }
     if (title_h) {
-        const TextFace face = large ? TEXT_LARGE : TEXT_SMALL;
-        draw_text_fit(c, face, ix + r / 2, y, inner - r, TEXT_CENTER, title.s, k.flat(k.text));
+        if (telling && !body_lines) {  // (the message on the title's line, in the small face)
+            draw_text_fit(c, TEXT_SMALL, ix + r / 2, y + (title_h - 1 - text_cap(TEXT_SMALL)) / 2, inner - r, TEXT_CENTER, notice.s,
+                          k.flat(k.accent));
+            toast_shown_ = true;
+        } else {
+            draw_text_fit(c, large ? TEXT_LARGE : TEXT_SMALL, ix + r / 2, y, inner - r, TEXT_CENTER, title.s, k.flat(k.text));
+        }
         y += title_h;
         span(c, ix, ix + inner, y + 1, k.row, 32);  // (a rule under it)
         y += 4;
     }
     if (body_lines) {
-        draw_text_box(c, TEXT_SMALL, ix, y, inner, body_lines, toast > 0 ? TEXT_CENTER : TEXT_LEFT, words, k.flat(toast > 0 ? k.accent : k.muted));
-        toast_shown_ = toast > 0;
+        if (telling) {  // (the message in the body's lines, centred in them)
+            const int nl = text_lines(TEXT_SMALL, notice.s, inner, body_lines);
+            draw_text_box(c, TEXT_SMALL, ix, y + (body_lines - nl) * 10 / 2, inner, body_lines, TEXT_CENTER, notice.s, k.flat(k.accent));
+            toast_shown_ = true;
+        } else {
+            draw_text_box(c, TEXT_SMALL, ix, y, inner, body_lines, TEXT_LEFT, body.s, k.flat(k.muted));
+        }
         y += body_lines * 10 + 3;
     }
+    // the rows, above the close button (cut off there if the card ran out of room)
+    const Canvas rc = c.clipped(x, y, w, cy - 3 - y);
     for (int i = 0; i < n; ++i) {
         const int h_i = rh[i];
         if (!h_i) {
@@ -533,60 +664,56 @@ void HudPainter::draw_menu(const Canvas &c, const Menu &m, const Hud &hud, const
         const Words<sizeof(m.row[i])> name(m.row[i]);
         const Words<sizeof(m.note[i])> note(m.note[i]);
         const Words<sizeof(m.sub[i])> sub(m.sub[i]);
+        const bool two = subs && sub.s[0];  // (its second line shown)
         // a button raised (lit along its top), or greyed and flat when not enabled; a plain row tells, it is not a
         // button: no panel, its words at full strength
         const bool plain = m.plain[i], on = m.enabled[i] && !plain;
         if (!plain) {
-            fill_round(c, ix, y, inner, h_i, 4, on ? k.row : k.row_off, 32);
+            fill_round(rc, ix, y, inner, h_i, 4, on ? k.row : k.row_off, 32);
         }
         if (on) {
-            span(c, ix + 3, ix + inner - 3, y, k.row_lit, 32);
+            span(rc, ix + 3, ix + inner - 3, y, k.row_lit, 32);
         }
         const uint16_t ink = on || plain ? k.text : k.faint, sub_ink = on || plain ? k.muted : k.faint;
         int lx = ix + 5;
-        const int name_y = y + (sub.s[0] ? (h_i - 17) / 2 : (h_i - 7) / 2);
+        const int name_y = y + (two ? (h_i - 17) / 2 : (h_i - 7) / 2);
         if (m.swatch[i] >> 24) {  // a paint chip in its colour
             const int sy = y + (h_i - 11) / 2;
-            fill_round(c, lx, sy, 11, 11, 3, k.edge, 32);
-            fill_round(c, lx + 1, sy + 1, 9, 9, 2, hex(m.swatch[i] & 0xFFFFFF), on || plain ? 32 : 16);
+            fill_round(rc, lx, sy, 11, 11, 3, k.edge, 32);
+            fill_round(rc, lx + 1, sy + 1, 9, 9, 2, hex(m.swatch[i] & 0xFFFFFF), on || plain ? 32 : 16);
             lx += 15;
         }
         // its note at the right, its pips (how many of how many) left of the note or on the second line
         int right = ix + inner - 5;
         if (note.s[0]) {
             const int nw = std::min(inner / 3, text_width(TEXT_SMALL, note.s));
-            draw_text_fit(c, TEXT_SMALL, right - nw, name_y, nw, TEXT_RIGHT, note.s, k.flat(on ? k.accent : plain ? k.muted : k.faint));
+            draw_text_fit(rc, TEXT_SMALL, right - nw, name_y, nw, TEXT_RIGHT, note.s, k.flat(on ? k.accent : plain ? k.muted : k.faint));
             right -= nw + 6;
         }
         const int have = m.pips[i] & 15, of = std::min(m.pips[i] >> 4, 10);
         int sub_right = ix + inner - 5;
         if (of) {
-            const int pw = of * 6 - 2, py = sub.s[0] ? name_y + 11 : name_y + 1;
-            int px = (sub.s[0] ? sub_right : right) - pw;
+            const int pw = of * 6 - 2, py = two ? name_y + 11 : name_y + 1;
+            int px = (two ? sub_right : right) - pw;
             for (int p = 0; p < of; ++p, px += 6) {
-                fill_round(c, px, py, 4, 5, 1, p < have ? (on || plain ? k.accent : k.faint) : k.edge, 32);
+                fill_round(rc, px, py, 4, 5, 1, p < have ? (on || plain ? k.accent : k.faint) : k.edge, 32);
             }
-            if (sub.s[0]) {
+            if (two) {
                 sub_right -= pw + 6;
             } else {
                 right -= pw + 6;
             }
         }
-        draw_text_fit(c, TEXT_SMALL, lx, name_y, right - lx, TEXT_LEFT, name.s, k.flat(ink));
-        if (sub.s[0]) {
-            draw_text_fit(c, TEXT_SMALL, lx, name_y + 10, sub_right - lx, TEXT_LEFT, sub.s, k.flat(sub_ink));
+        draw_text_fit(rc, TEXT_SMALL, lx, name_y, right - lx, TEXT_LEFT, name.s, k.flat(ink));
+        if (two) {
+            draw_text_fit(rc, TEXT_SMALL, lx, name_y + 10, sub_right - lx, TEXT_LEFT, sub.s, k.flat(sub_ink));
         }
-        row_[i] = {int16_t(ix), int16_t(y), int16_t(inner), int16_t(h_i)};
-        row_live_[i] = on;
+        // tapped where it shows (a row cut off wholly is not tapped at all)
+        const int top = std::max(y, rc.y0), shown = std::min(y + h_i, rc.y1) - top;
+        row_[i] = {int16_t(ix), int16_t(top), int16_t(inner), int16_t(std::max(0, shown))};
+        row_live_[i] = on && shown > 0;
         y += h_i + gap;
     }
-    // the way out: a button at the bottom, in the middle
-    const int cy = y0 + h - CARD_PAD - CLOSE_H, cxl = x + (w - close_w) / 2;
-    fill_round(c, cxl, cy, close_w, CLOSE_H, CLOSE_H / 2, k.row, 32);
-    span(c, cxl + 6, cxl + close_w - 6, cy, k.row_lit, 32);
-    draw_text_fit(c, TEXT_SMALL, cxl + 6, cy + 5, close_w - 12, TEXT_CENTER, close.s[0] ? close.s : "Close", k.flat(k.text));
-    close_ = {int16_t(cxl), int16_t(cy), int16_t(close_w), int16_t(CLOSE_H)};
-    close_live_ = true;
 }
 
 int HudPainter::button_at(int x, int y) const

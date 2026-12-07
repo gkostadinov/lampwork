@@ -13,7 +13,8 @@ namespace {
 // Each glyph is 5 columns by 9 rows ('#' lit): capitals and digits fill rows 0..6, a lowercase letter's body rows
 // 2..6, descenders rows 7..8. A glyph starts at its left column and is as wide as its rightmost lit column (the space:
 // 3); one blank column follows each. Twelve glyphs to a band, a space between them; bands in character order:
-// printable ASCII from the space, then a middle dot, a degree sign, an ellipsis and the box for anything else.
+// printable ASCII from the space, then a middle dot, a degree sign, an ellipsis and the box for anything else. The
+// zero has a dot in it, so it is never taken for an O.
 constexpr int BAND = 12, ROWS = 9, COLS = 5;
 constexpr const char *SHEET[][ROWS] = {
     {
@@ -33,7 +34,7 @@ constexpr const char *SHEET[][ROWS] = {
         "..... ..... ..... ....# .###. ..#.. .###. .###. ...#. ##### ..##. #####",
         "..... ..... ..... ....# #...# .##.. #...# #...# ..##. #.... .#... ....#",
         "..... ..... ..... ...#. #...# #.#.. ....# ....# .#.#. ####. #.... ...#.",
-        "..... ####. ..... ..#.. #...# ..#.. ...#. ..##. #..#. ....# ####. ..#..",
+        "..... ####. ..... ..#.. #.#.# ..#.. ...#. ..##. #..#. ....# ####. ..#..",
         "..... ..... ..... .#... #...# ..#.. ..#.. ....# ##### ....# #...# ..#..",
         ".#... ..... ..... #.... #...# ..#.. .#... #...# ...#. #...# #...# ..#..",
         ".#... ..... #.... #.... .###. ##### ##### .###. ...#. .###. .###. ..#..",
@@ -277,10 +278,6 @@ inline int glyph_w(TextFace face, int g)
 {
     return face == TEXT_LARGE ? 2 * SMALL.w[g] : SMALL.w[g];
 }
-inline int gap(TextFace face)
-{
-    return face == TEXT_LARGE ? 2 : 1;
-}
 
 // ---- drawing ------------------------------------------------------------------------------------
 inline void put(const Canvas &c, int x, int y, uint16_t color, int alpha)
@@ -306,13 +303,14 @@ void plot(const Canvas &c, int x, int y, const uint32_t *rows, int n, uint16_t c
     }
 }
 
-constexpr int MAX_ROWS = 2 * ROWS + 2;
+constexpr int MAX_ROWS = 2 * ROWS + 3;
 // What of glyph g a pass draws at x, y: its letters (pass 1), or its edge (pass 0: a ring round them, or them again
-// one pixel down and right).
+// one pixel down and right). The large face's ring has a shadow too, one pixel further down and right: over a bright
+// scene a ring alone leaves its big letters looking hollow.
 void draw_glyph(const Canvas &c, TextFace face, int g, int x, int y, int pass, const TextInk &ink)
 {
     const int n = text_cell(face);
-    // its rows a column to the right, with an empty row above and below: room for the ring
+    // its rows a column to the right, with an empty row above and two below: room for the ring and its shadow
     uint32_t rows[MAX_ROWS] = {};
     for (int r = 0; r < n; ++r) {
         rows[r + 1] = uint32_t(face == TEXT_LARGE ? LARGE.rows[g][r] : SMALL.rows[g][r]) << 1;
@@ -322,12 +320,21 @@ void draw_glyph(const Canvas &c, TextFace face, int g, int x, int y, int pass, c
     } else if (ink.edge == TEXT_SHADOW) {
         plot(c, x, y, rows, n + 2, ink.edge_color, ink.alpha);
     } else {
-        uint32_t ring[MAX_ROWS];
+        uint32_t ring[MAX_ROWS] = {};
         for (int r = 0; r < n + 2; ++r) {
-            const uint32_t m = (r ? rows[r - 1] : 0) | rows[r] | (r + 1 < n + 2 ? rows[r + 1] : 0);
+            const uint32_t m = (r ? rows[r - 1] : 0) | rows[r] | rows[r + 1];
             ring[r] = (m | m << 1 | m >> 1) & ~rows[r];
         }
-        plot(c, x - 1, y - 1, ring, n + 2, ink.edge_color, ink.alpha);
+        int drawn = n + 2;
+        if (face == TEXT_LARGE) {
+            // the ring and the letters again, a pixel down and right, where not on a letter: from the bottom up, so
+            // each row reads the row above as it was (one mask: no edge pixel is mixed twice as words fade)
+            for (int r = n + 2; r > 0; --r) {
+                ring[r] = (ring[r] | (ring[r - 1] | rows[r - 1]) << 1) & ~rows[r];
+            }
+            drawn = n + 3;
+        }
+        plot(c, x - 1, y - 1, ring, drawn, ink.edge_color, ink.alpha);
     }
 }
 
@@ -343,24 +350,24 @@ int draw_run(const Canvas &c, TextFace face, int x, int y, const char *s, const 
             if (ink.alpha && g) {
                 draw_glyph(c, face, g, cx, y, pass, ink);
             }
-            cx += glyph_w(face, g) + gap(face);
+            cx += glyph_w(face, g) + text_gap(face);
         }
         if (ellipsis) {
             if (ink.alpha) {
                 draw_glyph(c, face, ELLIPSIS, cx, y, pass, ink);
             }
-            cx += glyph_w(face, ELLIPSIS) + gap(face);
+            cx += glyph_w(face, ELLIPSIS) + text_gap(face);
         }
         after = cx;
     }
-    return after > x ? after - gap(face) : x;
+    return after > x ? after - text_gap(face) : x;
 }
 
 int run_width(TextFace face, const char *s, const char *end)
 {
     int w = 0;
     for (int g; (g = next_glyph(&s, end)) >= 0;) {
-        w += glyph_w(face, g) + gap(face);
+        w += glyph_w(face, g) + text_gap(face);
     }
     return w;
 }
@@ -373,7 +380,7 @@ const char *fit_with_ellipsis(TextFace face, const char *s, const char *end, int
     const char *cut = s, *p = s;
     int adv = 0, cut_adv = 0;
     for (int g; (g = next_glyph(&p, end)) >= 0;) {
-        adv += glyph_w(face, g) + gap(face);
+        adv += glyph_w(face, g) + text_gap(face);
         if (adv + tail > width) {
             break;
         }
@@ -394,7 +401,7 @@ struct Line {
 // The line of s that fits in width, broken after the last space that lets it fit (else where it reaches the edge).
 Line next_line(TextFace face, const char *s, int width)
 {
-    const int gp = gap(face);
+    const int gp = text_gap(face);
     Line ln = {s, s, nullptr, 0};
     const char *p = s, *brk = nullptr, *brk_next = nullptr;
     int adv = 0, brk_w = 0;
@@ -474,7 +481,7 @@ int lay_out(const Canvas *c, TextFace face, int x, int y, int width, int max_lin
 int text_width(TextFace face, const char *s, int len)
 {
     const int w = run_width(face, s, len < 0 ? nullptr : s + len);
-    return w ? w - gap(face) : 0;
+    return w ? w - text_gap(face) : 0;
 }
 
 int draw_text(const Canvas &c, TextFace face, int x, int y, const char *s, const TextInk &ink, int len)
