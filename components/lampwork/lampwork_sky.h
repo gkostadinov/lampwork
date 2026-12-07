@@ -108,7 +108,7 @@ private:
         C3 col;
         float top, k, lit;  // (its top's elevation straight on, how much of it at most, how lit)
         FrontLook(C3 front, int front_q, int flash_q)
-            : col(front), top(0.03f + 0.24f * (float(front_q) / 24)), k(std::min(1.f, 1.3f * (float(front_q) / 24)) * 0.92f),
+            : col(front), top(0.03f + 0.24f * (float(front_q) / 24)), k((std::min)(1.f, 1.3f * (float(front_q) / 24)) * 0.92f),
               lit(0.55f * float(flash_q) / 4)
         {
         }

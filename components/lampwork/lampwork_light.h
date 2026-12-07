@@ -160,7 +160,7 @@ struct Light {
     // The same with the half-way vector worked out once (norm(sun + to the eye)).
     C3 shine_h(V3 n, V3 h, float gloss, int sharp = 40) const
     {
-        return sun_col * (ipow(std::max(0.f, dot(n, h)), sharp) * gloss * sun_k * 0.9f);
+        return sun_col * (ipow((std::max)(0.f, dot(n, h)), sharp) * gloss * sun_k * 0.9f);
     }
 
 private:
