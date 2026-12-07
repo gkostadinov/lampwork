@@ -14,12 +14,13 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR AND NOT CMAKE_BUILD_TYPE AND NOT
 endif()
 
 # With LAMPWORK_SANITIZE, a stray read or write, undefined behaviour or a misaligned access stops the run with a report.
-# It is slower: give it a build directory of its own (-B build-asan).
+# It is slower: give it a build directory of its own (-B build-asan). The asserts stay on in every build type
+# (-UNDEBUG): GCC's sanitizer does not check the sky's aligned stores, and the sky's assert catches a misaligned frame.
 if(LAMPWORK_SANITIZE)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         message(FATAL_ERROR "LAMPWORK_SANITIZE needs GCC or Clang")
     endif()
-    add_compile_options(-fsanitize=address,undefined,alignment -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
+    add_compile_options(-fsanitize=address,undefined,alignment -fno-sanitize-recover=all -fno-omit-frame-pointer -g -UNDEBUG)
     add_link_options(-fsanitize=address,undefined,alignment)
 endif()
 

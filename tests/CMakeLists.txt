@@ -4,9 +4,9 @@ target_link_libraries(lampwork_check PRIVATE lampwork_examples)
 target_compile_options(lampwork_check PRIVATE ${LAMPWORK_WARNINGS})
 add_test(NAME lampwork_check COMMAND lampwork_check)
 if(LAMPWORK_SANITIZE)
-    # A frame 2 bytes off a 4-byte boundary breaks the frame's rules (lampwork.h): the sanitizers must catch it.
+    # A frame 2 bytes off a 4-byte boundary breaks the frame's rules (lampwork.h): the sky's assert (on in this build,
+    # whatever its type) must catch it. Clang's alignment check would too; GCC's does not see the sky's stores.
     add_test(NAME lampwork_check_misaligned COMMAND lampwork_check --misaligned)
-    # (in a Debug build the sky's assert says it first)
     set_tests_properties(lampwork_check_misaligned PROPERTIES PASS_REGULAR_EXPRESSION "runtime error: .*alignment|% 4 == 0")
 endif()
 

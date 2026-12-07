@@ -296,8 +296,8 @@ void check_mixer()
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "--misaligned") == 0) {
-        // The frame must be 4-byte aligned (lampwork.h). Drawn 2 bytes off, the sanitizers' alignment check (or, in a
-        // Debug build, the sky's assert) stops the run: CTest runs this in the LAMPWORK_SANITIZE build and looks for
+        // The frame must be 4-byte aligned (lampwork.h). Drawn 2 bytes off, the sky's assert stops the run (the
+        // LAMPWORK_SANITIZE build keeps asserts on in every build type): CTest runs this in that build and looks for
         // the report. (Stopped, it exits rather than aborts: CTest counts an abort as a failure whatever was said.)
         signal(SIGABRT, [](int) {
             std::_Exit(1);
