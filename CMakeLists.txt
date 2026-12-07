@@ -10,6 +10,14 @@ option(LAMPWORK_BUILD_TESTS "Build the tests" ON)
 # The engine: target lampwork, alias lampwork::lampwork. LAMPWORK_FRAME_W and LAMPWORK_FRAME_H set the frame's size.
 add_subdirectory(components/lampwork)
 
+# The desktop tools for games: the headless runner (tools/runner). LAMPWORK_BUILD_TOOLS builds them and their tests.
+string(COMPARE EQUAL "${CMAKE_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}" LAMPWORK_TOP_LEVEL)
+option(LAMPWORK_BUILD_TOOLS "Build the runner and the player, and their tests" ${LAMPWORK_TOP_LEVEL})
+if(LAMPWORK_BUILD_TOOLS)
+    enable_testing()
+endif()
+add_subdirectory(tools/runner)
+
 if(LAMPWORK_BUILD_EXAMPLES AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/examples/CMakeLists.txt)
     add_subdirectory(examples)
 endif()

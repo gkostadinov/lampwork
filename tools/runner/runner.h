@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+// The desktop runner, as each game's <id>_run calls it from its main: headless, a script in, a report and pictures
+// out.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <atomic>
+
+#include "lampwork.h"
+
+namespace lampwork {
+namespace runner {
+
+// The game an executable was built for: its factory, id and title, and the build target's id and title (the
+// target's title, when given, is shown in place of the game's own).
+struct GameInfo {
+    Game *(*make)() = nullptr;
+    const char *id = "", *title = "";
+    const char *target_id = "", *target_title = "";
+    const char *shown_title() const
+    {
+        return target_title && target_title[0] ? target_title : title;
+    }
+};
+
+// <id>_run: plays a script (script.cpp) and writes the report and pictures. Exit status: 0 the run was played and
+// its files written (whatever happened in the game); 1 a file couldn't be read or written; 2 bad usage or script.
+int run_main(int argc, char **argv, const GameInfo &info);
+
+// Allocations made through operator new while counting is on. A runner's main replaces the global operator new and
+// delete to count here (and sets hooked); other executables count nothing. The runner counts during step() and
+// render() only. (malloc() called directly isn't seen.)
+struct AllocCounter {
+    std::atomic<bool> on{false};
+    std::atomic<uint64_t> count{0}, bytes{0};
+    bool hooked = false;
+};
+extern AllocCounter allocs;
+inline void count_alloc(size_t n)
+{
+    if (allocs.on.load(std::memory_order_relaxed)) {
+        allocs.count.fetch_add(1, std::memory_order_relaxed);
+        allocs.bytes.fetch_add(n, std::memory_order_relaxed);
+    }
+}
+
+}  // namespace runner
+}  // namespace lampwork
