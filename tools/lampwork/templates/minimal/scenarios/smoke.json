@@ -1,0 +1,17 @@
+{
+  "description": "Full ahead to the first lantern, a turn to the right, then the burst",
+  "seed": 1,
+  "seconds": 12,
+  "inputs": [
+    {"from": "0s", "to": "end", "hold": {"y": 1}},
+    {"from": "5s", "to": "6.5s", "hold": {"x": 0.6}},
+    {"at": "7s", "action": true}
+  ],
+  "capture": {"every": "2s"},
+  "expect": [
+    {"event": "EV_PICKUP", "count": 1, "by": "5s", "note": "the first lantern floats straight ahead"},
+    {"at": "end", "hud": "score", "op": ">=", "value": 1},
+    {"event": "EV_POWER", "count": 1, "note": "the action is a burst of speed"},
+    {"over": false}
+  ]
+}

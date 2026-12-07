@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: Apache-2.0
+"""lampwork new: a game project, made from a template, in a folder of its own outside the Lampwork checkout.
+
+A template is a folder under tools/lampwork/templates/ with a template.json ({"description", "sources"}) and the
+project's files. Its text is written with these words replaced: template_id (the game's id), Template Title (its
+title), TemplateGame (its class) and @LAMPWORK_DIR@ (this checkout); template_id in a file's name too. lampwork.json
+and .mcp.json are written here.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .project import FORMAT, PROJECT_FILE, check_id, check_title
+from .util import CHECKOUT, UsageError, cli_words, command_line
+
+TEMPLATES = Path(__file__).resolve().parent / "templates"
+MANIFEST = "template.json"
+
+
+def templates() -> Dict[str, str]:
+    """The templates there are: name: description."""
+    out = {}
+    for d in sorted(TEMPLATES.iterdir()) if TEMPLATES.is_dir() else []:
+        m = d / MANIFEST
+        if m.is_file():
+            out[d.name] = json.loads(m.read_text(encoding="utf-8")).get("description", "")
+    return out
+
+
+def default_id(folder: Path) -> str:
+    """An id from a folder's name: "Marble-Hill 2" -> "marble_hill_2"."""
+    base = re.sub(r"[^a-z0-9]+", "_", folder.name.lower()).strip("_")
+    if base and not base[0].isalpha():
+        base = "game_" + base
+    return base[:24].rstrip("_")
+
+
+def default_title(folder: Path) -> str:
+    """A title from a folder's name: "marble-hill" -> "Marble Hill"."""
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", folder.name) if w]
+    return " ".join(w[:1].upper() + w[1:] for w in words)[:32].strip() or "New Game"
+
+
+def class_name(game_id: str) -> str:
+    """The game's C++ class: "marble_hill" -> "MarbleHillGame"."""
+    camel = "".join(p[:1].upper() + p[1:] for p in game_id.split("_") if p)
+    return camel if camel.endswith("Game") else camel + "Game"
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    try:
+        path.relative_to(folder)
+        return True
+    except ValueError:
+        return False
+
+
+def new(
+    folder: str,
+    name: Optional[str] = None,
+    game_id: Optional[str] = None,
+    template: str = "minimal",
+    checkout: Path = CHECKOUT,
+) -> Dict[str, Any]:
+    """Makes the project; the result lists its files and what to do next."""
+    target = Path(folder).expanduser().resolve()
+    if target.exists() and not target.is_dir():
+        raise UsageError(f"{target} is a file: give a new or empty folder")
+    if target.is_dir() and any(target.iterdir()):
+        raise UsageError(f"{target} isn't empty: give a new or empty folder (nothing is overwritten)")
+    if _inside(target, checkout.resolve()):
+        raise UsageError(
+            f"{target} is inside the Lampwork checkout: make game projects outside it (e.g. ../{target.name}); "
+            "they build against the checkout from there"
+        )
+    found = templates()
+    if template not in found:
+        raise UsageError(f'no template "{template}" (templates: {", ".join(found) or "none"})')
+    gid = game_id or default_id(target)
+    why = check_id(gid)
+    if why:
+        raise UsageError(why + ("" if game_id else " (made from the folder's name: pass --id)"))
+    title = name or default_title(target)
+    why = check_title(title)
+    if why:
+        raise UsageError(f"--name: {why}")
+    cls = class_name(gid)
+    src = TEMPLATES / template
+    manifest = json.loads((src / MANIFEST).read_text(encoding="utf-8"))
+    words = {"template_id": gid, "Template Title": title, "TemplateGame": cls, "@LAMPWORK_DIR@": checkout.as_posix()}
+
+    def fill(text: str) -> str:
+        for k, v in words.items():
+            text = text.replace(k, v)
+        return text
+
+    written: List[str] = []
+    target.mkdir(parents=True, exist_ok=True)
+    for path in sorted(p for p in src.rglob("*") if p.is_file() and p.name != MANIFEST):
+        if "__pycache__" in path.parts:
+            continue
+        shown = fill(path.relative_to(src).as_posix())
+        out = target / shown
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(fill(path.read_text(encoding="utf-8")), encoding="utf-8")
+        written.append(shown)
+    project = {
+        "lampwork_project": FORMAT,
+        "id": gid,
+        "title": title,
+        "sources": [fill(s) for s in manifest.get("sources", [])],
+        "lampwork_dir": checkout.as_posix(),
+    }
+    (target / PROJECT_FILE).write_text(json.dumps(project, indent=2) + "\n", encoding="utf-8")
+    exe, cli = cli_words()[0], cli_words()[1]
+    mcp = {"mcpServers": {"lampwork": {"command": exe, "args": [cli, "mcp"]}}}
+    (target / ".mcp.json").write_text(json.dumps(mcp, indent=2) + "\n", encoding="utf-8")
+    written += [PROJECT_FILE, ".mcp.json"]
+    lw = cli_words()
+    return {
+        "ok": True,
+        "dir": str(target),
+        "id": gid,
+        "title": title,
+        "class": cls,
+        "template": template,
+        "files": sorted(written),
+        "next": [
+            command_line([*lw, "build", "--project", str(target)]),
+            command_line([*lw, "run", "smoke", "--project", str(target)]),
+            command_line([*lw, "check", "--project", str(target)]),
+        ],
+    }
+
+
+def format_result(r: Dict[str, Any]) -> str:
+    """new's result for people."""
+    lines = [f"made {r['title']} ({r['id']}, class {r['class']}) in {r['dir']} from the {r['template']} template:"]
+    lines += [f"  {f}" for f in r["files"]]
+    lines.append("next:")
+    lines += [f"  {c}" for c in r["next"]]
+    return "\n".join(lines)

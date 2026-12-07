@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# The Lampwork command line (tools/lampwork) from anywhere: put this folder on PATH, or link to this file.
+# PYTHON picks the interpreter (default: python3, 3.9 or later).
+set -e
+self=$0
+# follow links to this file, so that a link in another folder still finds the checkout
+while [ -L "$self" ]; do
+    link=$(readlink "$self")
+    case $link in
+        /*) self=$link ;;
+        *) self=$(dirname "$self")/$link ;;
+    esac
+done
+here=$(cd "$(dirname "$self")" && pwd)
+exec "${PYTHON:-python3}" "$here/../tools/lampwork" "$@"

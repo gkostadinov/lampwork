@@ -1,0 +1,31 @@
+# Template Title: notes for coding agents
+
+A game made with the Lampwork 3D Engine: C++17, a 240 x 240 RGB565 frame drawn in software, made to run on an ESP32
+board (33 ms a frame there). The game is `game/template_id.cpp` (class `TemplateGame`); `lampwork.json` lists its
+sources and the Lampwork checkout it builds against (`@LAMPWORK_DIR@`).
+
+## The loop
+
+```sh
+lampwork() { python3 "@LAMPWORK_DIR@/tools/lampwork" "$@"; }
+lampwork build              # compile; errors come back as file:line: message, with hints
+lampwork run smoke          # play scenarios/smoke.json headless into runs/smoke/
+                            # then look at runs/smoke/sheet.png (the captures, labelled) and report.json
+lampwork check              # the checks a finished game passes; --full adds the slow ones
+lampwork docs --query Hud   # the engine's API as it is: declarations and their comments
+```
+
+Add `--json` to any command for its result as JSON (`lampwork docs --page cli` lists every option). For each feature,
+write a scenario in `scenarios/` whose `"expect"` entries say what must happen (`lampwork docs --page scenarios`), run
+it, and look at its sheet. A game is done when `lampwork check` passes.
+
+## What the board asks of a game
+
+- No allocation in `step()` or `render()`: fixed arrays and members, sized up front.
+- `reset(seed, demo)` sets every member: the same seed and input must give the same frames. No clock, no `rand()`.
+- `render()` draws all W x H pixels each frame; use `lampwork::W` and `H`, not 240.
+- Little stack: the board's game task has 24 KB, so no big local arrays.
+- Held input (`x`, `y`, `left`, ...) lasts while held; `action`, taps, `button` and `choice` last one frame.
+- `draw_box` takes 0xRRGGBB colours, `Camera::poly_world` takes RGB565 (`hex()` converts).
+- `Hud::meter_name` points at static text; meters stay in 0..1.
+- The title demo (`reset(seed, true)`) plays itself and never ends.
