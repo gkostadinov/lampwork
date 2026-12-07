@@ -7,7 +7,7 @@
 // - the demo: a demo run moves by itself;
 // - no allocation: step() and render() call no operator new once the first few frames are done;
 // - the frame's bounds: render() writes nothing outside the W x H frame (guard pixels round it stay as they were).
-// Then the mixer: the drive example's events and engine make sound that is not silent, and the same every time.
+// Then the mixer: the drive example's events, engine and tyres each make sound on their own, the same every time.
 // It prints a line a check and a summary; the exit status is 0 only when all pass. CTest runs it built as it is
 // (240 x 240) and built again with a 320 x 240 frame, and the LAMPWORK_SANITIZE build runs both under ASan and UBSan.
 #include <math.h>
@@ -241,15 +241,11 @@ void cue(lampwork::Mixer &m, uint32_t events)
     }
 }
 
-// One second of a mixer's sound after cueing events, with the engine running as the HUD has it.
-std::vector<int16_t> sound(uint32_t events, const lampwork::Hud &hud, bool engine)
+// One second of a mixer's sound with what sounds now (s), after cueing events.
+std::vector<int16_t> sound(const lampwork::AudioState &s, uint32_t events)
 {
     lampwork::Mixer m;
     m.init(12000);
-    lampwork::AudioState s;
-    s.engine = engine && hud.engine >= 0;
-    s.revs = hud.engine, s.load = hud.engine_load, s.slip = hud.engine_slip;
-    s.crunch = hud.crunch, s.ground = hud.ground;
     m.set(s);
     cue(m, events);
     std::vector<int16_t> out(48000);
@@ -279,11 +275,21 @@ void check_mixer()
     const Run r = run(*game, 7, false, scripted);
     check((r.events & lampwork::EV_CRANK) && r.hud.speed > 3, "drive: the engine starts (EV_CRANK) and the vehicle drives (%.0f km/h)",
           double(r.hud.speed) * 3.6);
-    const std::vector<int16_t> a = sound(r.events, r.hud, false), b = sound(r.events, r.hud, false);
+    // Each layer heard alone, against silence: the events with nothing else sounding, the engine as the HUD has it
+    // with nothing cued, and the tyres on the ground the HUD names.
+    const lampwork::AudioState none;
+    lampwork::AudioState engine, tyres;
+    engine.engine = r.hud.engine >= 0;
+    engine.revs = r.hud.engine, engine.load = r.hud.engine_load, engine.slip = r.hud.engine_slip;
+    tyres.crunch = r.hud.crunch, tyres.ground = r.hud.ground;
+    check(peak(sound(none, 0)) == 0, "mixer: silent with nothing cued, no engine and nothing under the tyres");
+    const std::vector<int16_t> a = sound(none, r.events), b = sound(none, r.events);
     check(peak(a) > 1000 && a == b, "mixer: the drive example's events make sound (peak %d of 32767), the same in two runs", peak(a));
-    const std::vector<int16_t> e = sound(0, r.hud, true), e2 = sound(0, r.hud, true);
-    check(peak(e) > 300 && e == e2, "mixer: the drive example's engine makes sound (peak %d), the same in two runs", peak(e));
-    check(peak(sound(0, lampwork::Hud{}, false)) == 0, "mixer: silent with nothing cued, no engine and nothing under the tyres");
+    const std::vector<int16_t> e = sound(engine, 0), e2 = sound(engine, 0);
+    check(engine.engine && peak(e) > 1000 && e == e2, "mixer: the drive example's engine makes sound (peak %d), the same in two runs",
+          peak(e));
+    const std::vector<int16_t> t = sound(tyres, 0);
+    check(r.hud.crunch > 0 && peak(t) > 300, "mixer: the drive example's tyres make sound on its ground (peak %d)", peak(t));
 }
 }  // namespace
 
