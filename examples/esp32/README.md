@@ -37,21 +37,22 @@ Built with ESP-IDF 6.2, from a fresh build directory each, with the ldgen mappin
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) |
 |---|---|---|
-| `games`, esp32s31 (drive) | 677,312 B | 4.6% |
-| `games`, esp32s31 (drive), for the board's installer | 1,458,800 B | 10.0% |
-| `bench`, esp32s31 on the ESP-Mosaico | 682,512 B | 4.7% |
-| `bench`, esp32s31 on the ESP-Mosaico, for the board's installer | 1,464,144 B | 10.0% |
-| `bench`, esp32s31 headless | 451,152 B | 3.1% |
-| `bench`, esp32p4 headless | 461,072 B | (a 1 MB app partition) |
+| `games`, esp32s31 (drive) | 678,448 B | 4.6% |
+| `games`, esp32s31 (drive), for the board's installer | 1,459,952 B | 10.0% |
+| `bench`, esp32s31 on the ESP-Mosaico | 683,664 B | 4.7% |
+| `bench`, esp32s31 on the ESP-Mosaico, for the board's installer | 1,465,296 B | 10.0% |
+| `bench`, esp32s31 headless | 452,304 B | 3.1% |
+| `bench`, esp32p4 headless | 462,208 B | (a 1 MB app partition) |
 
 None has warnings in Lampwork's sources, and in each the engine's hot code is in IRAM in the map file.
 
 What has run, on one ESP-Mosaico, each built for the board's installer and installed by it (`games`' and `bench`'s
 READMEs say more):
 
-- `games` (drive): 29.5-29.8 frames a second (the cap is 30), accepted, and back to Vibe Mode when asked over Wi-Fi.
-- `bench`: installed and accepted, and back to Vibe Mode when asked, but none of its lines reached the host in the
-  150 s watched. It now says as each scene begins and ends, and prints the lines again every 30 s.
+- `games` (drive), twice: 29.5-29.9 frames a second (the cap is 30), accepted, and back to Vibe Mode when asked over
+  Wi-Fi. On the second run the installer's screenshots and screen view showed the game.
+- `bench`, twice: the first run's lines never reached the host; the second's did, over USB: hello 25.7, model 26.1
+  and drive 29.9 frames a second, each held back by sending the frame to the panel (about 30 ms), not by the CPU.
 
-Not run yet: hello and model as games, a build without the installer (`app-flash`), the bench headless, and the
-ESP32-P4.
+Not run yet: hello and model as games, a build without the installer (`app-flash`), the bench headless, the ESP32-P4,
+and the engine changes since the second run (the ball, the land helpers in hello and drive).

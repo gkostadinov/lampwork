@@ -105,10 +105,10 @@ Built with ESP-IDF 6.2 (the ldgen mapping check on, no warnings in Lampwork's so
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) | Internal RAM (DIRAM) used |
 |---|---|---|---|
-| esp32s31, on the ESP-Mosaico | 682,512 B | 4.7% | 151,384 B of 503,744 |
-| esp32s31, on the ESP-Mosaico, for the board's installer | 1,464,144 B | 10.0% | 199,620 B of 503,744 |
-| esp32s31, headless | 451,152 B | 3.1% | 133,295 B of 503,744 |
-| esp32p4, headless | 461,072 B | (a 1 MB app partition) | 140,176 B of 655,360 |
+| esp32s31, on the ESP-Mosaico | 683,664 B | 4.7% | 151,752 B of 503,744 |
+| esp32s31, on the ESP-Mosaico, for the board's installer | 1,465,296 B | 10.0% | 199,988 B of 503,744 |
+| esp32s31, headless | 452,304 B | 3.1% | 133,663 B of 503,744 |
+| esp32p4, headless | 462,208 B | (a 1 MB app partition) | 140,546 B of 655,360 |
 
 In each, the engine's hot code (`LAMPWORK_HOT_IN_IRAM`: `lampwork_common`, `lampwork_3d`, `lampwork_terrain`,
 `lampwork_sky`, `lampwork_audio`) is all in IRAM in the map file, about 40 KB of it.
@@ -148,17 +148,31 @@ switching the board on.
 
 On the ESP32-S3-BOX-3, `idf.py flash monitor` writes it and opens its console.
 
-Run once so far, on one ESP-Mosaico, built for the board's installer: installed from Vibe Mode, accepted 7.6 s after it
-started, and taken back to Vibe Mode by the installer's call over Wi-Fi. None of its lines reached the host in the 150 s
-the log was watched: the log ended with the acceptance. Why isn't known yet. It wasn't ESP-Iris's log ring filling up
-alone: that drops the oldest lines and says how many, and the bench printed little after the acceptance, so its lines
-would have been the newest there. ESP-Iris passes its log on only over a console link (USB, or its control link over
-Wi-Fi), never over its data link, and when a console link over Wi-Fi ends it throws away the lines still waiting,
-uncounted (`boards/lampwork_mosaico_iris/README.md`, "The log"). So no console read the log after the acceptance (the
-board was reachable over Wi-Fi only that day), or one over Wi-Fi ended with the lines waiting, or the bench stalled. The
-games' run, read the same way, missed its lines from about 5 s to 60 s too. The bench now says as each scene begins and
-ends, which tells a stall from a loss, and prints the lines again every 30 s, which a console that comes later still
-gets. That build is not yet run, nor a build without the installer, nor the bench headless.
+Run twice so far, on one ESP-Mosaico, built for the board's installer and installed from Vibe Mode.
+
+The first run was accepted 7.6 s after it started and taken back to Vibe Mode by the installer's call over Wi-Fi, but
+none of its lines reached the host in the 150 s the log was watched: the log ended with the acceptance. The board was
+reachable over Wi-Fi only that day, and ESP-Iris passes its log on only over a console link (USB, or its control link
+over Wi-Fi), never over its data link; when a console link over Wi-Fi ends it throws away the lines still waiting,
+uncounted (`boards/lampwork_mosaico_iris/README.md`, "The log"). So no console read the log after the acceptance, or
+one over Wi-Fi ended with the lines waiting, or the bench stalled. The bench now says as each scene begins and ends,
+which tells a stall from a loss, and prints the lines again every 30 s, which a console that comes later still gets.
+
+The second run came back over USB and its log was read there: each scene began and ended, the install was accepted
+7.7 s after the start, and the three lines came again every 30 s. The frame was drawn in PSRAM (internal RAM's
+largest block 139,264 bytes), the engine's hot code was in IRAM, and ESP-Iris was on USB and Wi-Fi (`"iris":
+"usb+wifi"`):
+
+| Scene | Frames a second | As the CPU could (`fps_cpu`) | Render p50 | Send p50 | Chip |
+|---|---|---|---|---|---|
+| hello | 25.7 | 56.2 | 17.2 ms | 31.6 ms | 35 C |
+| model | 26.1 | 65.5 | 14.8 ms | 31.6 ms | 35 C |
+| drive | 29.9 | 40.8 | 23.9 ms | 29.5 ms | 36 C |
+
+Sending a frame to the panel (about 30 ms) held each scene back, not the CPU. When scene 2 ended, its notice and the
+start of its line came out mixed with the audio driver's lines as scene 3 opened the speaker; the repeats carried the
+whole line. Not run yet: a build without the installer, the bench headless, and the engine changes since the second
+run.
 
 ## Reading a line
 

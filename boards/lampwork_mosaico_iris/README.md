@@ -28,11 +28,14 @@ written against ESP-Iris's public API.
 ESP32-S31 only, with ESP-IDF 6.2 or later, like the board's glue.
 
 Built with ESP-IDF 6.2 into the examples (`examples/esp32`), and those builds pass the installer's offline checks of
-a build. Run once, on one ESP-Mosaico, in the games example (drive) and the bench: each was installed from Vibe Mode,
-joined Vibe Mode's Wi-Fi network, accepted its install, and went back to Vibe Mode at the installer's call over
-Wi-Fi. After the install the installer reached the board over Wi-Fi only, not USB (Ridgeback did the same that day,
-so the host's side is suspect too). The changes made after that run are not yet run: the USB Serial/JTAG peripheral
-off, a 16 KB log ring, Wi-Fi's info lines off, and the screen.
+a build. Run on one ESP-Mosaico, twice, in the games example (drive) and the bench: each was installed from Vibe
+Mode, joined Vibe Mode's Wi-Fi network, accepted its install, and went back to Vibe Mode at the installer's call (over
+Wi-Fi, and over USB from the bench). On the second run, with the USB Serial/JTAG peripheral off, the 16 KB log ring,
+Wi-Fi's info lines off and the screen: screenshots and the mirror showed the game (drive at 29.2-29.6 frames a second
+with the mirror open, against 29.7-29.9; ESP-Iris's task took 9-10% of a core), the ring lost nothing and Wi-Fi said
+no info lines. After its install the games build came back to the host over Wi-Fi only, not USB, while the bench, and
+then Ridgeback, came back over USB: whether a build comes back over USB isn't settled, and nothing here is known to
+cause it.
 
 ## ESP-Iris is not part of Lampwork
 
@@ -218,7 +221,7 @@ with this component's settings. Wi-Fi takes more internal RAM once it is up. Thi
 dozen bytes. The inventory reads flash through a 1 KB internal buffer, only while the installer asks for it.
 
 Built into the games example (`examples/esp32/games`), ESP-Iris, TinyUSB, Wi-Fi and this component add 48,252 bytes
-of static internal RAM (DIRAM) and 781,488 bytes of image. Most of that internal RAM is Wi-Fi's: libpp about 16 KB,
+of static internal RAM (DIRAM) and 781,504 bytes of image. Most of that internal RAM is Wi-Fi's: libpp about 16 KB,
 libphy and libnet80211 about 4 KB each, much of it code that ESP-IDF keeps in IRAM for speed (`ESP_WIFI_IRAM_OPT`
 and `ESP_WIFI_RX_IRAM_OPT`, on by default and in Ridgeback). TinyUSB and ESP-Iris take about 3 KB each.
 
