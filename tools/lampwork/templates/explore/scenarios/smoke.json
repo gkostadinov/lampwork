@@ -1,0 +1,23 @@
+{
+  "description": "Walk ahead to the ring of stones, open the journal and pick the tower, then turn towards it",
+  "seed": 1,
+  "seconds": 12,
+  "inputs": [
+    {"from": "0s", "to": "5s", "hold": {"y": 1}},
+    {"at": "6s", "button": 0},
+    {"at": "7s", "choice": 1},
+    {"from": "8s", "to": "9.5s", "hold": {"x": 0.7, "y": 0.4}},
+    {"from": "9.5s", "to": "end", "hold": {"y": 1}}
+  ],
+  "capture": {"every": "2s", "at": ["6.5s"]},
+  "expect": [
+    {"event": "EV_DISCOVER", "count": 1, "by": "6s", "note": "the ring of stones stands straight ahead"},
+    {"at": "3s", "inspect": "found", "value": 0},
+    {"at": "6s", "inspect": "found", "value": 1, "note": "the game's inspect() readout"},
+    {"at": "6.5s", "menu": "open", "value": true, "note": "the Journal button opens it"},
+    {"at": "6.5s", "menu": "title", "value": "Journal"},
+    {"at": "end", "inspect": "guide", "value": 1, "note": "the tower's row points the way"},
+    {"at": "end", "hud": "line", "op": "contains", "value": "Old Tower"},
+    {"over": false}
+  ]
+}

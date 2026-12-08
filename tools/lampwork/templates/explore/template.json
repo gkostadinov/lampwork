@@ -1,0 +1,4 @@
+{
+  "description": "a calm walk finding five landmarks in a valley, with no score: Model landmarks, a journal Menu, toasts, a status line, a cinematic title",
+  "sources": ["game/template_id.cpp"]
+}
