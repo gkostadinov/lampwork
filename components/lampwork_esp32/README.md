@@ -22,8 +22,9 @@ as constructed is a null board: frames are drawn but not sent, and nothing is he
 any target.
 
 ESP-IDF 5.4 or later (declared; only ESP-IDF 6.2 has built it). Built for the ESP32-S31 (a preview target in ESP-IDF
-6.2) and the ESP32-P4 (see `test_apps/spin`), and never run on a chip yet. The Xtensa chips (ESP32-S3, ESP32) have
-not been compiled.
+6.2) and the ESP32-P4 (see `test_apps/spin`). It has run on one ESP-Mosaico (ESP32-S31), in the games example
+(`examples/esp32/games`, drive at 29.5-29.8 frames a second) and the bench; not yet on the P4. The Xtensa chips
+(ESP32-S3, ESP32) have not been compiled.
 
 ## Use
 

@@ -43,7 +43,7 @@ server; `lampwork docs` lists the docs pages and the engine's headers, and `lamp
 | Where | State |
 |---|---|
 | Desktop (CMake) | builds; the checks pass (CTest) |
-| ESP32-S31 (ESP-Mosaico) | built with ESP-IDF 6.2; not yet run on a chip |
+| ESP32-S31 (ESP-Mosaico) | built with ESP-IDF 6.2; drive run once, installed by the board's installer (29.5-29.8 frames a second); the bench installed, its lines not yet read |
 | ESP32-P4 (no board: headless) | built with ESP-IDF 6.2; not yet run on a chip |
 | ESP32-S3 (ESP32-S3-BOX-3) | its board glue written, never compiled |
 

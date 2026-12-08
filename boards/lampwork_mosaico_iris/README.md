@@ -28,8 +28,11 @@ written against ESP-Iris's public API.
 ESP32-S31 only, with ESP-IDF 6.2 or later, like the board's glue.
 
 Built with ESP-IDF 6.2 into the examples (`examples/esp32`), and those builds pass the installer's offline checks of
-a build. Not yet run: no install through ESP-Iris, acceptance, Wi-Fi join or return to Vibe Mode has been tried on a
-board.
+a build. Run once, on one ESP-Mosaico, in the games example (drive) and the bench: each was installed from Vibe Mode,
+joined Vibe Mode's Wi-Fi network, accepted its install, and went back to Vibe Mode at the installer's call over
+Wi-Fi. After the install the installer reached the board over Wi-Fi only, not USB (Ridgeback did the same that day,
+so the host's side is suspect too). The changes made after that run are not yet run: the USB Serial/JTAG peripheral
+off, a 16 KB log ring, Wi-Fi's info lines off, and the screen.
 
 ## ESP-Iris is not part of Lampwork
 
@@ -206,10 +209,10 @@ endpoint buffers. Its wire frames, log ring (16 KB, as in Ridgeback), service st
 with this component's settings. Wi-Fi takes more internal RAM once it is up. This component's own state is a few
 dozen bytes. The inventory reads flash through a 1 KB internal buffer, only while the installer asks for it.
 
-Built into the games example (`examples/esp32/games`), ESP-Iris, TinyUSB and Wi-Fi add 48,244 bytes of static
-internal RAM (DIRAM) and 780,544 bytes of image. Most of that internal RAM is Wi-Fi's: libpp about 16 KB, libphy and
-libnet80211 about 4 KB each, much of it code that ESP-IDF keeps in IRAM for speed (`ESP_WIFI_IRAM_OPT` and
-`ESP_WIFI_RX_IRAM_OPT`, on by default and in Ridgeback). TinyUSB and ESP-Iris take about 3 KB each.
+Built into the games example (`examples/esp32/games`), ESP-Iris, TinyUSB, Wi-Fi and this component add 48,252 bytes
+of static internal RAM (DIRAM) and 781,488 bytes of image. Most of that internal RAM is Wi-Fi's: libpp about 16 KB,
+libphy and libnet80211 about 4 KB each, much of it code that ESP-IDF keeps in IRAM for speed (`ESP_WIFI_IRAM_OPT`
+and `ESP_WIFI_RX_IRAM_OPT`, on by default and in Ridgeback). TinyUSB and ESP-Iris take about 3 KB each.
 
 Every setting here that takes internal RAM is as in Ridgeback: Wi-Fi's static receive buffers, block-ack window and
 IRAM options, and ESP-Iris's buffers in PSRAM. Ridgeback's built configuration differs in the `WIFI_RMT_` options

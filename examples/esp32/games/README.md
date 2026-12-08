@@ -17,7 +17,7 @@ The target picks the board, and with it the board's glue, its settings and its p
 
 | Target | Board | Glue | State |
 |---|---|---|---|
-| esp32s31 | ESP-Mosaico | `boards/lampwork_board_esp_mosaico` | built with ESP-IDF 6.2; not yet run |
+| esp32s31 | ESP-Mosaico | `boards/lampwork_board_esp_mosaico` | built with ESP-IDF 6.2; drive run, installed by the board's installer |
 | esp32s3 | ESP32-S3-BOX-3 | `boards/lampwork_board_esp_box_3` | not built: no Xtensa toolchain was at hand |
 
 Any other target stops the build with a message naming these. The bench (`../bench`) runs headless on any target.
@@ -33,8 +33,8 @@ idf.py build
 On the ESP32-S3-BOX-3, `idf.py set-target esp32s3`, then `idf.py build flash monitor`: plain ESP-IDF flashing is
 right there. Its glue has never been compiled, so expect to fix the calls marked `unverified` in it.
 
-Built with ESP-IDF 6.2 for the ESP-Mosaico, the image is 677,280 bytes, 4.6% of the board's `main_app` partition
-(0xdf0000). It takes 150,812 bytes of the chip's 503,744 of internal RAM (DIRAM) before it starts, about 40 KB of it
+Built with ESP-IDF 6.2 for the ESP-Mosaico, the image is 677,312 bytes, 4.6% of the board's `main_app` partition
+(0xdf0000). It takes 150,832 bytes of the chip's 503,744 of internal RAM (DIRAM) before it starts, about 40 KB of it
 the engine's hot code in IRAM.
 
 How it is put together:
@@ -82,7 +82,31 @@ back to Vibe Mode. With the installer build, `python3 mosaico.py iris logs` read
 The log shows the board's parts coming up, the runtime's start-up and self-check, and a profile line every ten
 seconds.
 
-These have not been run on a board yet, and these ways of putting them there have not been tried with them.
+Run once so far, on one ESP-Mosaico: drive, built for the board's installer and installed by it from Vibe Mode. It
+ran at 29.5-29.8 frames a second (the cap is 30), the install was accepted, and the installer's call over Wi-Fi took
+it back to Vibe Mode. Its profile lines, every 10 s:
+
+```text
+lampwork: 29.6 fps (cap 30), 29.6 sent: send 29.8 ms (worst 33.2), wait 11.4 ms, refresh 16.7 ms; hud 179 us;
+mix worst 712 us; internal 207 KB free (least 167), PSRAM 30619 KB (least 30593); chip 34 C, battery 34 C;
+touch late 47; cpu idle 61/39%, lw_game 60%, lw_send 21%, lw_audio 9%
+```
+
+(One line on the console; cut here.) Worth a look, not changed yet:
+
+- The frame was drawn in PSRAM: internal RAM's largest block was 143,360 bytes, short of the frame and the
+  runtime's reserve (147,968). The installer's README ("Threads and memory") says more.
+- A frame took 29.6-29.8 ms to send (worst 33.3), not the 23 ms its bytes take on the bus, with the game drawing in
+  PSRAM meanwhile.
+- 47 to 53 touch reports came late every 10 s (`touch late`).
+- Core 1, the game's, was 39-44% idle, the game task taking 56-60% of it.
+
+After the install the board came back to the host over Wi-Fi only, not over USB. That build left the chip's USB
+Serial/JTAG peripheral on, which Ridgeback, the board's own game, turns off; it is off now
+(`boards/lampwork_mosaico_iris`). But Ridgeback came back over Wi-Fi only too that morning, so the host's side is
+suspect as well, and whether the change brings USB back isn't known yet. That run's log also lost its first 10 KB to
+ESP-Iris's 4 KB ring (16 KB now), and screenshots failed (the installer can read the screen now): these changes are
+not yet run either. Not run yet at all: hello and model, and a build without the installer (`app-flash`).
 
 ## Installing it with the board's installer
 
@@ -114,9 +138,9 @@ it. The board's NVS stays, with Vibe Mode's settings and the app's saves. The lo
 (...)` once the example has drawn for 1.5 s, or once the network has been up for 1.5 s. `python3 mosaico.py iris
 test enter-recovery` sends the board back to Vibe Mode, and so does holding the AI button while switching it on.
 
-Built so with ESP-IDF 6.2, the image is 1,457,824 bytes, 10.0% of `main_app`, and takes 199,056 bytes of internal RAM
-(DIRAM) before it starts: ESP-Iris, its USB stack (TinyUSB) and Wi-Fi add 780,544 bytes of image and 48,244 bytes of
-internal RAM. The engine's hot code stays in IRAM. The build passes the installer's own checks of a build (its
+Built so with ESP-IDF 6.2, the image is 1,458,800 bytes, 10.0% of `main_app`, and takes 199,084 bytes of internal RAM
+(DIRAM) before it starts: ESP-Iris, its USB stack (TinyUSB), Wi-Fi and the glue add 781,488 bytes of image and 48,252
+bytes of internal RAM. The engine's hot code stays in IRAM. The build passes the installer's own checks of a build (its
 artifacts, the contract's settings), and its partition table is byte for byte the board's.
 
 ## Your own game

@@ -2,7 +2,7 @@
 
 Lampwork's bench: fixed scenes, run back to back on a chip, each summed up in one JSON line on the console. Numbers
 Lampwork publishes (a platform table in a README, a release note) are to come from these lines, as printed. None are
-published yet: the bench hasn't run on a chip.
+published yet: on the bench's one run, on the ESP-Mosaico, its lines didn't reach the host (see "Run").
 
 ## What it runs
 
@@ -108,7 +108,7 @@ Built with ESP-IDF 6.2 (the ldgen mapping check on, no warnings in Lampwork's so
 | esp32s31, on the ESP-Mosaico | 682,512 B | 4.7% | 151,384 B of 503,744 |
 | esp32s31, on the ESP-Mosaico, for the board's installer | 1,464,144 B | 10.0% | 199,620 B of 503,744 |
 | esp32s31, headless | 451,152 B | 3.1% | 133,295 B of 503,744 |
-| esp32p4, headless | 460,096 B | (a 1 MB app partition) | 140,132 B of 655,360 |
+| esp32p4, headless | 461,072 B | (a 1 MB app partition) | 140,176 B of 655,360 |
 
 In each, the engine's hot code (`LAMPWORK_HOT_IN_IRAM`: `lampwork_common`, `lampwork_3d`, `lampwork_terrain`,
 `lampwork_sky`, `lampwork_audio`) is all in IRAM in the map file, about 40 KB of it.
@@ -148,7 +148,12 @@ switching the board on.
 
 On the ESP32-S3-BOX-3, `idf.py flash monitor` writes it and opens its console.
 
-The bench has not been run on a chip yet, and these ways of putting it there have not been tried with it.
+Run once so far, on one ESP-Mosaico, built for the board's installer: installed from Vibe Mode, accepted 7.6 s after
+it started, and taken back to Vibe Mode by the installer's call over Wi-Fi. None of its lines reached the host in the
+150 s the log was watched: the log ended with the acceptance. The likeliest cause is the log's own: the games' run,
+read the same way, lost its lines from about 5 s to 60 s too, and the bench prints nothing after its last line
+(about 40 s in). The bench now says as each scene begins and ends, which a stall would show, and prints the lines
+again every 30 s. That build is not yet run, nor a build without the installer, nor the bench headless.
 
 ## Reading a line
 

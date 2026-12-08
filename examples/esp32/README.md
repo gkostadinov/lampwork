@@ -6,7 +6,7 @@ sources, unchanged:
 | Project | What it is |
 |---|---|
 | [`games`](games/README.md) | One of the examples on a board, as a game: steered by the board's tilt or a finger, with its HUD and sounds. Kconfig picks which |
-| [`bench`](bench/README.md) | Fixed scenes of the examples, run back to back as fast as the chip goes, each summed up in a JSON line on the console. On a board, or headless on any chip. Lampwork's numbers will come from it (none yet: it hasn't run on a chip) |
+| [`bench`](bench/README.md) | Fixed scenes of the examples, run back to back as fast as the chip goes, each summed up in a JSON line on the console. On a board, or headless on any chip. Lampwork's numbers will come from it (none yet: on its one run its lines didn't reach the host) |
 | `components/lampwork_examples` | The desktop examples' sources as an ESP-IDF component, for the two projects (no project of its own) |
 
 Both run on the ESP32 runtime (`components/lampwork_esp32`) and pick the board by the target:
@@ -37,12 +37,21 @@ Built with ESP-IDF 6.2, from a fresh build directory each, with the ldgen mappin
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) |
 |---|---|---|
-| `games`, esp32s31 (drive) | 677,280 B | 4.6% |
-| `games`, esp32s31 (drive), for the board's installer | 1,457,824 B | 10.0% |
-| `bench`, esp32s31 on the ESP-Mosaico | 681,552 B | 4.7% |
-| `bench`, esp32s31 on the ESP-Mosaico, for the board's installer | 1,462,352 B | 10.0% |
-| `bench`, esp32s31 headless | 450,176 B | 3.1% |
-| `bench`, esp32p4 headless | 460,096 B | (a 1 MB app partition) |
+| `games`, esp32s31 (drive) | 677,312 B | 4.6% |
+| `games`, esp32s31 (drive), for the board's installer | 1,458,800 B | 10.0% |
+| `bench`, esp32s31 on the ESP-Mosaico | 682,512 B | 4.7% |
+| `bench`, esp32s31 on the ESP-Mosaico, for the board's installer | 1,464,144 B | 10.0% |
+| `bench`, esp32s31 headless | 451,152 B | 3.1% |
+| `bench`, esp32p4 headless | 461,072 B | (a 1 MB app partition) |
 
-None has warnings in Lampwork's sources, and in each the engine's hot code is in IRAM in the map file. Neither has
-been run on a chip yet.
+None has warnings in Lampwork's sources, and in each the engine's hot code is in IRAM in the map file.
+
+What has run, on one ESP-Mosaico, each built for the board's installer and installed by it (`games`' and `bench`'s
+READMEs say more):
+
+- `games` (drive): 29.5-29.8 frames a second (the cap is 30), accepted, and back to Vibe Mode when asked over Wi-Fi.
+- `bench`: installed and accepted, and back to Vibe Mode when asked, but none of its lines reached the host in the
+  150 s watched. It now says as each scene begins and ends, and prints the lines again every 30 s.
+
+Not run yet: hello and model as games, a build without the installer (`app-flash`), the bench headless, and the
+ESP32-P4.

@@ -7,7 +7,7 @@ few extras. An app calls the glue's `init()` once, first thing in `app_main`.
 
 | Component | Board | Chip | BSP | State |
 |---|---|---|---|---|
-| `lampwork_board_esp_mosaico` | ESP-Mosaico | ESP32-S31 | esp-mosaico-bsp, from its public repository at a pinned commit | built with ESP-IDF 6.2; not yet run; by git only (not in the ESP Component Registry) |
+| `lampwork_board_esp_mosaico` | ESP-Mosaico | ESP32-S31 | esp-mosaico-bsp, from its public repository at a pinned commit | built with ESP-IDF 6.2; run once (the games example, the bench); by git only (not in the ESP Component Registry) |
 | `lampwork_board_esp_box_3` | ESP32-S3-BOX-3 | ESP32-S3 | `espressif/esp-box-3` (esp-bsp) | **not built**: written from the BSP's documented API |
 
 Each glue also has a `sdkconfig.defaults` with the settings an app on that board needs, each line commented. Copy it
@@ -19,7 +19,7 @@ One more component here isn't a glue but goes with one:
 
 | Component | Board | What it is | State |
 |---|---|---|---|
-| `lampwork_mosaico_iris` | ESP-Mosaico | Optional: the app installed by the board's own installer (Vibe Mode's ESP-Iris, over USB or Wi-Fi), with the board's contract for an app, Vibe Mode's Wi-Fi network and the way back to Vibe Mode. ESP-Iris comes from the board's utilities repository, under its own licence | built with ESP-IDF 6.2; not yet run; by git only |
+| `lampwork_mosaico_iris` | ESP-Mosaico | Optional: the app installed by the board's own installer (Vibe Mode's ESP-Iris, over USB or Wi-Fi), with the board's contract for an app, Vibe Mode's Wi-Fi network and the way back to Vibe Mode. ESP-Iris comes from the board's utilities repository, under its own licence | built with ESP-IDF 6.2; run once (installs, acceptance, Wi-Fi, back to Vibe Mode); by git only |
 
 See `lampwork_mosaico_iris/README.md`. The examples (`examples/esp32`) build with it behind a Kconfig option, off by
 default.
