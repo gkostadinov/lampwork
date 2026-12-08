@@ -14,8 +14,8 @@ endif()
 
 # The same checks with a 320 x 240 frame: the engine, the examples and the checks built again at that size, in one
 # program of their own (the frame's size is fixed when the engine is built). As in the 240 x 240 build, the examples
-# and the checks build with warnings as errors and the engine does not: a harmless warning of one compiler in the
-# engine (GCC 8's in the sky, say) must not stop the build.
+# and the checks build with warnings as errors and the engine does not, unless LAMPWORK_STRICT is on: a harmless
+# warning of one compiler in the engine (GCC 8's in the sky, say) must not stop the build.
 set(sized_sources lampwork_check.cpp)
 set(sized_dirs "")
 foreach(target lampwork lampwork_hello lampwork_model lampwork_drive lampwork_examples)
@@ -26,7 +26,7 @@ foreach(target lampwork lampwork_hello lampwork_model lampwork_drive lampwork_ex
             set(source ${dir}/${source})
         endif()
         list(APPEND sized_sources ${source})
-        if(NOT target STREQUAL "lampwork")
+        if(NOT target STREQUAL "lampwork" OR LAMPWORK_STRICT)
             # (a property set here is seen only by targets made here: the examples' own builds are not touched)
             set_source_files_properties(${source} PROPERTIES COMPILE_OPTIONS "${LAMPWORK_WARNINGS}")
         endif()

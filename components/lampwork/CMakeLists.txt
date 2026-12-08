@@ -81,4 +81,16 @@ else()
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(lampwork PRIVATE -ffast-math $<$<NOT:$<CONFIG:Debug>>:-O3>)
     endif()
+
+    # The engine's sources build with the compiler's defaults, so a new compiler's warning in them never stops a game's
+    # build. LAMPWORK_STRICT (off unless asked for) turns their warnings on, as errors, as the examples and the checks
+    # have them. Lampwork's own CI builds with it, on the compilers it knows.
+    option(LAMPWORK_STRICT "Build the engine's sources with warnings on, as errors (for Lampwork's CI)" OFF)
+    if(LAMPWORK_STRICT)
+        if(MSVC)
+            target_compile_options(lampwork PRIVATE /W4 /WX)
+        else()
+            target_compile_options(lampwork PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+    endif()
 endif()

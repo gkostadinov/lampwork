@@ -155,8 +155,9 @@ repository and use its folders, as the examples do.
 - **Plain CMake:** `add_subdirectory()` the repository and link `lampwork::lampwork`; `lampwork_add_game()` then builds
   a game's runner and player. Added to another project, it builds only the engine: `LAMPWORK_BUILD_EXAMPLES`,
   `LAMPWORK_BUILD_TESTS` and `LAMPWORK_BUILD_TOOLS` are on only when Lampwork is the top-level project.
-  `LAMPWORK_FRAME_W` and `LAMPWORK_FRAME_H` set the frame's size, and `LAMPWORK_SANITIZE` builds everything with
-  AddressSanitizer and UndefinedBehaviorSanitizer.
+  `LAMPWORK_FRAME_W` and `LAMPWORK_FRAME_H` set the frame's size, `LAMPWORK_SANITIZE` builds everything with
+  AddressSanitizer and UndefinedBehaviorSanitizer, and `LAMPWORK_STRICT` builds the engine's own sources with
+  warnings as errors, as Lampwork's CI does (off by default, so a new compiler's warning never stops a game's build).
 
 ## Docs
 
