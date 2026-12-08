@@ -13,8 +13,10 @@
 // fingers against the HUD's layout as last drawn there (lampwork_hud.h: the hit tests read what draw() wrote, on the
 // same thread, between draws), never on the reader task. A finger that goes down on a button presses it on the lift
 // (Input::button, still on it; at once while the tilt steers); while a menu shows, every finger is the menu's: one
-// let go on the row (or the close button) it went down on chooses it (Input::choice; -2: closed), and nothing else
-// reaches the game. Config::button_at, when set, says where the app's own buttons are instead.
+// let go on the row (or the close button) it went down on chooses it (Input::choice; -2: closed). No finger steers,
+// looks, holds a half or taps for the game behind it, one already down as it opened included, and a shake isn't the
+// action (Input::shake is still set). The tilt still steers: a game stops what must stop behind its card.
+// Config::button_at, when set, says where the app's own buttons are instead.
 #include <math.h>
 #include <stdlib.h>
 #include <time.h>
@@ -300,6 +302,9 @@ void fingers(const Config &c, const Targets &targets, const Touch &t, uint32_t w
             break;
         }
     }
+    if (targets.menu) {
+        return;  // (a menu shows: a finger down from before it drives the game again once it closes, if still down)
+    }
     for (const Finger &f : I.f) {  // what the fingers down do
         if (!f.on || f.role == BUTTON || f.role == ROW) {
             continue;
@@ -389,7 +394,7 @@ Input make(const Config &c, uint32_t wants, bool map, const Targets &targets, in
     }
     if (shook && now >= I.shake_until) {
         in.shake = true;
-        in.action = !(wants & WANT_NO_SHAKE);
+        in.action = !(wants & WANT_NO_SHAKE) && !targets.menu;  // (behind a menu, a nudge but not the action)
         I.shake_until = now + SHAKE_WAIT_US;
     }
     fingers(c, targets, t, wants, tilt, map, now, in);

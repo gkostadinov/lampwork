@@ -192,7 +192,9 @@ cinematic title and the menu's card, in the engine's own pixel font. `Config::hu
 - **Taps** go to what the HUD last drew. A finger that goes down on one of its buttons presses it: `Input::button`
   when the finger lifts still on the button, or at once while the tilt steers. That finger never steers or taps.
   While a menu shows, every finger is the menu's: one let go on the row it went down on chooses it
-  (`Input::choice`; -2 for the close button), and no tap or action reaches the game. Elsewhere a quick tap is the
+  (`Input::choice`; -2 for the close button), and no tap, drag or action reaches the game. A finger already down as
+  the menu opened stops driving the game until the menu closes, and a shake isn't the action (`Input::shake` is
+  still set). The tilt still steers, so a game stops behind its card whatever must stop. Elsewhere a quick tap is the
   game's (`Input::tap_x`, `tap_y` and the action). The hit tests run on the game task, which draws the HUD, against
   its layout as last drawn.
 - **Still frames.** While `Game::still()` says the frame wouldn't change (a card or a map up, nothing behind it
