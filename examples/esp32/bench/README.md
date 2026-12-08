@@ -121,18 +121,18 @@ The bench has not been run on a chip yet.
 A line for each scene, as soon as it ends:
 
 ```json
-{"bench":"lampwork","format":2,"scene":"drive","target":"esp32s31","board":"ESP-Mosaico","iris":"off",
- "cpu_mhz":320,"idf":"v6.2","frame":"240x240","seed":1,"input":"weave","demo":false,"seconds":12,"frames":360,
- "drawn":"internal","step_ms":{"p50":...,"p95":...,"max":...},"render_ms":{...},"hud_ms":{...},"wait_ms":{...},
- "send_ms":{...},"turn_ms":{...},"fps":...,"fps_cpu":...,"wall_s":...,"internal_min":...,"psram_min":...,
- "iram":true,"chip_c":...}
+{"bench":"lampwork","format":3,"scene":"drive","target":"esp32s31","board":"ESP-Mosaico","iris":"off",
+ "cpu_mhz":320,"idf":"v6.2","app":"v0.1.0","frame":"240x240","seed":1,"input":"weave","demo":false,"seconds":12,
+ "frames":360,"drawn":"internal","step_ms":{"p50":...,"p95":...,"max":...},"render_ms":{...},"hud_ms":{...},
+ "wait_ms":{...},"send_ms":{...},"turn_ms":{...},"fps":...,"fps_cpu":...,"wall_s":...,"internal_min":...,
+ "psram_min":...,"iram":true,"chip_c":...}
 ```
 
 (Shown on several lines here; the bench prints each on one line, so `grep '^{"bench"'` picks them out of the log.)
 
 | Field | What it is |
 |---|---|
-| `format` | the line's layout; a new field or a changed meaning raises it (2: `iris` added) |
+| `format` | the line's layout; a new field or a changed meaning raises it (2: `iris` added; 3: `app` added) |
 | `scene`, `seed`, `input`, `demo`, `seconds`, `frames` | what ran: the scene, as in the table above, and the frames drawn |
 | `target`, `board`, `cpu_mhz`, `idf`, `frame` | where: the chip, the board (`null board` headless), the CPU's clock, ESP-IDF's version and the frame's size |
 | `iris` | the board's installer: `off` (not built for it, or ESP-Iris didn't start), `usb`, or `usb+wifi` (on Vibe Mode's Wi-Fi network, the radio running) |
@@ -157,6 +157,7 @@ How to read them:
 
 - **The frame's time is the turn's.** `render_ms` is most of it; `step_ms` and `hud_ms` are small. On the
   ESP-Mosaico a frame takes about 23 ms to go out to its 480 x 480 panel, more than one of its refreshes, so frames
+| `app` | the build's version (ESP-IDF's `PROJECT_VER`): by default `git describe` of the repository it was built in, the commit, with `-dirty` when it had uncommitted changes |
   sent behind the panel's scan show at most every other refresh: 30 frames a second. `fps` near 30 there means the
   panel is the limit; `fps_cpu` says how much room the chip has left.
 - **`max` is often a scene's first frames**: the example's caches being filled and the code first fetched into the
@@ -172,6 +173,6 @@ How to read them:
 
 ## Publishing numbers
 
-Quote the lines as the bench printed them, with their `target`, `board`, `iris`, `cpu_mhz`, `idf` and `drawn`, from a build
-of this project as it is here. Say which lines are headless. Don't quote `lampwork-play`'s desktop times or a game's
-profile line as a chip's numbers: they measure other things.
+Quote the lines as the bench printed them, with their `target`, `board`, `iris`, `cpu_mhz`, `idf`, `app` and
+`drawn`, from a build of a commit of this repository (an `app` without `-dirty`). Say which lines are headless.
+Don't quote `lampwork-play`'s desktop times or a game's profile line as a chip's numbers: they measure other things.

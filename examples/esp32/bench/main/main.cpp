@@ -14,6 +14,7 @@
 
 #include <algorithm>
 
+#include "esp_app_desc.h"
 #include "esp_clk_tree.h"
 #include "esp_heap_caps.h"
 #include "esp_idf_version.h"
@@ -88,10 +89,10 @@ struct Line {
 void opening(Line &line, int i)
 {
     const bench::Scene &s = bench::SCENES[i];
-    line.add("{\"bench\":\"lampwork\",\"format\":2,\"scene\":\"%s\",\"target\":\"%s\",\"board\":\"%s\",\"iris\":\"%s\",\"cpu_mhz\":%u,"
-             "\"idf\":\"%s\",\"frame\":\"%dx%d\",\"seed\":%u,\"input\":\"%s\",\"demo\":%s,\"seconds\":%d",
-             s.example, CONFIG_IDF_TARGET, B.board, B.iris, B.cpu_mhz, esp_get_idf_version(), lampwork::W, lampwork::H, unsigned(s.seed),
-             s.input, s.demo ? "true" : "false", s.seconds);
+    line.add("{\"bench\":\"lampwork\",\"format\":3,\"scene\":\"%s\",\"target\":\"%s\",\"board\":\"%s\",\"iris\":\"%s\",\"cpu_mhz\":%u,"
+             "\"idf\":\"%s\",\"app\":\"%s\",\"frame\":\"%dx%d\",\"seed\":%u,\"input\":\"%s\",\"demo\":%s,\"seconds\":%d",
+             s.example, CONFIG_IDF_TARGET, B.board, B.iris, B.cpu_mhz, esp_get_idf_version(), esp_app_get_description()->version, lampwork::W,
+             lampwork::H, unsigned(s.seed), s.input, s.demo ? "true" : "false", s.seconds);
 }
 
 // A part's p50, p95 and the worst, in ms (nearest rank), or null when it wasn't timed.
@@ -293,9 +294,13 @@ extern "C" void app_main(void)
     for (int k = 0; k < bench::SCENE_COUNT; ++k) {
         int i = 0;
         xQueueReceive(B.ready, &i, portMAX_DELAY);
+        // The line and its newline under stdout's lock, which every printf and log line takes: another task's line
+        // (Wi-Fi's, the installer's worker's) can't land between them and break it.
+        flockfile(stdout);
         fputs(B.lines + i * LINE, stdout);
         fputc('\n', stdout);
         fflush(stdout);
+        funlockfile(stdout);
     }
     ESP_LOGI(TAG, "done: %d scenes", bench::SCENE_COUNT);
 }
