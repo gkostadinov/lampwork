@@ -1,0 +1,4 @@
+{
+  "description": "a marble rolled by tilting, gathering gems on an island over the sea: draw_ball, a Heightfield in a Scene, a fall that ends the run, a best score",
+  "sources": ["game/template_id.cpp"]
+}

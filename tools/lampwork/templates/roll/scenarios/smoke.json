@@ -1,0 +1,22 @@
+{
+  "description": "Tilt ahead to the first gem, back to stop, then to the right and back, then a hop",
+  "seed": 1,
+  "seconds": 10,
+  "inputs": [
+    {"from": "0s", "to": "2.2s", "hold": {"y": 0.7, "absolute": true}},
+    {"from": "2.2s", "to": "4s", "hold": {"y": -0.8, "absolute": true}},
+    {"from": "5s", "to": "6.5s", "hold": {"x": 0.6, "absolute": true}},
+    {"from": "6.5s", "to": "8s", "hold": {"x": -0.6, "absolute": true}},
+    {"at": "8s", "action": true}
+  ],
+  "capture": {"every": "2s", "at": ["8.3s"]},
+  "expect": [
+    {"event": "EV_PICKUP", "count": 1, "by": "4s", "note": "the first gem lies straight ahead"},
+    {"at": "2s", "inspect": "speed", "op": ">", "value": 2, "note": "the tilt rolls it (the game's inspect() readout)"},
+    {"at": "8.3s", "inspect": "y", "op": ">", "value": 1.5, "note": "the action hops"},
+    {"event": "EV_POWER", "count": 1},
+    {"at": "end", "inspect": "to_edge", "op": ">", "value": 3, "note": "still well on the island"},
+    {"at": "end", "hud": "score", "op": ">=", "value": 1},
+    {"over": false}
+  ]
+}

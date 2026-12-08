@@ -1,0 +1,14 @@
+{
+  "description": "The bot rolls from gem to gem for 40 s: a whole set gathered, the next level's set appears",
+  "seed": 1,
+  "mode": "bot",
+  "seconds": 40,
+  "capture": {"every": "5s"},
+  "expect": [
+    {"event": "EV_PICKUP", "count": 6, "note": "the first set has 5"},
+    {"event": "EV_LEVEL", "count": 1},
+    {"at": "end", "hud": "stage", "op": ">=", "value": 2},
+    {"at": "end", "inspect": "level", "op": ">=", "value": 2, "note": "the game's inspect() readout"},
+    {"over": false, "note": "the bot keeps away from the rim"}
+  ]
+}

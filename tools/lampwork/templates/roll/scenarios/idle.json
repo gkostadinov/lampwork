@@ -1,0 +1,11 @@
+{
+  "description": "No tilt: the marble settles where it starts, in the middle of the island",
+  "seed": 1,
+  "seconds": 10,
+  "capture": [0, "5s", "end"],
+  "expect": [
+    {"at": "end", "hud": "score", "value": 0},
+    {"at": "end", "inspect": "speed", "op": "<", "value": 1, "note": "nothing rolls it far"},
+    {"over": false}
+  ]
+}
