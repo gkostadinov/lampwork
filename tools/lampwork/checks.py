@@ -7,9 +7,10 @@ frame size). The runs they make go to runs/check/<run>/.
 
 board_budget only warns: it passes, with "warning": true, when a run's frames look too slow for a board. Its estimate
 comes from what each frame drew (the engine's draw counters, report.json's "draw"): about 18.3 us a polygon, line,
-glow or puff and 0.041 us a pixel, fitted to Ridgeback's frames as an ESP32-S31 board (the ESP-Mosaico) drew them,
-22.5 to 38 ms, and within 8 ms of those. It is a guide for a game like Ridgeback, not a measurement:
-examples/esp32/bench measures a chip.
+glow or puff and 0.041 us a pixel, fitted to five of Ridgeback's scenes against rough times from an ESP32-S31 board
+(the ESP-Mosaico), 22.5 to 38 ms. It is a rough guide, not a measurement: on a scene left out of the fit it is about
+9 ms off, and it puts Ridgeback's 38 ms summit views at 25 to 30 ms, under the budget, so a pass doesn't promise a
+board keeps up. examples/esp32/bench measures a chip.
 """
 
 from __future__ import annotations
@@ -115,7 +116,7 @@ LIGHTER = {
     "glow": "fewer or smaller glows",
     "dot": "fewer motes and specks (Motes: draw the count step() moves; the effects' drops and grit)",
     "puffs": "fewer or smaller puffs (dust, smoke, spray, clouds)",
-    "sky": "less sky: draw the land first and keep the sky to what's left",
+    "sky": "less sky: give Sky::set_cover() the elevations the land will surely cover, so the sky skips them",
     "outline": "fewer outlined models",
 }
 
@@ -587,9 +588,16 @@ class Checker:
             )
         first = sum(alloc[c]["first_second"]["count"] for c in ("step", "render"))
         if early:
-            return _result(
-                "no_play_alloc", True, "allowed, but better without: " + "; ".join(early), ev, self._repro("long")
-            )
+            return {
+                **_result(
+                    "no_play_alloc",
+                    True,
+                    "allowed, but better without (a board's game allocates nothing once running): " + "; ".join(early),
+                    ev,
+                    self._repro("long"),
+                ),
+                "warning": True,
+            }
         return _result(
             "no_play_alloc",
             True,
@@ -726,8 +734,8 @@ class Checker:
                 label = self.plans[name].source if name.startswith("scenario-") else labels[name]
                 seen.append((name, label, draw))
         guide = (
-            "a guide fitted to Ridgeback's frames measured on a board, not a measurement: examples/esp32/bench "
-            "measures a chip"
+            "a rough guide fitted to five of Ridgeback's scenes, about 9 ms off on others, not a measurement: "
+            "examples/esp32/bench measures a chip"
         )
         if not seen:
             return {**_result("board_budget", True, "not estimated: " + (missing or ["no runs"])[0]), "skipped": True}

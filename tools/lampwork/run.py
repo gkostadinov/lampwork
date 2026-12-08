@@ -386,8 +386,8 @@ def summary(project: Project, played: Played, plan: scenario.Plan) -> Dict[str, 
             "budget_ms": b["budget_ms"],
             "over": b["over"],
             "dominant": b.get("dominant", {}).get("kind"),
-            "note": "an estimate from what each frame drew, fitted to Ridgeback's frames measured on a board: a guide, "
-            "not a measurement (examples/esp32/bench measures a chip)",
+            "note": "an estimate from what each frame drew, fitted to five of Ridgeback's scenes: a rough guide, about "
+            "9 ms off on others, not a measurement (examples/esp32/bench measures a chip)",
         }
     alloc = r["allocations"]
     out["allocations"] = {p: {k: alloc[p][k]["count"] for k in ("first_second", "rest")} for p in ("step", "render")}
@@ -505,7 +505,7 @@ def format_result(r: Dict[str, Any]) -> str:
         over = f", {b['over']} frames over" if b["over"] else ""
         lines.append(
             f"  board estimate: p95 {b['ms_p95']:.1f} ms of {b['budget_ms']:g} (p50 {b['ms_p50']:.1f}, max "
-            f"{b['ms_max']:.1f}{over}), most from {b['dominant']}: a guide, not a measurement"
+            f"{b['ms_max']:.1f}{over}), most from {b['dominant']}: a rough guide, not a measurement"
         )
     for s in r.get("sanitizer", [])[:4]:
         lines.append(f"  sanitizer: {s}")

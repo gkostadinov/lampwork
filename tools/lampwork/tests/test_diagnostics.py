@@ -213,6 +213,32 @@ class FormatOne(unittest.TestCase):
             "(link): error: linker: x",
         )
 
+    def test_its_first_two_notes(self):
+        notes = [
+            {
+                "file": "/l/lampwork_3d.h",
+                "line": 9,
+                "col": 6,
+                "message": "candidate function not viable: no known conversion",
+            },
+            {"file": None, "line": None, "col": None, "message": "in instantiation"},
+            {"file": "/l/lampwork_3d.h", "line": 12, "col": 6, "message": "a third"},
+        ]
+        d = {
+            "file": "game/a.cpp",
+            "line": 3,
+            "col": 7,
+            "severity": "error",
+            "message": "no matching function",
+            "notes": notes,
+        }
+        self.assertEqual(
+            diagnostics.format_one(d),
+            "game/a.cpp:3:7: error: no matching function\n"
+            "    note: /l/lampwork_3d.h:9: candidate function not viable: no known conversion\n"
+            "    note: in instantiation",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

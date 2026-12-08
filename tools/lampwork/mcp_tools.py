@@ -268,7 +268,7 @@ def summary_run(r: Result, shown: Optional[str]) -> str:
     if b:
         over = f"; {b['over']} frames over" if b["over"] else ""
         lines.append(
-            f"Board estimate (a guide fitted to Ridgeback's measured frames, not a measurement): p95 "
+            f"Board estimate (a rough guide, about 9 ms off on scenes it wasn't fitted to; not a measurement): p95 "
             f"{b['ms_p95']:.1f} ms of the {b['budget_ms']:g} ms budget, most from {b['dominant']}{over}."
         )
     if r["expect"] and not failed:
@@ -302,6 +302,8 @@ def summary_check(r: Result, shown: Optional[str]) -> str:
     for c in r["checks"]:
         if c.get("warning"):
             lines.append(f"Warning from {c['name']}: {_for_tools(c['detail'])}")
+        elif c["name"] == "board_budget" and c["ok"] and not c.get("skipped"):
+            lines.append(f"board_budget: {_for_tools(c['detail'])}")
     if shown:
         lines.append(f"Contact sheet shown below: {shown}.")
     return "\n".join(lines)
@@ -454,7 +456,8 @@ RUN_OUT = _output(
         "board": {
             "type": "object",
             "description": "{ms_p50, ms_p95, ms_max, budget_ms, over, dominant, note}: each frame's time on a board "
-            "estimated from what it drew (a guide fitted to Ridgeback's measured frames, not a measurement); "
+            "estimated from what it drew (a rough guide fitted to five of Ridgeback's scenes, about 9 ms off on "
+            "others; not a measurement); "
             "report.json's draw has the counters",
         },
         "allocations": {"type": "object"},

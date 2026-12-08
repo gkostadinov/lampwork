@@ -62,9 +62,10 @@ how they were filled) and estimates from them each frame's time on a board: repo
 p50, p95 and max, `board_ms` and what weighs most, the summary its p95, and `lampwork check`'s `board_budget` warns
 (never fails) when a run's p95 is over the board's 33 ms, naming the frames and what to draw less of. A scenario can
 hold a game to it: `{"report": "draw.board_ms.p95", "op": "<", "value": 30}`. The estimate is about 18.3 us for each
-polygon, line, glow or puff and 0.041 us a pixel, fitted to Ridgeback's frames as an ESP32-S31 board (the
-ESP-Mosaico) drew them: within 8 ms of those, a guide for a game like it and not a measurement. To measure, run a
-game on a chip: `examples/esp32/bench` times its scenes there.
+polygon, line, glow or puff and 0.041 us a pixel, fitted to five of Ridgeback's scenes against rough times from an
+ESP32-S31 board (the ESP-Mosaico). It is a rough guide, not a measurement: on a scene left out of the fit it is about
+9 ms off, and it puts Ridgeback's slowest views (38 ms on the board) at 25 to 30 ms, so a frame under the budget here
+can still be over it on a chip. To measure, run a game on a chip: `examples/esp32/bench` times its scenes there.
 
 A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands
 as `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the

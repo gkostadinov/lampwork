@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from lampwork import checks, run
+from lampwork import checks, mcp_tools, run
 from lampwork.util import UsageError
 
 
@@ -209,6 +209,46 @@ class BoardBudget(unittest.TestCase):
         self.assertTrue(lines[0].startswith("warn board_budget  frames estimated over a board's budget"))
         self.assertEqual(lines[1].strip(), "again: run demo")
         self.assertEqual(lines[-1], "check: 1 of 1 passed, all passed, 1 warning (1.0 s)")
+
+    def test_the_mcp_summary_gives_the_numbers(self):
+        under = dict(self.check(smoke=drawn(20, 24.4, 25)), name="board_budget")
+        result = {"checks": [under], "ok": True, "full": False, "seconds": 1.0}
+        text = mcp_tools.summary_check(result, None)
+        self.assertIn("board_budget: p95 estimates under a board's 33 ms: the smoke scenario 24.4 ms", text)
+
+    def test_less_sky_means_set_cover(self):
+        r = self.check(smoke=drawn(30, 36, 41, 3, ((1, 3),), kind="sky"))
+        self.assertIn("Sky::set_cover()", r["detail"])
+        self.assertNotIn("draw the land first", r["detail"])
+
+
+class NoPlayAlloc(unittest.TestCase):
+    """lampwork check's no_play_alloc: allocations after the first second fail late in the run, warn early in it."""
+
+    def check(self, rest: dict) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            c = checks.Checker.__new__(checks.Checker)
+            c.root, c.plans = root, {}
+            none = {"first_second": {"count": 0}, "rest": {"count": 0}}
+            report = {
+                "frames_run": 1800,
+                "allocations": {"counted": True, "step": {**none, "rest": rest}, "render": none},
+            }
+            c.played = {"long": run.Played(root / "long", root / "s.txt", report, 0, "", ["run", "long"])}
+            return c.no_play_alloc()
+
+    def test_early_ones_warn(self):
+        r = self.check({"count": 20, "bytes": 640, "frames": [30, 60, 90, 120, 150], "last": 870})
+        self.assertTrue(r["ok"])
+        self.assertTrue(r["warning"])
+        self.assertIn("allowed, but better without", r["detail"])
+        self.assertIn("step() allocated 20 times between 1 s and 30 s", r["detail"])
+
+    def test_none_is_a_clean_pass(self):
+        r = self.check({"count": 0, "frames": [], "last": None})
+        self.assertTrue(r["ok"])
+        self.assertNotIn("warning", r)
 
 
 if __name__ == "__main__":

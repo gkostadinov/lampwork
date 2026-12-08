@@ -153,10 +153,13 @@ int dead_names(Hud *h, const void *caller)
 #if LAMPWORK_STATS
 // The board estimate: a frame's milliseconds on an ESP32-S31 board guessed from what render() drew (lampwork::stats),
 // BOARD_US_PER_DRAW for each polygon, line, glow and puff and BOARD_US_PER_PIXEL for each pixel they, the sky and the
-// dots wrote (a dot's own call is not weighed: no board measurement prices it yet). Fitted by least squares through zero (no weight below zero) to five of Ridgeback 0.4.0's scenes as the
-// ESP-Mosaico drew them, 22.5 to 38 ms: within 6.5 ms over and 8 ms under on those. A draw weighs as much as 450
-// pixels because the board runs a game's code from PSRAM, where every call is slow. A guide, not a measurement:
-// examples/esp32/bench measures a chip.
+// dots wrote (a dot's own call is not weighed: no board measurement prices it yet). Fitted by least squares through
+// zero (no weight below zero) to five of Ridgeback 0.4.0's scenes: rough board times from its notes (22.5 to 38 ms,
+// the highest peaks) against the desktop's counts. 5.6 ms RMS on those five, but about 8.7 ms on a scene left out of
+// the fit, no closer than their mean (7.5 ms), and it puts Ridgeback's 38 ms summit views at 25 to 30 ms. A draw
+// weighs as much as 450 pixels because the board runs a game's code from PSRAM, where every call is slow. A rough
+// guide to what a frame costs, not a measurement, until it is fitted again to times measured on a chip:
+// examples/esp32/bench measures one.
 constexpr double BOARD_US_PER_DRAW = 18.3, BOARD_US_PER_PIXEL = 0.041, BOARD_BUDGET_MS = 33;
 constexpr size_t BOARD_RANGES = 10;  // the most runs of frames over the budget listed
 
@@ -1530,8 +1533,9 @@ void write_board(Json &j, const std::vector<Stats> &drawn, const std::vector<flo
     j.field("budget_ms", BOARD_BUDGET_MS);
     j.field("us_per_draw", BOARD_US_PER_DRAW), j.field("us_per_pixel", BOARD_US_PER_PIXEL);
     j.field("note", "an estimate of each frame's time on an ESP32-S31 board from the counters: a draw (polygon, line, "
-            "glow, puff) 18.3 us, a pixel 0.041 us, fitted to Ridgeback's frames as the ESP-Mosaico drew them (within "
-            "8 ms on those) and only a guide for a game unlike it; examples/esp32/bench measures a chip");
+            "glow, puff) 18.3 us, a pixel 0.041 us, fitted to five of Ridgeback's scenes against rough board times. "
+            "A rough guide, not a measurement: about 9 ms off on a scene left out of the fit, and it puts Ridgeback's "
+            "slowest (38 ms) at 25 to 30 ms; examples/esp32/bench measures a chip");
     std::vector<std::pair<int, int>> ranges;
     int over = 0, worst = -1;
     for (size_t f = 0; f < ms.size(); ++f) {
