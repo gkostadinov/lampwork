@@ -16,8 +16,9 @@ It sets the app hooks (`on_input`, `on_events`, `on_frame`), calls `start_audio(
 (`set_volume`, `set_sound_mode`, `brightness`, `level_tilt`, `profile_line`), all harmless on a null board. So every
 function is compiled and linked. The row hooks (`row_shade`, `row_hook`), `button_at` and `swap565` are an app's
 own HUD's and aren't exercised here. The turn's timing hook (`on_turn`) and a run with no cap on the frame rate
-(`Config::fps` 0) are the bench's (`examples/esp32/bench`), which builds the same way. A CI job (none in the
-repository yet) and anyone changing the runtime can build it for a chip without a board package.
+(`Config::fps` 0) are the bench's (`examples/esp32/bench`), which builds the same way. Anyone changing the runtime
+can build it for a chip without a board package, and CI does, for the ESP32-P4 in both its configurations
+(`.github/workflows/ci.yml`).
 
 The game itself is in `main/spin_game.h`; `main/main.cpp` is the app around it. The board glues' on-board checks
 (`boards/*/test_apps`, such as the ESP-Mosaico's `smoke`) run the same game on their boards.

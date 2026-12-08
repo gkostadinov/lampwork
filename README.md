@@ -138,6 +138,7 @@ project gets one as `.mcp.json`). [docs/agents.md](docs/agents.md) is the loop f
 | ESP32-P4 (no board: headless) | the bench and the `roll` and `minimal` templates build with ESP-IDF 6.2; nothing has run on a P4 yet |
 | ESP32-S3 (ESP32-S3-BOX-3) | its board glue written, never compiled |
 | Other chips | not supported (ESP32-S2, C-series: no FPU) or untested (the original ESP32) |
+| CI (`.github/workflows/ci.yml`) | written, not yet run on GitHub: its desktop, sanitizer and Python steps were run on macOS with Apple Clang, and its ESP32-P4 builds with ESP-IDF 6.2; GCC on Linux, Python 3.9 and the ESP-IDF v6.0 image are untried |
 
 Not yet run on a chip: everything merged after the second board run on 2026-12-08 (the ball, the land helpers in
 `hello` and `drive`, `Hud::no_score`, `inspect()`, the draw counters, a fix to `Model::hull`, the templates), and any
@@ -169,6 +170,7 @@ repository and use its folders, as the examples do.
 | [docs/agents.md](docs/agents.md) | making games with a coding agent: the loop, MCP, scenarios, contact sheets |
 | [tools/lampwork/README.md](tools/lampwork/README.md) | the command line and the MCP server |
 | [AGENTS.md](AGENTS.md) | working on Lampwork itself |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | the checks to run before sending a change, and what CI runs |
 | [llms.txt](llms.txt), [skills/lampwork](skills/lampwork/SKILL.md) | an index for language models, and an Agent Skill |
 | [components](components/lampwork/README.md), [boards](boards/README.md), [examples](examples/README.md) | each folder's own README |
 

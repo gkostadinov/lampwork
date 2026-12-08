@@ -1,0 +1,144 @@
+# Lampwork's CI: on each push to main and each pull request, the checks CONTRIBUTING.md asks for before a change, on
+# GitHub's runners. Nothing here runs on a chip or flashes one. The Ridgeback check (AGENTS.md) is not here: it needs
+# a Ridgeback checkout, and the owner runs it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  desktop:
+    # The engine, the examples, the runner and the checks, with warnings as errors in all of Lampwork's own sources
+    # (LAMPWORK_STRICT: the engine's too). Then CTest: the checks at 240 x 240 and 320 x 240, the examples' bench
+    # scripts, the runner's tests and the lampwork command's (its unit tests, and two end-to-end tests that build
+    # games from the templates).
+    name: Desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # With SDL2 the player is built too, and its test plays a few frames with SDL's dummy video driver.
+          - name: Linux, GCC, with SDL2
+            os: ubuntu-latest
+            cmake_args: ""
+          # Without SDL2 the build leaves the player and its test out, as it does for anyone without SDL2.
+          - name: macOS, Apple Clang, without SDL2
+            os: macos-latest
+            cmake_args: -DCMAKE_DISABLE_FIND_PACKAGE_SDL2=ON
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Ninja and SDL2
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build libsdl2-dev
+      - name: Install Ninja
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: brew install ninja
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DLAMPWORK_STRICT=ON ${{ matrix.cmake_args }}
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  sanitize:
+    # Everything built with AddressSanitizer and UndefinedBehaviorSanitizer, the asserts on (LAMPWORK_SANITIZE), then
+    # CTest. A stray read or write, undefined behaviour, a misaligned frame or a leak stops a check.
+    name: Sanitizers (Linux, GCC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - name: Configure
+        run: cmake -S . -B build-asan -G Ninja -DLAMPWORK_SANITIZE=ON
+      - name: Build
+        run: cmake --build build-asan
+      - name: Test
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --test-dir build-asan --output-on-failure
+
+  python:
+    # The lampwork command's unit tests (standard library only) on the oldest Python it supports and on a current one,
+    # and ruff's checks (tools/quality/ruff.toml) at the version the pre-commit hooks pin. Ubuntu 24.04: setup-python
+    # has builds of Python 3.9 for it.
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.x"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        env:
+          PYTHONDONTWRITEBYTECODE: 1
+        run: python -m unittest discover -s tools/lampwork/tests -t tools
+      - name: Ruff
+        if: matrix.python == '3.x'
+        run: |
+          python -m pip install ruff==0.9.7
+          ruff check --config tools/quality/ruff.toml tools
+
+  esp-idf:
+    # The ESP32 projects built with ESP-IDF in Espressif's image, each from a fresh build folder with ldgen's mapping
+    # check on, then checked for warnings in Lampwork's sources and for the engine's hot code in IRAM
+    # (tools/ci/esp_idf_build.sh). Every target here is headless, so nothing is fetched but the image.
+    #
+    # The ESP32-P4 only. The ESP-Mosaico's ESP32-S31 needs ESP-IDF 6.2, where it is a preview target, and Lampwork's
+    # board builds have used ESP-IDF's master branch at 6.2. A v6.2 release image was not known to exist when this was
+    # written, so the S31's builds are not here yet. When one is, add them: examples/esp32/games and bench, plain and
+    # for the board's installer (sdkconfig.mosaico_iris). Their idf_component.yml files fetch the board's BSP and
+    # ESP-Iris by git from public repositories, which CI may do.
+    #
+    # The image is a release (v6.0), not a branch, so a build stays the same until the tag is changed here. These
+    # projects ask for ESP-IDF 5.4 or later; until this job first runs, they have been built with 6.2 only.
+    name: ESP-IDF (ESP32-P4, headless)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container: espressif/idf:v6.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Bench (every hot object linked)
+        run: |
+          . "$IDF_PATH/export.sh"
+          tools/ci/esp_idf_build.sh --all-hot examples/esp32/bench esp32p4 build/bench-esp32p4
+      - name: Spin
+        run: |
+          . "$IDF_PATH/export.sh"
+          tools/ci/esp_idf_build.sh components/lampwork_esp32/test_apps/spin esp32p4 build/spin-esp32p4
+      - name: Spin, the other side of every option (sdkconfig.ci.minimal)
+        run: |
+          . "$IDF_PATH/export.sh"
+          tools/ci/esp_idf_build.sh components/lampwork_esp32/test_apps/spin esp32p4 build/spin-minimal-esp32p4 \
+            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.minimal"

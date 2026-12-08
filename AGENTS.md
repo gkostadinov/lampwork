@@ -25,6 +25,7 @@ tools/runner/               the headless runner and the SDL2 player a game is bu
 tools/media/                make_media.py: the pictures in docs/media, from the engine's own frames
 tools/quality/              the astyle and ruff settings the hooks use
 tools/ci/                   esp_idf_build.sh: an ESP-IDF build of a project here, checked by idf_check.py
+.github/workflows/ci.yml    CI: these gates on GitHub's runners (CONTRIBUTING.md, "What CI runs")
 cmake/LampworkGame.cmake    lampwork_add_game()
 bin/                        lampwork and lampwork.cmd, the command's launchers
 docs/, skills/, llms.txt    the docs, the Agent Skill for making games, the index for language models
@@ -35,12 +36,14 @@ docs/, skills/, llms.txt    the docs, the Agent Skill for making games, the inde
 From the checkout (`build/` is ignored by git):
 
 ```sh
-cmake -S . -B build -G Ninja && cmake --build build   # no warnings: our own code builds with -Werror
-(cd build && ctest)                                   # 13 tests
+cmake -S . -B build -G Ninja -DLAMPWORK_STRICT=ON && cmake --build build   # no warnings: they are errors
+(cd build && ctest)                                                        # 13 tests (12 without SDL2)
 python3 -m unittest discover -s tools/lampwork/tests -t tools
 ruff check --config tools/quality/ruff.toml tools
 ```
 
+- `LAMPWORK_STRICT` turns on the engine's own warnings, as errors, as CI builds it; our other code builds with
+  `-Werror` always. A game's build leaves the option off.
 - Format the Python files you changed with `ruff format --config tools/quality/ruff.toml FILES`.
 - Run the hooks in `.pre-commit-config.yaml` on the files you changed: whitespace and line endings, astyle for C and
   C++ (`tools/quality/astyle.yml`), ruff, and detect-secrets.
