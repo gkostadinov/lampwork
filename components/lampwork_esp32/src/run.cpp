@@ -3,7 +3,7 @@
 // hears and saves what happened, draws the HUD over the frame, hands the frame to the panel's sender and rests out
 // the rest of its frame time on an esp_timer (not the tick: at 100 Hz a tick delay comes in 10 ms steps). Warm or
 // hot, the frame time grows: the cores rest between frames and the board settles instead of climbing on to where it
-// would have to stop.
+// would have to stop. With no cap (Config::fps 0: a bench), each turn follows the last at once.
 //
 // A still frame (Game::still(): a card or a map up, nothing behind it moving) is rendered once more, then kept: a
 // copy of it as the game drew it (before the HUD) waits in PSRAM, and while the game stands still the frame is sent
@@ -155,6 +155,13 @@ float chip_c()
     return -1000;
 }
 
+// The frame rate's cap at a heat level (0: none): Config::fps, eased when warm or hot.
+int cap_at(int level)
+{
+    const int cap = std::max(0, R.config.fps), eased = level == 2 ? HOT_FPS : level == 1 ? WARM_FPS : 0;
+    return eased && (!cap || eased < cap) ? eased : cap;
+}
+
 // The chip and the battery, every two seconds, and how far the game eases off for the hotter of them.
 void update_heat(Heat &h, int64_t now)
 {
@@ -162,10 +169,14 @@ void update_heat(Heat &h, int64_t now)
         return;
     }
     h.at = now + HEAT_LOOK_US;
-    if (!R.config.heat && CONFIG_LAMPWORK_ESP32_PROFILE_S == 0) {
-        return;  // (neither the easing nor a profile line reads them: no I2C for the battery on the game task)
+    const bool eased_or_line = R.config.heat || CONFIG_LAMPWORK_ESP32_PROFILE_S > 0;
+    if (!eased_or_line && !R.config.on_turn) {
+        return;  // (neither the easing, a profile line nor on_turn reads them: no I2C for the battery on the game task)
     }
     h.chip = chip_c();
+    if (!eased_or_line) {
+        return;  // (only on_turn's chip_c: the battery isn't read)
+    }
     float b = 0;
     if (R.board.battery_c && R.board.battery_c(R.board.ctx, &b)) {
         h.battery = b;
@@ -185,8 +196,12 @@ void update_heat(Heat &h, int64_t now)
         level = 0;
     }
     if (level != h.level) {
-        ESP_LOGI(TAG, "%s (%.0f C): %d frames a second at most", level > h.level ? (level == 2 ? "hot" : "warm") : (level ? "cooler" : "cool again"),
-                 double(c), level == 2 ? HOT_FPS : level == 1 ? WARM_FPS : R.config.fps);
+        const char *now_is = level > h.level ? (level == 2 ? "hot" : "warm") : (level ? "cooler" : "cool again");
+        if (cap_at(level)) {
+            ESP_LOGI(TAG, "%s (%.0f C): %d frames a second at most", now_is, double(c), cap_at(level));
+        } else {
+            ESP_LOGI(TAG, "%s (%.0f C): no cap on the frame rate", now_is, double(c));
+        }
         h.level = level;
     }
 }
@@ -220,14 +235,22 @@ void game_task(void *)
         if (c.on_input) {
             c.on_input(c.ctx, in);
         }
+        TurnTimes times;
+        times.start_us = now;
+        int64_t t0 = esp_timer_get_time();
         game.step(dt, in);
+        int64_t t1 = esp_timer_get_time();
+        times.step_us = uint32_t(t1 - t0);
         const bool still = game.still();
         kept = kept && still;
         const bool fresh = !still || !kept;  // (standing still: rendered once more, for the copy)
         uint16_t *frame = nullptr;
         if (fresh) {
             frame = present::back();
+            t0 = esp_timer_get_time();
             game.render(frame);
+            t1 = esp_timer_get_time();
+            times.render_us = uint32_t(t1 - t0);
         }
         uint32_t events = game.take_events();
         new (&hud) Hud();
@@ -268,29 +291,37 @@ void game_task(void *)
             memcpy(frame, R.clean, FRAME_BYTES);
         }
         if (frame && c.hud) {
-            const int64_t t0 = esp_timer_get_time();
+            t0 = esp_timer_get_time();
             painter.draw(frame, game.transposed(), hud, menu, hud_dt);
-            hud_us += esp_timer_get_time() - t0;
+            t1 = esp_timer_get_time();
+            times.hud_us = uint32_t(t1 - t0);
+            hud_us += t1 - t0;
             ++hud_draws;
             hud_dt = 0, drawn = look;
             menu_shown = menu && menu->open;
         }
         if (frame) {
-            present::show(game.transposed());
+            const present::Shown shown = present::show(game.transposed());
+            times.wait_us = shown.wait_us, times.send_us = shown.send_us, times.sent = true;
         }
         ++frames;
         update_heat(heat, now);
-        int cap = std::max(1, c.fps);
-        cap = heat.level == 2 ? std::min(cap, HOT_FPS) : heat.level == 1 ? std::min(cap, WARM_FPS) : cap;
+        const int cap = cap_at(heat.level);
         const prof::Turn turn = {now, frames, hud_draws ? uint32_t(hud_us / hud_draws) : 0u, cap, heat.level, heat.chip, heat.battery};
         if (prof::tick(game, turn)) {
             frames = 0, hud_draws = 0, hud_us = 0;
         }
-        int64_t frame_us = 1000000 / cap;
+        int64_t frame_us = cap ? 1000000 / cap : 0;
         if (still) {
             frame_us = std::max(frame_us, int64_t(c.still_rest_ms) * 1000);
         }
-        const int64_t end = esp_timer_get_time();
+        int64_t end = esp_timer_get_time();
+        if (c.on_turn) {
+            times.turn_us = uint32_t(end - now);
+            times.chip_c = heat.chip;
+            c.on_turn(c.ctx, game, times);
+            end = esp_timer_get_time();
+        }
         int64_t left = now + frame_us - end;
         if (left < MIN_REST_US && end - rested_at > REST_EVERY_US) {
             left = 1000;  // (now and then a rest all the same: the lower tasks on this core get a turn)
@@ -367,7 +398,11 @@ esp_err_t start(Game &game, const Board &board, const Config &config)
     R.started = true;  // (from here a failure is final: what started stays, and start() isn't run twice)
     R.game = &game, R.board = board, R.config = config;
     R.painter.style = config.hud_style;
-    ESP_LOGI(TAG, "starting on %s: the frame %dx%d, %d frames a second at most", board.name ? board.name : "a board", W, H, config.fps);
+    if (config.fps > 0) {
+        ESP_LOGI(TAG, "starting on %s: the frame %dx%d, %d frames a second at most", board.name ? board.name : "a board", W, H, config.fps);
+    } else {
+        ESP_LOGI(TAG, "starting on %s: the frame %dx%d, no cap on the frame rate", board.name ? board.name : "a board", W, H);
+    }
     lampwork::clock_us = [] {
         return int64_t(esp_timer_get_time());
     };

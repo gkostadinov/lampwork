@@ -144,8 +144,12 @@ bool tick(Game &game, const Turn &turn)
     game.profile(F.game, int(GAME));
     cpu_line(F.cpu, CPU);
     const char *eased = turn.heat == 2 ? " hot" : turn.heat == 1 ? " warm" : "";
-    int len = snprintf(F.line, LINE, "%.1f fps (cap %d%s), %.1f sent: send %.1f ms (worst %.1f), wait %.1f ms", double(float(turn.frames) / secs),
-                       turn.fps_cap, eased, double(float(ps.frames) / secs), double(ps.send_avg_us) / 1000, double(ps.send_worst_us) / 1000,
+    char cap[16] = "no cap";
+    if (turn.fps_cap > 0) {
+        snprintf(cap, sizeof cap, "cap %d", turn.fps_cap);
+    }
+    int len = snprintf(F.line, LINE, "%.1f fps (%s%s), %.1f sent: send %.1f ms (worst %.1f), wait %.1f ms", double(float(turn.frames) / secs), cap,
+                       eased, double(float(ps.frames) / secs), double(ps.send_avg_us) / 1000, double(ps.send_worst_us) / 1000,
                        double(ps.wait_avg_us) / 1000);
     if (ps.refresh_us && len > 0 && size_t(len) < LINE) {
         len += snprintf(F.line + len, LINE - size_t(len), ", refresh %.1f ms", double(ps.refresh_us) / 1000);

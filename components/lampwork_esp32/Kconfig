@@ -7,7 +7,7 @@ menu "Lampwork ESP32 runtime"
         help
             The game task's cap (Config::fps), paced by esp_timer. When a frame takes longer to send than one
             refresh (a 480 x 480 QSPI panel at 40 MHz), a panel sent behind its TE scan shows every other refresh:
-            30 frames a second at 60 Hz.
+            30 frames a second at 60 Hz. An app sets Config::fps to 0 for no cap (a bench).
 
     config LAMPWORK_ESP32_HEAT
         bool "Ease off when the chip is hot"

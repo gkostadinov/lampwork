@@ -76,9 +76,30 @@ inline uint16_t swap565(uint16_t c)
     return uint16_t(c << 8 | c >> 8);
 }
 
+// What one turn of the game task took, in microseconds (esp_timer), for Config::on_turn: a bench, or the app's own
+// profiling. Each part is timed on the game task as it happens; the frame's send is the sender's, timed on its task.
+struct TurnTimes {
+    int64_t start_us = 0;    // when the turn began (esp_timer_get_time())
+    uint32_t step_us = 0;    // Game::step()
+    uint32_t render_us = 0;  // Game::render() (0: a still turn, not rendered)
+    uint32_t hud_us = 0;     // the default HUD's draw (0: not drawn)
+    // Handing the frame to the sender: held up while the frame before was still going out (0: none handed over).
+    uint32_t wait_us = 0;
+    // The frame before's send to the panel, from waiting for the panel's scan to its last chunk out (0: none: no
+    // panel, no frame sent before, or one given up on a stalled link). Known once it is out, so reported a turn late.
+    uint32_t send_us = 0;
+    // The whole turn: the input, the hooks before this one, the step, the render, the sound, the save, the HUD, the
+    // frame handed over, the heat read and the profile line; not the rest that paces it.
+    uint32_t turn_us = 0;
+    bool sent = false;       // a frame was handed over (false: a still turn with nothing new)
+    float chip_c = -1000;    // the chip's temperature as last read, every 2 s (-1000: no sensor)
+};
+
 struct Config {
     // ---- Pace ----------------------------------------------------------------------------------------------------
-    int fps = CONFIG_LAMPWORK_ESP32_FPS;  // at most this many frames a second (esp_timer pacing, not RTOS ticks)
+    // At most this many frames a second (esp_timer pacing, not RTOS ticks). 0: no cap, every turn straight after the
+    // last (a bench). A turn that runs over its time still rests 1 ms every 100 ms, so the core's lower tasks run.
+    int fps = CONFIG_LAMPWORK_ESP32_FPS;
     // Ease off when hot: warm (70 C) at 20 frames a second, hot (73 C) at 15, back a step 4 C under each (marks in
     // Kconfig). Needs the chip's temperature sensor (SOC_TEMP_SENSOR_SUPPORTED) or Board::battery_c.
     bool heat = defaults::HEAT;
@@ -128,9 +149,9 @@ struct Config {
     // ---- The app's hooks (null: none) -----------------------------------------------------------------------------
     // All run on the game task, inside its frame time, in this order each turn: button_at (while input is made),
     // on_input, Game::step(), Game::render() (unless the frame is still), on_events, on_frame, then the sound, the
-    // save, the HUD and the frame sent. Keep them short. Its stack is in PSRAM, so never write flash from them (NVS,
-    // esp_partition, a file system: save() hands a copy to the store worker instead) and never hand a buffer on the
-    // stack to DMA.
+    // save, the HUD and the frame sent, and last on_turn. Keep them short. Its stack is in PSRAM, so never write flash
+    // from them (NVS, esp_partition, a file system: save() hands a copy to the store worker instead) and never hand a
+    // buffer on the stack to DMA.
     void *ctx = nullptr;  // handed to every hook (row_shade and row_hook too)
     // Where the app drew its own HUD buttons: the button at frame pixel (x, y), else -1 (null: the default HUD's, as
     // it last drew them). As a finger goes down and as it lifts. A finger that goes down on a button presses it
@@ -152,6 +173,10 @@ struct Config {
     // stays, kept with it). Returns true when the app's own HUD (row_hook's) changed, so that a still frame is sent
     // again.
     bool (*on_frame)(void *ctx, Game &game, uint16_t *frame, const Hud &hud) = nullptr;
+    // At the end of each turn, once its frame is handed to the sender: what the turn took (TurnTimes). Setting it
+    // also has the chip's temperature read every 2 s with heat easing and the profile line off. Its own time counts
+    // against the frame's, not in turn_us.
+    void (*on_turn)(void *ctx, Game &game, const TurnTimes &times) = nullptr;
 };
 
 // The speaker worker and its mixer (lampwork::Mixer), started ahead of everything else so its DMA buffers and its

@@ -44,7 +44,11 @@ esp_err_t start(const Board &board, const Config &config);
 void claim_internal(size_t reserve);
 bool drawn_internal();
 uint16_t *back();                 // the frame to draw into (game task)
-void show(bool transposed);       // hands it to the sender (game task)
+// What handing a frame over took (microseconds): the wait for the frame before to go out, and that frame's send.
+struct Shown {
+    uint32_t wait_us = 0, send_us = 0;  // (send_us 0: none sent before, given up, or no panel)
+};
+Shown show(bool transposed);      // hands it to the sender (game task)
 void take_stats(Stats *out);
 void brightness(int percent);
 // Where the frame sits on the panel (panel pixels) and how much it is enlarged: for the touch's frame pixels.
@@ -95,7 +99,7 @@ struct Turn {
     int64_t now;
     int frames;        // since the last line
     uint32_t hud_us;   // the default HUD's draw, on average since the last line (0: none drawn)
-    int fps_cap;       // the cap now (eased when hot)
+    int fps_cap;       // the cap now (eased when hot; 0: none)
     int heat;          // 0 cool, 1 warm, 2 hot
     float chip_c;      // (-1000: no sensor)
     float battery_c;   // (-1000: none)

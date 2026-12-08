@@ -96,9 +96,9 @@ The cores and priorities are in Kconfig. On a single-core chip, everything runs 
 `CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM` (see [Memory](#memory)).
 
 - **The game task** never writes flash. Its stack is in PSRAM, and while flash is written the cache is off. Saves
-  go to the store worker as copies. The app's hooks (`button_at`, `on_input`, `on_events`, `on_frame`) run on it,
-  inside its frame time: keep them short, never write flash from them (call `save()`), and never hand a stack
-  buffer to DMA. It owns the HUD: the hit tests read where the HUD last drew its buttons and rows on this task,
+  go to the store worker as copies. The app's hooks (`button_at`, `on_input`, `on_events`, `on_frame`, `on_turn`)
+  run on it, inside its frame time: keep them short, never write flash from them (call `save()`), and never hand a
+  stack buffer to DMA. It owns the HUD: the hit tests read where the HUD last drew its buttons and rows on this task,
   between draws, never on the input reader's.
 - **The speaker worker** runs above the sender on the same core. A mixed block is short, but a sender blending
   every chunk (a card over the whole screen) runs long enough to starve a lower task. It and the game task share
@@ -280,7 +280,7 @@ then fail.
 
 | Option | Default | |
 |---|---|---|
-| `LAMPWORK_ESP32_FPS` | 30 | frames a second at most |
+| `LAMPWORK_ESP32_FPS` | 30 | frames a second at most (`Config::fps` 0: no cap, see [Timing each turn](#timing-each-turn)) |
 | `LAMPWORK_ESP32_HEAT` | y | ease off when hot: |
 | `LAMPWORK_ESP32_WARM_C`, `WARM_FPS` | 70, 20 | - warm: 20 frames a second from 70 C |
 | `LAMPWORK_ESP32_HOT_C`, `HOT_FPS` | 73, 15 | - hot: 15 frames a second from 73 C |
@@ -310,6 +310,21 @@ Every 10 seconds the game task logs a line, which `profile_line()` also returns.
 - the game's own sections (`Game::profile()`).
 
 The cores' share needs `CONFIG_FREERTOS_USE_TRACE_FACILITY` and `CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS`.
+
+## Timing each turn
+
+`Config::on_turn` gets what each turn took, at its end on the game task (`TurnTimes`, in microseconds):
+
+- `Game::step()`, `Game::render()` (0 on a still turn) and the default HUD's draw;
+- the wait to hand the frame over while the frame before was still going out;
+- that frame before's send, from waiting for the panel's scan to its last chunk out. It is known once the frame is
+  out, so it comes a turn late, and is 0 without a panel;
+- the whole turn, all the game task did for the frame but its rest;
+- the chip's temperature as last read (every 2 s).
+
+With `Config::fps` at 0 there is no cap: each turn follows the last at once, and the turns' times say what the board
+can sustain. The task still rests 1 ms every 100 ms, so the lower tasks on its core run. Turn heat easing off
+(`Config::heat`) for that too, or a warm chip caps the rate at 20.
 
 ## The boot self-check
 

@@ -67,6 +67,9 @@ struct State {
     bool io_hooked = false;         // the IO's transfer-done callback is ours
     bool te_hooked = false;         // the TE pin's handler is in the GPIO service
     std::atomic<bool> busy{false};
+    // The last frame's send (0: given up). The sender writes it before it clears busy; show() reads it once busy is
+    // clear, before it hands the next frame over.
+    uint32_t last_send_us = 0;
     // The chunks' transfers, oldest first (the sender's own). The panel's IO finishes them in the order they were
     // queued, so each transfer-done is the oldest one's; a chunk is never filled while its transfer is in flight.
     bool in_flight[2] = {};
@@ -377,6 +380,7 @@ void sender(void *)
         }
         whole = whole && settle(0) && settle(1);  // (the frame is out when its last transfers are done)
         note_stall(!whole);
+        P.last_send_us = 0;
         if (whole) {
             const int64_t took = esp_timer_get_time() - began;
             taskENTER_CRITICAL(&P.lock);
@@ -384,6 +388,7 @@ void sender(void *)
             P.send_total += took;
             P.send_worst = std::max(P.send_worst, took);
             taskEXIT_CRITICAL(&P.lock);
+            P.last_send_us = uint32_t(took);
         }
         xSemaphoreGive(P.link);
         P.busy = false;
@@ -591,14 +596,15 @@ uint16_t *back()
     return P.render ? P.render : P.frame[P.back];
 }
 
-void show(bool transposed)
+Shown show(bool transposed)
 {
+    Shown out;
     if (!P.panel) {  // (no panel: the frames take turns, as they would going out)
         P.back ^= 1;
         taskENTER_CRITICAL(&P.lock);
         ++P.shown;
         taskEXIT_CRITICAL(&P.lock);
-        return;
+        return out;
     }
     if (P.render) {  // (frame[back] isn't the one going out: show() waited for the one before it)
         memcpy(P.frame[P.back], P.render, FRAME_BYTES);
@@ -612,11 +618,15 @@ void show(bool transposed)
     ++P.shown;
     P.wait_total += waited;
     taskEXIT_CRITICAL(&P.lock);
+    out.wait_us = uint32_t(waited);
+    out.send_us = P.last_send_us;  // (the frame before's: out, as busy is clear; said once)
+    P.last_send_us = 0;
     P.src = P.frame[P.back];
     P.src_transposed = transposed;
     P.back ^= 1;
     P.busy = true;
     xSemaphoreGive(P.job);
+    return out;
 }
 
 void take_stats(Stats *out)
