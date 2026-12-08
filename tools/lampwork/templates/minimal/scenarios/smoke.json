@@ -11,6 +11,7 @@
   "expect": [
     {"event": "EV_PICKUP", "count": 1, "by": "5s", "note": "the first lantern floats straight ahead"},
     {"at": "end", "hud": "score", "op": ">=", "value": 1},
+    {"at": "4s", "inspect": "speed", "op": ">", "value": 3, "note": "full ahead (the game's inspect() readout)"},
     {"event": "EV_POWER", "count": 1, "note": "the action is a burst of speed"},
     {"over": false}
   ]

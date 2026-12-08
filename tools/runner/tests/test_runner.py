@@ -164,7 +164,27 @@ class Smoke(unittest.TestCase):
                     self.assertEqual(pixel(panel, 2 * W, 2 * x, 2 * y), p)
                     self.assertEqual(pixel(panel, 2 * W, 2 * x + 1, 2 * y + 1), p)
         w, h, _ = read_png(self.out / self.report["sheet"])
-        self.assertEqual((w, h), (4 + 3 * (W + 4), 4 + 24 + 3 * (H + 13 + 4)))  # (a two-line header)
+        # (a two-line header, then each row of tiles with its time and the game's inspect() on one to three lines)
+        self.assertEqual(w, 4 + 3 * (W + 4))
+        self.assertIn(h, [4 + 24 + 3 * (H + 13 + 13 + 10 * k + 4) for k in range(3)])
+
+    def test_inspect(self) -> None:
+        r = self.report
+        end = r["end"]
+        self.assertRegex(end["inspect_text"], r"^x=-?\d+\.\d z=\d+\.\d speed=\d+\.\d gems=1 state=(ground|hop)$")
+        self.assertEqual(end["inspect"]["gems"], 1)
+        self.assertIsInstance(end["inspect"]["z"], (int, float))
+        self.assertGreater(end["inspect"]["z"], 10)
+        self.assertIn(end["inspect"]["state"], ("ground", "hop"))  # (a word stays words)
+        by_frame = {c["frame"]: c for c in r["captures"]}
+        self.assertEqual(by_frame[0]["inspect"]["speed"], 6)  # (full ahead)
+        self.assertEqual(by_frame[90]["inspect"]["speed"], 0)  # (let go at 3 s, and the hop)
+        self.assertEqual(by_frame[90]["inspect"]["state"], "hop")
+        self.assertEqual(list(by_frame[30]["inspect"]), ["x", "z", "speed", "gems", "state"])  # (in its order)
+        # printed under the first tile, in its own colour
+        w, h, rgb = read_png(self.out / r["sheet"])
+        under = [pixel(rgb, w, x, y) for y in range(4 + 24 + H + 13, 4 + 24 + H + 26) for x in range(4, 4 + W)]
+        self.assertIn((148, 223, 255), under)  # (0x96FF)
 
     def test_panel_differs_from_frame_by_the_hud(self) -> None:
         c = self.report["captures"][0]

@@ -259,6 +259,8 @@ def summary_run(r: Result, shown: Optional[str]) -> str:
     hud = _hud_line(r["hud"])
     if hud:
         lines.append("HUD at the end: " + hud + ".")
+    if r.get("inspect"):
+        lines.append(f"inspect() at the end: {r['inspect']}")
     if r.get("menu"):
         lines.append(f"A menu is open at the end: {json.dumps(r['menu'].get('title', ''), ensure_ascii=False)}.")
     if r["expect"] and not failed:
@@ -409,6 +411,10 @@ RUN_OUT = _output(
         "score": {"type": "number"},
         "progress": {"type": "number"},
         "hud": {"type": "object", "description": "the HUD at the end: the fields the game set"},
+        "inspect": {
+            "type": "string",
+            "description": "the game's inspect() readout at the end (key=value pairs; report.json has it per capture)",
+        },
         "menu": {"type": "object"},
         "events": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "EV_*: count"},
         "taps": {"type": "array"},

@@ -40,6 +40,10 @@ lampwork run --input "y=1@0s-4s; action@5s" --seconds 6 --capture every=0.5s
 lampwork check && lampwork check --full
 ```
 
+A game can say what its HUD doesn't show through `Game::inspect()`, a line of `key=value` pairs (`x=12.5 speed=4.1
+mode=climb`): a run records it with each capture and at the end, prints it under each picture on the contact sheet and
+in its summary, and a scenario's expectations test it (`{"at": "2s", "inspect": "speed", "op": ">", "value": 3}`).
+
 A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands
 as `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the
 project's `.gitignore`) holds the checkout's absolute path. Two builds of a project never share a build folder: the

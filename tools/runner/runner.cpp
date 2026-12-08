@@ -15,9 +15,11 @@
 // dies as it would have, so the command line can say where without a debugger.
 #include "runner.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(__unix__) || defined(__APPLE__)
@@ -76,7 +78,9 @@ constexpr size_t FIRST_FRAMES = 5;        // frames listed for each event and al
 constexpr int HASH_FLUSH = 30;            // frames.txt is flushed this often (a crash loses at most this many)
 constexpr int SHEET_TILES = 24;           // the most captures on the contact sheet
 constexpr int SHEET_LABEL = 13;           // the height of a line of words on it
+constexpr int SHEET_INSPECT = 3;          // the most lines of a game's inspect() under a tile
 constexpr uint16_t SHEET_BG = 0x18E4;     // its background
+constexpr int INSPECT_CAP = 256;          // the capacity Game::inspect() is given
 
 const char *const EVENT_NAMES[] = {
     "EV_PICKUP", "EV_HIT", "EV_LEVEL", "EV_OVER", "EV_POWER", "EV_WARN", "EV_SAVE", "EV_SPLASH",
@@ -362,6 +366,7 @@ struct Sample {
     bool name_null[2] = {false, false};
     bool has_menu = false, toast_shown = false;
     Menu menu;
+    std::string inspect;  // Game::inspect()'s readout
 };
 
 struct Capture : Sample {
@@ -815,6 +820,11 @@ void Run::sample(Game &g, int f, Sample *out) const
         out->menu = *m;
     }
     out->toast_shown = painter_.toast_shown();
+    char text[INSPECT_CAP];
+    text[0] = 0;
+    g.inspect(text, INSPECT_CAP);
+    text[INSPECT_CAP - 1] = 0;  // (one that left no end is cut there)
+    out->inspect = text;
 }
 
 bool Run::write_file(const std::string &name, const void *data, size_t n)
@@ -1106,8 +1116,9 @@ void Run::words_at(std::vector<uint16_t> *sheet, int sw, int x, int y, const std
     }
 }
 
-// The captures side by side (at most SHEET_TILES, spread over the run), each with its time under it, and a line
-// saying what was run on top. Words are drawn in the engine's font into a frame-sized scratch canvas and copied over.
+// The captures side by side (at most SHEET_TILES, spread over the run), each with its time under it and the game's
+// inspect() readout under that (wrapped, as many lines as the longest needs, up to SHEET_INSPECT), and a line saying
+// what was run on top. Words are drawn in the engine's font into a frame-sized scratch canvas and copied over.
 bool Run::write_sheet()
 {
     std::vector<const Capture *> tiles;
@@ -1117,10 +1128,17 @@ bool Run::write_sheet()
         tiles.push_back(&captures_[size_t(shown > 1 ? i * (n - 1) / (shown - 1) : 0)]);
     }
     constexpr int GAP = 4, HEAD = 14 + 10;  // (the head: two lines, wrapped)
-    constexpr uint16_t INK = 0xE71C, FAINT = 0x9CD3;
+    constexpr uint16_t INK = 0xE71C, FAINT = 0x9CD3, INSPECT_INK = 0x96FF;
+    int lines = 0;  // (the readout's lines under every tile)
+    for (const Capture *c : tiles) {
+        if (!c->inspect.empty()) {
+            lines = std::max(lines, text_lines(TEXT_SMALL, c->inspect.c_str(), W - 2, SHEET_INSPECT));
+        }
+    }
+    const int under = SHEET_LABEL + (lines ? SHEET_LABEL + (lines - 1) * text_pitch(TEXT_SMALL) : 0);
     const int cols = std::max(1, std::min(shown, int(ceil(sqrt(double(std::max(shown, 1)))))));
     const int rows = std::max(1, (shown + cols - 1) / cols);
-    const int sw = GAP + cols * (W + GAP), sh = GAP + HEAD + rows * (H + SHEET_LABEL + GAP);
+    const int sw = GAP + cols * (W + GAP), sh = GAP + HEAD + rows * (H + under + GAP);
     std::vector<uint16_t> sheet(size_t(sw) * size_t(sh), SHEET_BG);
 
     std::string head = std::string(info_.shown_title()) + " \xC2\xB7 seed " + std::to_string(s_.seed) + " \xC2\xB7 " +
@@ -1131,7 +1149,7 @@ bool Run::write_sheet()
     words_at(&sheet, sw, GAP, GAP, head, INK, 2);
     for (int i = 0; i < shown; ++i) {
         const Capture &c = *tiles[size_t(i)];
-        const int x = GAP + (i % cols) * (W + GAP), y = GAP + HEAD + (i / cols) * (H + SHEET_LABEL + GAP);
+        const int x = GAP + (i % cols) * (W + GAP), y = GAP + HEAD + (i / cols) * (H + under + GAP);
         for (int py = 0; py < H; ++py) {
             uint16_t *row = &sheet[size_t(y + py) * size_t(sw) + size_t(x)];
             for (int px = 0; px < W; ++px) {
@@ -1146,12 +1164,61 @@ bool Run::write_sheet()
             label += " \xC2\xB7 over";
         }
         words_at(&sheet, sw, x, y + H, label, c.over ? FAINT : INK);
+        if (lines && !c.inspect.empty()) {
+            words_at(&sheet, sw, x, y + H + SHEET_LABEL, c.inspect, INSPECT_INK, lines);
+        }
     }
     std::vector<uint8_t> rgb(size_t(sw) * size_t(sh) * 3);
     for (size_t i = 0; i < sheet.size(); ++i) {
         rgb888(sheet[i], &rgb[i * 3]);
     }
     return png_write(path("sheet.png"), rgb.data(), sw, sh, &error_);
+}
+
+// Game::inspect()'s readout as key=value pairs, in its order (a key given again: the last value, in the first's place;
+// words without "=" are left out).
+std::vector<std::pair<std::string, std::string>> inspected(const std::string &text)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    size_t i = 0;
+    while (i < text.size()) {
+        while (i < text.size() && isspace(static_cast<unsigned char>(text[i]))) {
+            ++i;
+        }
+        size_t end = i;
+        while (end < text.size() && !isspace(static_cast<unsigned char>(text[end]))) {
+            ++end;
+        }
+        const size_t eq = text.find('=', i);
+        if (eq != std::string::npos && eq > i && eq < end) {
+            std::string key = text.substr(i, eq - i), value = text.substr(eq + 1, end - eq - 1);
+            auto same = std::find_if(out.begin(), out.end(), [&](const auto & kv) {
+                return kv.first == key;
+            });
+            if (same != out.end()) {
+                same->second = std::move(value);
+            } else {
+                out.emplace_back(std::move(key), std::move(value));
+            }
+        }
+        i = end;
+    }
+    return out;
+}
+
+// A readout's value: a number when it is one written in decimal ("4.1", "-3", "2e3"), else its words.
+void inspect_value(Json &j, const std::string &key, const std::string &v)
+{
+    char *end = nullptr;
+    const double d = v.empty() ? 0 : strtod(v.c_str(), &end);
+    const bool decimal = !v.empty() && end == v.c_str() + v.size() && isfinite(d) &&
+                         v.find_first_not_of("+-.0123456789eE") == std::string::npos;
+    if (decimal) {
+        j.key(key.c_str());
+        j.number(d, 10);
+    } else {
+        j.field(key.c_str(), v);
+    }
 }
 
 // A meter's name: its words, or null when the game gave nullptr.
@@ -1251,6 +1318,12 @@ void Run::write_sample(Json &j, const Sample &s) const
     j.field("subtitle", words(h.subtitle));
     j.end_object();
     j.field("toast_shown", s.toast_shown);
+    j.field("inspect_text", s.inspect);
+    j.begin_object("inspect");
+    for (const auto &kv : inspected(s.inspect)) {
+        inspect_value(j, kv.first, kv.second);
+    }
+    j.end_object();
     if (s.has_menu) {
         const Menu &m = s.menu;
         j.begin_object("menu");

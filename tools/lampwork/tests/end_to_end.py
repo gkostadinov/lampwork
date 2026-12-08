@@ -68,6 +68,7 @@ def steps(root: Path) -> List[str]:
     r, took = lampwork("run", "smoke", "--project", project)
     expect(r["ok"] and r["expect_ok"] and r["frames_run"] > 0, "the smoke scenario's expectations hold", r)
     expect((Path(project) / r["sheet"]).is_file(), "the run made a contact sheet", r)
+    expect("speed=" in r.get("inspect", ""), "the run's summary has the game's inspect() readout", r)
     done.append(f"run smoke: {len(r['expect'])} expectations held, score {r['score']} ({took:.1f} s)")
 
     r, took = lampwork("run", "--input", "y=1@0s-2s; x=0.5@1s-2s; action@2s", "--seconds", "3", "--project", project)

@@ -3,6 +3,7 @@
 
     {"at": "end", "hud": "score", "op": ">", "value": 0}   a HUD field at a time ("end", the default, or a time)
     {"at": "3s", "menu": "open", "value": true}             the game's menu card (open, title, rows.0.row, ...)
+    {"at": "2s", "inspect": "speed", "op": ">", "value": 3}  a value of the game's inspect() readout at a time
     {"event": "EV_PICKUP", "op": ">=", "count": 1}          how often an event happened ("pickup" works too)
     {"event": "pickup", "count": 10, "by": "55s"}           ... from the start up to a time
     {"over": false}                                         whether the game ended ({"over": true, "by": "30s"})
@@ -12,6 +13,11 @@ Fields are dotted paths ("buttons.0.label"); report.json names them all. ops: ==
 in text, or an item in a list). The op is == by default, and >= for an event's count (so {"event": "pickup", "count":
 3} means at least 3). A list compared with a number is compared by its length. "note" is shown with the result: say
 why it matters.
+
+inspect is the game's own readout of what the HUD doesn't show (lampwork.h's Game::inspect): key=value pairs such as
+"x=12.5 speed=4.1 mode=climb", each value a number when written as one, else its words. report.json keeps it with each
+capture and at the end ("inspect", and the line as written in "inspect_text"), and the contact sheet prints it under
+each picture.
 """
 
 from __future__ import annotations
@@ -25,7 +31,7 @@ from .scenario import END, FPS, parse_time
 from .util import UsageError
 
 OPS = ("==", "!=", "<", "<=", ">", ">=", "contains")
-KINDS = ("hud", "menu", "event", "over", "report")
+KINDS = ("hud", "menu", "inspect", "event", "over", "report")
 EVENTS = (
     "EV_PICKUP",
     "EV_HIT",
@@ -96,9 +102,9 @@ def parse(entries: Any, where: str, frames: int, dropped: Optional[List[str]] = 
         if not isinstance(note, str):
             raise UsageError(f"{w}.note: text")
         x: Dict[str, Any] = {"kind": kind, "op": op, "note": note, "frame": None, "by": None}
-        if kind in ("hud", "menu", "report"):
+        if kind in ("hud", "menu", "inspect", "report"):
             if not isinstance(e[kind], str) or not e[kind]:
-                raise UsageError(f'{w}.{kind}: a field\'s name, e.g. "score"')
+                raise UsageError(f'{w}.{kind}: a field\'s name, e.g. "{"speed" if kind == "inspect" else "score"}"')
             if "value" not in e:
                 raise UsageError(f"{w}: give the value to compare with")
             x["path"], x["value"] = e[kind], e["value"]
@@ -262,7 +268,7 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
             r["note"] = x["note"]
         kind = x["kind"]
         try:
-            if kind in ("hud", "menu"):
+            if kind in ("hud", "menu", "inspect"):
                 sample = _sample(report, x["frame"])
                 if sample is None:
                     ran = report.get("frames_run", 0)
@@ -272,6 +278,10 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
                 r["frame"] = sample.get("frame")
                 if kind == "menu" and "menu" not in sample:
                     raise LookupError("the game has no menu (Game::menu() returns nullptr)")
+                if kind == "inspect" and "inspect" not in sample:
+                    raise LookupError("the run's report has no inspect() readout: build the game again, then run it")
+                if kind == "inspect" and not sample.get("inspect_text"):
+                    raise LookupError("the game's inspect() wrote nothing then (lampwork.h: Game::inspect)")
                 r["actual"] = dig(sample.get(kind, {}), x["path"])
             elif kind == "report":
                 r["actual"] = dig(report, x["path"])

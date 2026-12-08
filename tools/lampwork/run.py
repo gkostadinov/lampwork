@@ -349,6 +349,8 @@ def summary(project: Project, played: Played, plan: scenario.Plan) -> Dict[str, 
     out["over"], out["ending"] = r["over"], r["ending"]
     out["score"], out["progress"] = r["score"], r["progress"]
     out["hud"] = hud_shown(r["end"]["hud"])
+    if r["end"].get("inspect_text"):
+        out["inspect"] = r["end"]["inspect_text"]
     menu = r["end"].get("menu")
     if menu and menu.get("open"):
         out["menu"] = menu
@@ -472,6 +474,8 @@ def format_result(r: Dict[str, Any]) -> str:
     hud = {k: v for k, v in r["hud"].items() if k not in ("score", "buttons")}
     if hud:
         lines.append("  hud: " + ", ".join(f"{k} {json.dumps(v, ensure_ascii=False)}" for k, v in hud.items()))
+    if r.get("inspect"):
+        lines.append(f"  inspect: {r['inspect']}")
     if r["events"]:
         lines.append("  events: " + ", ".join(f"{k} x{v}" for k, v in r["events"].items()))
     if r["expect"]:

@@ -293,6 +293,17 @@ public:
             out[0] = 0;
         }
     }
+    // A developer's readout of state the HUD doesn't show, for tools: space-separated key=value pairs, each value a
+    // number or a word, e.g. "x=12.5 z=-3.0 speed=4.1 stars=2 mode=climb" (at most capacity bytes with its end). The
+    // runner records it with each capture and at the end of a run, prints it under the contact sheet's tiles, and a
+    // scenario's expectations can test it ({"inspect": "speed", "op": ">", "value": 3, "at": "2s"}). Called between
+    // frames; a host need not call it.
+    virtual void inspect(char *out, int capacity) const
+    {
+        if (capacity > 0) {
+            out[0] = 0;
+        }
+    }
     bool over() const
     {
         return over_;

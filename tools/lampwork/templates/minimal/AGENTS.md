@@ -21,6 +21,10 @@ Add `--json` to any command for its result as JSON (`lampwork docs --page cli` l
 write a scenario in `scenarios/` whose `"expect"` entries say what must happen (`lampwork docs --page scenarios`), run
 it, and look at its sheet. A game is done when `lampwork check` passes.
 
+`inspect()` is the game's readout of what the HUD doesn't show (`x=12.5 speed=4.1 mode=climb`): keep it up to date
+with what you are working on. Each capture's is printed under its picture on the sheet and kept in report.json, and
+expectations test it: `{"at": "4s", "inspect": "speed", "op": ">", "value": 3}`.
+
 With an MCP client, this folder's `.mcp.json` starts `lampwork mcp`, which offers the same commands as tools:
 `lampwork_build`, `lampwork_run` (it returns the contact sheet as an image), `lampwork_check` and `lampwork_docs`.
 `.mcp.json` holds this machine's path to the checkout, so it isn't committed (`.gitignore`); elsewhere write one:

@@ -2,7 +2,7 @@
 // The runner's test game, small but real: a red box driven over rolling grass under the engine's sky, picking up gems.
 // It uses every part of the HUD the runner reports: a score that rises with each gem (EV_PICKUP), a fuel meter, a
 // status line, a message per gem, a Menu button whose card has two rows (Resume, Reset score), and a save of the
-// score. The title demo and the bot drive themselves to the gems; a played run ends when the fuel runs out.
+// score; and inspect() says where the box is, how fast it goes and whether it is in the air. The title demo and the bot drive themselves to the gems; a played run ends when the fuel runs out.
 //
 // Controls: x steers, y drives forward and back, the action hops. Debug ops: 1 sets the score to arg, 2 the fuel to
 // arg percent, 3 turns on faults (arg, FAULT_* bits) for the runner's warnings to catch.
@@ -55,7 +55,7 @@ public:
         demo_ = demo, over_ = false, score_ = 0, events_ = 0;
         ground_.init(CELL, height, nullptr);
         sky_.make_clouds(seed, 6);
-        x_ = 0, z_ = 0, hop_ = 0, vy_ = 0, fuel_ = 1, time_ = 0;
+        x_ = 0, z_ = 0, hop_ = 0, vy_ = 0, fuel_ = 1, time_ = 0, speed_ = 0;
         picked_ = 0, low_said_ = false, faults_ = 0, steps_ = 0;
         toast_[0] = 0, toast_seq_ = 0;
         menu_ = Menu();
@@ -110,6 +110,7 @@ public:
         }
         x_ += sx * SPEED * dt;
         z_ += sz * SPEED * dt;
+        speed_ = sqrtf(sx * sx + sz * sz) * SPEED;
         // a hop on the action
         if (in.action && hop_ <= 0) {
             vy_ = HOP;
@@ -232,6 +233,12 @@ public:
         score_ = score;
         return true;
     }
+    // What the HUD doesn't show, for the tools: key=value pairs, numbers or words.
+    void inspect(char *out, int capacity) const override
+    {
+        snprintf(out, size_t(capacity), "x=%.1f z=%.1f speed=%.1f gems=%d state=%s", double(x_), double(z_), double(speed_), picked_,
+                 hop_ > 0 ? "hop" : "ground");
+    }
     int progress() const override
     {
         return picked_ * 100 < 1000 ? picked_ * 100 : 1000;
@@ -331,6 +338,7 @@ private:
     SkyStyle style_;
     Light light_;
     float x_ = 0, z_ = 0, hop_ = 0, vy_ = 0, fuel_ = 1, time_ = 0;
+    float speed_ = 0;  // m/s, this step's
     float gem_x_[GEMS] = {}, gem_z_[GEMS] = {};
     int picked_ = 0;
     bool low_said_ = false;
