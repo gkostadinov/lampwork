@@ -24,6 +24,7 @@ tools/lampwork/             the lampwork command and its MCP server (Python 3.9 
 tools/runner/               the headless runner and the SDL2 player a game is built with (lampwork_game.h)
 tools/media/                make_media.py: the pictures in docs/media, from the engine's own frames
 tools/quality/              the astyle and ruff settings the hooks use
+tools/ci/                   esp_idf_build.sh: an ESP-IDF build of a project here, checked by idf_check.py
 cmake/LampworkGame.cmake    lampwork_add_game()
 bin/                        lampwork and lampwork.cmd, the command's launchers
 docs/, skills/, llms.txt    the docs, the Agent Skill for making games, the index for language models
@@ -49,7 +50,10 @@ ruff check --config tools/quality/ruff.toml tools
   also build `examples/esp32/games` and `examples/esp32/bench` with ESP-IDF 6.2 or later, each from a fresh build
   directory, with `LDGEN_CHECK_MAPPING=1` in the environment. Their READMEs give the commands. Then ldgen stops on a
   mapping entry it cannot find, such as an object renamed away from `iram.lf.in`. Expect no warnings in Lampwork's
-  sources, and the engine's hot objects in `.iram0.text` in the map file.
+  sources, and the engine's hot objects in `.iram0.text` in the map file. `tools/ci/esp_idf_build.sh` makes such a
+  build and checks both, with ESP-IDF's environment set up:
+  `tools/ci/esp_idf_build.sh --all-hot examples/esp32/games esp32s31 build/games-esp32s31` (more options after the
+  build folder go to `idf.py`, such as the installer's `-D SDKCONFIG_DEFAULTS=...`).
 - Never flash a board. Never run `idf.py flash` on the ESP-Mosaico: it writes over the board's bootloader and
   partition table. Build, say what was built, and leave installing it to the owner.
 
