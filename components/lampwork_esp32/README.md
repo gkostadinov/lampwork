@@ -348,8 +348,10 @@ The game never waits for it. A frame is drawn over only once the one after it is
 frame was shown is whole; one that a newer frame overtook is made again, three times at most (then
 `ESP_ERR_TIMEOUT`, and `out` may mix two frames' rows). The game task's part is a store and a memory fence a frame;
 the copy (115,200 bytes out of PSRAM, strided when the frame is transposed) is the caller's, on its own task. With
-no panel and the frame drawn in internal RAM there is nothing kept to copy (`ESP_ERR_NOT_SUPPORTED`); before the
-first frame, `ESP_ERR_INVALID_STATE`. An app that never calls it pays only that store and fence.
+no panel and the game drawing into the internal frame (`Config::internal_frame` claimed it; see [Memory](#memory)),
+which is then never copied out, there is nothing kept to copy (`ESP_ERR_NOT_SUPPORTED`). On a chip without PSRAM the
+frames themselves are in internal RAM, and are copied as usual. Before the first frame, `ESP_ERR_INVALID_STATE`. An
+app that never calls it pays only that store and fence.
 
 ## The boot self-check
 

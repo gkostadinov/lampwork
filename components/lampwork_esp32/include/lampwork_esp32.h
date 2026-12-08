@@ -252,7 +252,8 @@ uint32_t frames_shown();
 // the copy (115,200 bytes out of PSRAM at 240 x 240, strided when transposed) is the caller's.
 // ESP_OK; ESP_ERR_TIMEOUT: each copy was overtaken (out holds the last, which may mix two frames' rows);
 // ESP_ERR_INVALID_STATE: no frame shown yet, or no runtime; ESP_ERR_NOT_SUPPORTED: no panel and the game drawing into
-// internal RAM (its frames are never copied out); ESP_ERR_INVALID_ARG: out is null. Any task.
+// the runtime's internal frame (Config::internal_frame claimed it), which is then never copied out (with no PSRAM,
+// the frames themselves are in internal RAM and are copied as usual); ESP_ERR_INVALID_ARG: out is null. Any task.
 esp_err_t copy_shown_frame(uint16_t *out);
 
 // The latest profile line (Kconfig's period, 10 s unless changed): frame rate, the game's own sections, per-core

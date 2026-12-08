@@ -617,7 +617,7 @@ Shown show(bool transposed)
 {
     Shown out;
     if (!P.panel) {  // (no panel: the frames take turns, as they would going out)
-        if (!P.render) {  // (drawn into internal RAM, never copied out: nothing is kept for copy_shown())
+        if (!P.render) {  // (else drawn into the internal frame, never copied out: nothing kept for copy_shown())
             mark_shown(P.back, transposed);
         }
         P.back ^= 1;

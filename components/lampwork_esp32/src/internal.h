@@ -50,7 +50,7 @@ struct Shown {
 };
 Shown show(bool transposed);      // hands it to the sender (game task)
 // The frame shown last, as the game drew it, copied into out (W x H, row by row), retried while the game moves on to
-// the next (any task: copy_shown_frame()). None with no panel and the frame drawn in internal RAM.
+// the next (any task: copy_shown_frame()). None with no panel and the game drawing into the internal frame (render).
 esp_err_t copy_shown(uint16_t *out);
 void take_stats(Stats *out);
 void brightness(int percent);
