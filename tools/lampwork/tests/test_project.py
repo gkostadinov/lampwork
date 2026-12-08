@@ -159,7 +159,9 @@ class New(unittest.TestCase):
         self.assertEqual((root / recorded).resolve(), CHECKOUT.resolve())
         for f in r["files"]:
             if f != ".mcp.json":
-                self.assertNotIn(str(CHECKOUT.resolve()), (root / f).read_text(encoding="utf-8"), f)
+                # (the relative path itself may end in the checkout's absolute path when it climbs to the root)
+                text = (root / f).read_text(encoding="utf-8").replace(recorded, "")
+                self.assertNotIn(str(CHECKOUT.resolve()), text, f)
         self.assertNotIn("boat on a lake at dusk", (root / "README.md").read_text(encoding="utf-8"))
         self.assertIn("(write this)", (root / "README.md").read_text(encoding="utf-8"))
 
