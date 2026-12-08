@@ -26,6 +26,10 @@ CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESP_IRIS_TRANSPORT_USB=y
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+# The chip's other USB, the USB Serial/JTAG peripheral, off, as in Ridgeback: the USB-C port is the high-speed OTG's,
+# and the peripheral's D- pad (GPIO33) is also the camera module's D2. ESP-IDF leaves it on once its driver is in the
+# build, and ESP-Iris brings the driver in. (Without ESP-Iris the board's builds have no such option: it stays off.)
+CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=n
 # The installer and its Gateway know an ESP-Iris board on USB by "ESP-Iris" in this name: keep it, add the app's.
 CONFIG_ESP_IRIS_USB_PRODUCT="ESP-Iris Mosaico Lampwork"
 CONFIG_TINYUSB_CDC_COUNT=2
@@ -55,7 +59,10 @@ CONFIG_ESP_IRIS_MEDIA_BUFFER_PSRAM=y
 CONFIG_ESP_IRIS_LOG_RING_BYTES=4096
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 CONFIG_ESP_IRIS_LOG_RING_STORAGE_PSRAM=y
-# Wi-Fi's static receive buffers (1.6 KB of internal RAM each) and its block-ack window, as Ridgeback has them.
+# Wi-Fi's static receive buffers (1.6 KB of internal RAM each) and its block-ack window, as Ridgeback has them. The
+# rest of Wi-Fi's internal RAM is as in Ridgeback too: its IRAM options at ESP-IDF's defaults (on) in both. (Ridgeback
+# also sets WIFI_RMT_STATIC_RX_BUFFER_NUM and WIFI_RMT_RX_BA_WIN, and its WIFI_RMT_IRAM_OPT options come out off:
+# those are for a Wi-Fi chip on the far side of a link, esp_wifi_remote, and change nothing on the S31's own radio.)
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=2
 CONFIG_ESP_WIFI_RX_BA_WIN=2
 

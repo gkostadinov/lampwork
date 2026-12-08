@@ -19,6 +19,12 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
+# The USB Serial/JTAG peripheral stays off with no setting here: the board's USB-C port is the chip's high-speed OTG
+# USB, not this peripheral (whose D- pad, GPIO33, is also the camera module's D2), and the console is on UART0. Its
+# option (USJ_ENABLE_USB_SERIAL_JTAG) exists only in a build with its driver, and without the option ESP-IDF's startup
+# turns the peripheral's clock off. A build that brings the driver in sets the option to n itself: ESP-Iris brings
+# it, and the installer's settings (boards/lampwork_mosaico_iris/sdkconfig.defaults) do, as Ridgeback does.
+
 # Speed over size (-O2): the engine's inner loops are what the board spends its time in.
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 

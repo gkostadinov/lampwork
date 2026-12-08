@@ -55,7 +55,10 @@ default.
 The settings (`sdkconfig.defaults`): 16 MB of QIO flash, PSRAM at 250 MHz with the code run from it (XIP),
 `malloc()` trying PSRAM first, `-O2`, the FreeRTOS run-time stats for the profile line, a 100 Hz tick (the runtime
 paces with esp_timer, never with ticks) and the panel's TE output. The BSP's LVGL adapter stays on, because the
-BSP's display sources don't build without it. Lampwork never starts LVGL, and the linker drops it.
+BSP's display sources don't build without it. Lampwork never starts LVGL, and the linker drops it. The chip's USB
+Serial/JTAG peripheral stays off (the USB-C port is the chip's high-speed USB, the peripheral's D- pad is the camera
+module's D2, and the console is on UART0): ESP-IDF's startup turns it off in a build without its driver, and a build
+with ESP-Iris, which brings the driver in, sets `USJ_ENABLE_USB_SERIAL_JTAG` to n (`lampwork_mosaico_iris`).
 
 The partition table (`partitions.csv`) is the board's own firmware's. An app goes in `main_app` (0xdf0000 bytes, about
 14 MB, at 0x210000) and keeps its saves in `nvs`; the other partitions are the board's. Copy `partitions.csv` into

@@ -192,6 +192,19 @@ internal RAM (DIRAM) and 780,544 bytes of image. Most of that internal RAM is Wi
 libnet80211 about 4 KB each, much of it code that ESP-IDF keeps in IRAM for speed (`ESP_WIFI_IRAM_OPT` and
 `ESP_WIFI_RX_IRAM_OPT`, on by default and in Ridgeback). TinyUSB and ESP-Iris take about 3 KB each.
 
+Every setting here that takes internal RAM is as in Ridgeback: Wi-Fi's static receive buffers, block-ack window and
+IRAM options, and ESP-Iris's buffers in PSRAM. Ridgeback's built configuration differs in the `WIFI_RMT_` options
+(`WIFI_RMT_IRAM_OPT` and `WIFI_RMT_RX_IRAM_OPT` off, fewer `WIFI_RMT_` receive buffers): those configure a Wi-Fi chip
+on the far side of a link (`esp_wifi_remote`) and change nothing on the S31's own radio, so they aren't copied. Both
+turn the chip's USB Serial/JTAG peripheral off (`USJ_ENABLE_USB_SERIAL_JTAG`), which ESP-IDF leaves on once ESP-Iris
+brings its driver into the build; the first board run had it on.
+
+On the board, with this component in the games example and the bench, internal RAM's largest free block after
+`start()` was 143,360 and 139,264 bytes: short of the internal frame and the runtime's default reserve (115,200 +
+32,768 = 147,968 bytes), so both drew into PSRAM. (Ridgeback asks for its internal frame as its panel starts, after
+Wi-Fi as here, and leaves no reserve.) `Config::internal_reserve` (Kconfig `LAMPWORK_ESP32_INTERNAL_FRAME_RESERVE`)
+is the app's to lower; the log's `lw_present: drawn in ...` line says where the frame went.
+
 ## Not covered
 
 - Screenshots and mirroring of the display through ESP-Iris (the Gateway's screen view).
