@@ -121,6 +121,17 @@ class Evaluate(unittest.TestCase):
             expect.parse([{"inspect": "", "value": 1}], "t", 300)
         self.assertIn('e.g. "speed"', str(e.exception))
 
+    def test_inspect_keys_with_dots_and_a_cut_readout(self):
+        end = {"frame": 299, "hud": {}, "inspect_text": "pos.x=1.5 k=1", "inspect": {"pos.x": 1.5, "k": 1}}
+        dotted = check([{"inspect": "pos.x", "value": 1.5}], report={**REPORT, "end": end})[0]
+        self.assertTrue(dotted["ok"], dotted)
+        cut = {**end, "inspect_cut": True}
+        lost = check([{"inspect": "tail", "value": 9}], report={**REPORT, "end": cut})[0]
+        self.assertFalse(lost["ok"])
+        self.assertIn("cut there (inspect_cut)", lost["detail"])
+        whole = check([{"inspect": "tail", "value": 9}], report={**REPORT, "end": end})[0]
+        self.assertNotIn("inspect_cut", whole["detail"])
+
     def test_menu(self):
         r = check([{"menu": "title", "value": "Paused"}, {"menu": "rows.0.row", "value": "Resume"}])
         self.assertTrue(all(x["ok"] for x in r), r)

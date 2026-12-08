@@ -45,6 +45,8 @@ enum : uint32_t {
     FAULT_ALLOC = 8,        // step() allocates
     FAULT_STILL = 16,       // still() says so while the frame moves
     FAULT_CRASH = 32,       // step() writes through a bad pointer
+    FAULT_LOCAL_NAME = 64,  // Hud::meter_name in a buffer local to hud(), gone when it returns
+    FAULT_LONG_INSPECT = 128,  // inspect() writes more than it has room for
 };
 
 float height(void *, float x, float z)
@@ -209,6 +211,12 @@ public:
         if (faults_ & FAULT_NAME) {
             out->meter_name = names_[steps_ & 1];
         }
+        if (faults_ & FAULT_LOCAL_NAME) {
+            char name[8];
+            snprintf(name, sizeof name, "Fuel %d", int(fuel_ * 9));
+            char *volatile at = name;  // (through a volatile, so that no compiler warns of the mistake made on purpose)
+            out->meter_name = at;
+        }
     }
 
     const char *ending() const override
@@ -246,6 +254,13 @@ public:
     // What the HUD doesn't show, for the tools: key=value pairs, numbers or words.
     void inspect(char *out, int capacity) const override
     {
+        if (faults_ & FAULT_LONG_INSPECT) {  // k0=1234 to k59=1234: 530 characters, so 256 bytes end it at "k29="
+            int n = 0;
+            for (int k = 0; k < 60 && n < capacity; ++k) {
+                n += snprintf(out + n, size_t(capacity - n), "k%d=1234 ", k);
+            }
+            return;
+        }
         snprintf(out, size_t(capacity), "x=%.1f z=%.1f speed=%.1f gems=%d state=%s", double(x_), double(z_), double(speed_), picked_,
                  hop_ > 0 ? "hop" : "ground");
     }

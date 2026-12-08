@@ -215,7 +215,10 @@ class Smoke(unittest.TestCase):
 
     def test_draw_counters_and_board_estimate(self) -> None:
         d = self.report["draw"]
-        self.assertTrue(d["counted"])
+        if not d["counted"]:  # (built with -DLAMPWORK_STATS=OFF: no counters, so no estimate)
+            self.assertIn("LAMPWORK_STATS", d["note"])
+            self.assertEqual(set(d), {"counted", "note"})
+            return
         names = [
             "polys", "poly_px", "tints", "tint_px", "rows", "glows", "glow_px", "lines", "line_px", "puffs",
             "puff_px", "sky_px", "outline_px", "meshes", "verts", "views", "items",
@@ -289,7 +292,10 @@ class Runs(unittest.TestCase):
         r, _ = played(self, "demo", "mode demo\nframes 40s\ncapture every 10s\n")
         self.assertEqual(r["frames_run"], 1200)
         self.assertFalse(r["over"]["over"])
-        self.assertGreaterEqual(r["events"]["EV_PICKUP"]["count"], 3)
+        pickup = r["events"]["EV_PICKUP"]
+        self.assertGreaterEqual(pickup["count"], 3)
+        self.assertEqual(len(pickup["first"]), pickup["count"])  # (every frame it happened in, up to 1000)
+        self.assertEqual(pickup["first"], sorted(set(pickup["first"])))
         self.assertEqual(len(r["captures"]), 4)
 
     def test_over_stops_the_run(self) -> None:
@@ -309,8 +315,13 @@ class Runs(unittest.TestCase):
     def test_frames_over_the_board_budget(self) -> None:
         proc, out = play("heavy", "frames 3s\ndebug 30 4 2\ndebug 60 4 0\ndebug 80 4 3\n")
         self.assertEqual(proc.returncode, 0, proc.stderr)
+        d = json.loads((out / "report.json").read_text(encoding="utf-8"))["draw"]
+        if not d["counted"]:  # (built without the counters: no estimate, and the summary says none)
+            self.assertNotIn("board estimate", proc.stdout)
+            self.assertNotIn("board", d)
+            return
         self.assertRegex(proc.stdout, r"board estimate p95 \d+\.\d ms of 33")
-        b = json.loads((out / "report.json").read_text(encoding="utf-8"))["draw"]["board"]
+        b = d["board"]
         self.assertEqual(b["over"], 40)  # (the ground drawn three times from frame 30, four times from 80)
         self.assertEqual(b["over_ranges"], [[30, 59], [80, 89]])
         self.assertTrue(80 <= b["worst_frame"] <= 89)
@@ -362,6 +373,25 @@ class Runs(unittest.TestCase):
         self.assertEqual(step["rest"]["last"], 59)
         self.assertEqual(r["allocations"]["render"]["rest"]["count"], 0)
         self.assertIsNone(r["allocations"]["render"]["rest"]["last"])
+
+    def test_a_meter_name_on_hud_s_own_stack(self) -> None:
+        r, out = played(self, "local_name", "frames 1s\nhold 0 end y=1\ndebug 0 3 64\ncapture 0.5s\n")
+        (w,) = [w for w in r["warnings"] if w["kind"] == "hud_name_dangling"]
+        self.assertEqual(w["frame"], 0)
+        self.assertIn("Hud::meter_name", w["detail"])
+        self.assertEqual(r["captures"][0]["hud"]["meter_name"], "?")  # (put right before anything read it)
+        self.assertEqual(r["end"]["hud"]["meter_name"], "?")
+
+    def test_a_long_inspect_is_said_to_be_cut(self) -> None:
+        r, _ = played(self, "long_inspect", "frames 1s\ndebug 0 3 128\n")
+        end = r["end"]
+        self.assertTrue(end["inspect_cut"])
+        self.assertEqual(len(end["inspect_text"]), 255)
+        self.assertTrue(end["inspect_text"].endswith(" k28=1234 k29="))
+        self.assertEqual(end["inspect"]["k28"], 1234)
+        self.assertNotIn("k29", end["inspect"])  # (the word the cut ran into, which may be short, is left out)
+        short, _ = played(self, "short_inspect", "frames 2\n")
+        self.assertFalse(short["end"]["inspect_cut"])
 
     def test_where_the_first_late_allocation_came_from(self) -> None:
         r, _ = played(self, "alloc_where", "frames 2s\ndebug 0 3 8\n")

@@ -351,6 +351,8 @@ def summary(project: Project, played: Played, plan: scenario.Plan) -> Dict[str, 
     out["hud"] = hud_shown(r["end"]["hud"])
     if r["end"].get("inspect_text"):
         out["inspect"] = r["end"]["inspect_text"]
+        if r["end"].get("inspect_cut"):
+            out["inspect_cut"] = True
     menu = r["end"].get("menu")
     if menu and menu.get("open"):
         out["menu"] = menu

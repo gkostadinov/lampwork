@@ -18,7 +18,8 @@ why it matters. {"report": "draw.board_ms.p95", "op": "<", "value": 30} holds a 
 inspect is the game's own readout of what the HUD doesn't show (lampwork.h's Game::inspect): key=value pairs such as
 "x=12.5 speed=4.1 mode=climb", each value a number when written as one, else its words. report.json keeps it with each
 capture and at the end ("inspect", and the line as written in "inspect_text"), and the contact sheet prints it under
-each picture.
+each picture. A key may have dots in it ("pos.x"): the whole key is looked for first. The runner gives inspect() 256
+bytes: a longer readout is cut there ("inspect_cut": true), and the pairs after the cut are lost.
 """
 
 from __future__ import annotations
@@ -268,6 +269,7 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
         if x["note"]:
             r["note"] = x["note"]
         kind = x["kind"]
+        sample: Optional[dict] = None
         try:
             if kind in ("hud", "menu", "inspect"):
                 sample = _sample(report, x["frame"])
@@ -283,7 +285,11 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
                     raise LookupError("the run's report has no inspect() readout: build the game again, then run it")
                 if kind == "inspect" and not sample.get("inspect_text"):
                     raise LookupError("the game's inspect() wrote nothing then (lampwork.h: Game::inspect)")
-                r["actual"] = dig(sample.get(kind, {}), x["path"])
+                fields = sample.get(kind, {})
+                if kind == "inspect" and x["path"] in fields:  # (a key with dots in it: "pos.x")
+                    r["actual"] = fields[x["path"]]
+                else:
+                    r["actual"] = dig(fields, x["path"])
             elif kind == "report":
                 r["actual"] = dig(report, x["path"])
             elif kind == "event":
@@ -308,6 +314,11 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
         except Missing as e:
             e.where = f"{kind}.{e.where}" if e.where else kind
             r["detail"] = f"{x['label']}: {e}"
+            if kind == "inspect" and sample and sample.get("inspect_cut"):
+                r["detail"] += (
+                    "; the readout filled inspect()'s 256 bytes and was cut there (inspect_cut): put the keys that "
+                    "matter first, or shorten it"
+                )
         except KeyError as e:
             r["detail"] = f"{x['label']}: no field {e.args[0]!r} in {kind} (see report.json for the names)"
         except LookupError as e:

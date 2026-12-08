@@ -71,6 +71,7 @@ WARNING_FIX = {
     "hud_range": "Hud meters (meter, meter2, cargo and the 0..1 sound levels) must stay in 0..1: clamp them in hud()",
     "hud_name_null": 'Hud::meter_name and meter2_name must be "" when there is none, never nullptr',
     "meter_name_unstable": "point Hud::meter_name at static text (a string literal), not a buffer that moves or is reused",
+    "hud_name_dangling": "point Hud::meter_name at a string literal or a member of the game, never a buffer local to hud()",
     "hud_text_unended": "Hud text (line, toast, title) must end within its array: write it with snprintf",
     "menu_range": "Menu::rows must be 0..6",
     "still_differs": "still() said true while render() drew a different frame: say true only when nothing moves",

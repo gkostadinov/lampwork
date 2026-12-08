@@ -260,7 +260,8 @@ def summary_run(r: Result, shown: Optional[str]) -> str:
     if hud:
         lines.append("HUD at the end: " + hud + ".")
     if r.get("inspect"):
-        lines.append(f"inspect() at the end: {r['inspect']}")
+        cut = " (cut at 256 bytes: the keys after it are lost)" if r.get("inspect_cut") else ""
+        lines.append(f"inspect() at the end{cut}: {r['inspect']}")
     if r.get("menu"):
         lines.append(f"A menu is open at the end: {json.dumps(r['menu'].get('title', ''), ensure_ascii=False)}.")
     b = r.get("board")
@@ -425,6 +426,7 @@ RUN_OUT = _output(
             "type": "string",
             "description": "the game's inspect() readout at the end (key=value pairs; report.json has it per capture)",
         },
+        "inspect_cut": {"type": "boolean", "description": "true: the readout filled its 256 bytes and was cut there"},
         "menu": {"type": "object"},
         "events": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "EV_*: count"},
         "taps": {"type": "array"},

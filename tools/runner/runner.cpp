@@ -39,6 +39,27 @@
 #ifndef LAMPWORK_CALL_STACK
 #define LAMPWORK_CALL_STACK 0
 #endif
+// Under AddressSanitizer a function's locals may live in its fake stack, not the thread's: dead_stack() asks it whether
+// an address is poisoned too.
+#if defined(__SANITIZE_ADDRESS__)
+#define LAMPWORK_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define LAMPWORK_ASAN 1
+#endif
+#endif
+#ifndef LAMPWORK_ASAN
+#define LAMPWORK_ASAN 0
+#endif
+#if LAMPWORK_ASAN
+#include <sanitizer/asan_interface.h>
+#endif
+// The frame of the function it is written in (GCC, Clang), for dead_stack(); else none, and no such check.
+#if defined(__GNUC__) || defined(__clang__)
+#define LAMPWORK_FRAME() __builtin_frame_address(0)
+#else
+#define LAMPWORK_FRAME() static_cast<void *>(nullptr)
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -75,13 +96,15 @@ namespace {
 constexpr float DT = 1.0f / FPS;
 constexpr size_t PROBE_STACK = 256 * 1024;  // the stack step() and render() get when it is measured
 constexpr int SAVE_CAPACITY = 64 * 1024;  // the most a save() may write
-constexpr size_t FIRST_FRAMES = 5;        // frames listed for each event and allocation
+constexpr size_t FIRST_FRAMES = 5;        // frames listed for each allocation
+constexpr size_t EVENT_FRAMES = 1000;     // frames listed for each event (its first ones: half a minute's, every frame)
 constexpr int HASH_FLUSH = 30;            // frames.txt is flushed this often (a crash loses at most this many)
 constexpr int SHEET_TILES = 24;           // the most captures on the contact sheet
 constexpr int SHEET_LABEL = 13;           // the height of a line of words on it
 constexpr int SHEET_INSPECT = 3;          // the most lines of a game's inspect() under a tile
 constexpr uint16_t SHEET_BG = 0x18E4;     // its background
 constexpr int INSPECT_CAP = 256;          // the capacity Game::inspect() is given
+constexpr uintptr_t DEAD_STACK = 64 * 1024;  // how far below its caller a returned call's frame is looked for
 
 const char *const EVENT_NAMES[] = {
     "EV_PICKUP", "EV_HIT", "EV_LEVEL", "EV_OVER", "EV_POWER", "EV_WARN", "EV_SAVE", "EV_SPLASH",
@@ -96,6 +119,36 @@ std::string event_name(int bit)
 }
 
 const char *const WANT_NAMES[] = {"WANT_PEDALS", "WANT_DRAG_LOOK", "WANT_TWO_THUMBS", "WANT_NO_SHAKE"};
+
+// Whether p points at memory a call that has returned had: the stack just under caller's frame (a buffer local to
+// hud(), once it has returned to caller), or, under AddressSanitizer, anything it has poisoned (such a buffer in its
+// fake stack).
+bool dead_stack(const void *p, const void *caller)
+{
+    const uintptr_t a = reinterpret_cast<uintptr_t>(p), top = reinterpret_cast<uintptr_t>(caller);
+    if (caller && a < top && top - a < DEAD_STACK) {
+        return true;
+    }
+#if LAMPWORK_ASAN
+    return __asan_region_is_poisoned(const_cast<void *>(p), 1) != nullptr;
+#else
+    return false;
+#endif
+}
+
+// Hud's names that point at a returned call's stack (dead_stack()) made "?", before anything reads them: which were
+// (bit 0 meter_name, bit 1 meter2_name).
+int dead_names(Hud *h, const void *caller)
+{
+    int dead = 0;
+    const char **names[2] = {&h->meter_name, &h->meter2_name};
+    for (int i = 0; i < 2; ++i) {
+        if (*names[i] && dead_stack(*names[i], caller)) {
+            *names[i] = "?", dead |= 1 << i;
+        }
+    }
+    return dead;
+}
 
 #if LAMPWORK_STATS
 // The board estimate: a frame's milliseconds on an ESP32-S31 board guessed from what render() drew (lampwork::stats),
@@ -424,6 +477,7 @@ struct Sample {
     bool has_menu = false, toast_shown = false;
     Menu menu;
     std::string inspect;  // Game::inspect()'s readout
+    bool inspect_cut = false;  // it filled INSPECT_CAP: what came after was cut off
 };
 
 struct Capture : Sample {
@@ -535,7 +589,7 @@ private:
     bool after_frame(Game &g, int f);
     void step_fresh(const Input &in, float dt, uint64_t hash);
     void traced(AllocPhase &a);
-    void check_hud(int f);
+    void check_hud(int f, const void *caller);
     void check_menu(const Menu *m, int f);
     void sample(Game &g, int f, Sample *out) const;
     bool capture(Game &g, int f, bool end);
@@ -771,8 +825,9 @@ void Run::warn(const std::string &key, const char *kind, int f, const std::strin
     }
 }
 
-void Run::check_hud(int f)
+void Run::check_hud(int f, const void *caller)
 {
+    const int dead = dead_names(&hud_, caller);
     const Hud &h = hud_;
     // the meters, when shown (named), and the other numbers in 0..1
     const char *names[2] = {h.meter_name, h.meter2_name};
@@ -817,6 +872,14 @@ void Run::check_hud(int f)
     for (int i = 0; i < 2; ++i) {
         const char *p = names[i];
         const std::string field = name_fields[i];
+        if (dead >> i & 1) {
+            if (!warned("dead." + field)) {
+                warn("dead." + field, "hud_name_dangling", f, "Hud::" + field + " points at hud()'s own stack (a "
+                     "local buffer), which is gone once hud() returns: a host draws whatever is there by then "
+                     "(shown here as \"?\")");
+            }
+            continue;
+        }
         if (!p) {
             if (!warned("null." + field)) {
                 warn("null." + field, "hud_name_null", f, "Hud::" + field + " is nullptr: \"\" when there is none");
@@ -885,6 +948,7 @@ void Run::sample(Game &g, int f, Sample *out) const
     g.inspect(text, INSPECT_CAP);
     text[INSPECT_CAP - 1] = 0;  // (one that left no end is cut there)
     out->inspect = text;
+    out->inspect_cut = out->inspect.size() >= size_t(INSPECT_CAP - 1);
 }
 
 bool Run::write_file(const std::string &name, const void *data, size_t n)
@@ -960,6 +1024,7 @@ bool Run::play()
             hud_ = Hud();
             doing(PHASE_HUD, f);
             game->hud(&hud_);
+            dead_names(&hud_, LAMPWORK_FRAME());  // (check_hud() says so in the run itself)
             painted_ = frame_;
             painter_.draw(painted_.data(), transposed_, hud_, game->menu(), DT);
         }
@@ -1040,7 +1105,7 @@ bool Run::play()
         for (int b = 0; b < 32; ++b) {
             if (ev >> b & 1) {
                 ++events_[b];
-                if (event_first_[b].size() < FIRST_FRAMES) {
+                if (event_first_[b].size() < EVENT_FRAMES) {
                     event_first_[b].push_back(f);
                 }
             }
@@ -1088,7 +1153,7 @@ bool Run::play()
         hud_ = Hud();
         doing(PHASE_HUD, f);
         game->hud(&hud_);
-        check_hud(f);
+        check_hud(f, LAMPWORK_FRAME());
         doing(PHASE_OTHER, f);
         const Menu *menu = game->menu();
         doing(PHASE_RUNNER, f);
@@ -1245,8 +1310,9 @@ bool Run::write_sheet()
 }
 
 // Game::inspect()'s readout as key=value pairs, in its order (a key given again: the last value, in the first's place;
-// words without "=" are left out).
-std::vector<std::pair<std::string, std::string>> inspected(const std::string &text)
+// words without "=" are left out). cut: the readout filled its capacity, so its last word, which runs to the end, may
+// have been cut short: it is left out too.
+std::vector<std::pair<std::string, std::string>> inspected(const std::string &text, bool cut)
 {
     std::vector<std::pair<std::string, std::string>> out;
     size_t i = 0;
@@ -1259,7 +1325,7 @@ std::vector<std::pair<std::string, std::string>> inspected(const std::string &te
             ++end;
         }
         const size_t eq = text.find('=', i);
-        if (eq != std::string::npos && eq > i && eq < end) {
+        if (eq != std::string::npos && eq > i && eq < end && !(cut && end == text.size())) {
             std::string key = text.substr(i, eq - i), value = text.substr(eq + 1, end - eq - 1);
             auto same = std::find_if(out.begin(), out.end(), [&](const auto & kv) {
                 return kv.first == key;
@@ -1388,8 +1454,9 @@ void Run::write_sample(Json &j, const Sample &s) const
     j.end_object();
     j.field("toast_shown", s.toast_shown);
     j.field("inspect_text", s.inspect);
+    j.field("inspect_cut", s.inspect_cut);
     j.begin_object("inspect");
-    for (const auto &kv : inspected(s.inspect)) {
+    for (const auto &kv : inspected(s.inspect, s.inspect_cut)) {
         inspect_value(j, kv.first, kv.second);
     }
     j.end_object();
