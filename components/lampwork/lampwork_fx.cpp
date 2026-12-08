@@ -7,6 +7,7 @@ namespace lampwork {
 namespace {
 void dot_px(uint16_t *fb, float x, float y, uint16_t c, int size)
 {
+    LAMPWORK_COUNT((++stats.dots, stats.dot_px += uint32_t(size * size)));
     for (int dy = 0; dy < size; ++dy) {
         for (int dx = 0; dx < size; ++dx) {
             const int px = int(x) + dx, py = int(y) + dy;

@@ -259,6 +259,7 @@ struct Stats {
     uint32_t rows = 0;                // the rows those two scanned (a row costs a setup of its own)
     uint32_t glows = 0, glow_px = 0;  // glowing dots (glow: lamps, sparks; the pixels looked at)
     uint32_t lines = 0, line_px = 0;  // lines
+    uint32_t dots = 0, dot_px = 0;    // single dots: snow motes, the effects' drops and grit (the pixels written)
     uint32_t puffs = 0, puff_px = 0;  // the effects' puffs (dust, smoke, spray, the sky's clouds: the pixels on their rows)
     uint32_t sky_px = 0;              // the sky's gradient and ridges (Sky::draw, in 2 x 2 blocks)
     uint32_t outline_px = 0;          // the pixels a model's outline looked at (draw_model with a mask)

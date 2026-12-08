@@ -348,12 +348,12 @@ public:
         }
         out->engine_slip = slip / 4;
         out->crunch = clampf(speed / 12, 0, 1);
-        out->ground = land_.surface(car_.p.x, car_.p.z) == GRASS ? 7 : 2;  // under the tyres: grass, dirt
+        out->ground = land_.surface(car_.p.x, car_.p.z) == GRASS ? GROUND_GRASS : GROUND_DIRT;  // under the tyres
         out->thud = thud_;
         out->tip = clampf((0.9f - car_.by.y) / 0.12f, 0, 1);  // (leaning past about 25 degrees)
         out->reversing = car_.speed() < -0.3f;
         out->ambient_wind = 0.3f, out->ambient_birds = 0.4f;
-        out->music = 1;  // the open land's music
+        out->music = MUSIC_LAND;
     }
 
     const char *ending() const override

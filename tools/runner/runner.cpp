@@ -152,8 +152,8 @@ int dead_names(Hud *h, const void *caller)
 
 #if LAMPWORK_STATS
 // The board estimate: a frame's milliseconds on an ESP32-S31 board guessed from what render() drew (lampwork::stats),
-// BOARD_US_PER_DRAW for each polygon, line, glow and puff and BOARD_US_PER_PIXEL for each pixel they and the sky
-// wrote. Fitted by least squares through zero (no weight below zero) to five of Ridgeback 0.4.0's scenes as the
+// BOARD_US_PER_DRAW for each polygon, line, glow and puff and BOARD_US_PER_PIXEL for each pixel they, the sky and the
+// dots wrote (a dot's own call is not weighed: no board measurement prices it yet). Fitted by least squares through zero (no weight below zero) to five of Ridgeback 0.4.0's scenes as the
 // ESP-Mosaico drew them, 22.5 to 38 ms: within 6.5 ms over and 8 ms under on those. A draw weighs as much as 450
 // pixels because the board runs a game's code from PSRAM, where every call is slow. A guide, not a measurement:
 // examples/esp32/bench measures a chip.
@@ -170,6 +170,7 @@ const DrawKind DRAW_KINDS[] = {
     {"tint_poly", "tints, tint_px", &Stats::tints, &Stats::tint_px},
     {"line", "lines, line_px", &Stats::lines, &Stats::line_px},
     {"glow", "glows, glow_px", &Stats::glows, &Stats::glow_px},
+    {"dot", "dot_px", nullptr, &Stats::dot_px},
     {"puffs", "puffs, puff_px", &Stats::puffs, &Stats::puff_px},
     {"sky", "sky_px", nullptr, &Stats::sky_px},
     {"outline", "outline_px", nullptr, &Stats::outline_px},
@@ -184,6 +185,7 @@ const Counter COUNTERS[] = {
     {"polys", &Stats::polys}, {"poly_px", &Stats::poly_px}, {"tints", &Stats::tints},
     {"tint_px", &Stats::tint_px}, {"rows", &Stats::rows}, {"glows", &Stats::glows},
     {"glow_px", &Stats::glow_px}, {"lines", &Stats::lines}, {"line_px", &Stats::line_px},
+    {"dots", &Stats::dots}, {"dot_px", &Stats::dot_px},
     {"puffs", &Stats::puffs}, {"puff_px", &Stats::puff_px}, {"sky_px", &Stats::sky_px},
     {"outline_px", &Stats::outline_px}, {"meshes", &Stats::meshes}, {"verts", &Stats::verts},
     {"views", &Stats::views}, {"items", &Stats::items},

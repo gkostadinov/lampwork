@@ -220,8 +220,8 @@ class Smoke(unittest.TestCase):
             self.assertEqual(set(d), {"counted", "note"})
             return
         names = [
-            "polys", "poly_px", "tints", "tint_px", "rows", "glows", "glow_px", "lines", "line_px", "puffs",
-            "puff_px", "sky_px", "outline_px", "meshes", "verts", "views", "items",
+            "polys", "poly_px", "tints", "tint_px", "rows", "glows", "glow_px", "lines", "line_px", "dots",
+            "dot_px", "puffs", "puff_px", "sky_px", "outline_px", "meshes", "verts", "views", "items",
         ]
         self.assertEqual(list(d["counters"]), names)
         c = {k: v for k, v in d["counters"].items()}
@@ -234,7 +234,7 @@ class Smoke(unittest.TestCase):
         self.assertGreater(c["glows"]["max"], 0)  # (the gems')
         self.assertGreater(c["puffs"]["max"], 0)  # (the sky's clouds)
         self.assertGreaterEqual(c["rows"]["p50"], H // 2)
-        self.assertEqual((c["lines"]["max"], c["outline_px"]["max"], c["items"]["max"]), (0, 0, 0))
+        self.assertEqual((c["lines"]["max"], c["dots"]["max"], c["outline_px"]["max"], c["items"]["max"]), (0, 0, 0, 0))
         self.assertGreater(c["views"]["p50"], 0)
         ms, b = d["board_ms"], d["board"]
         self.assertLessEqual(ms["p50"], ms["p95"])
@@ -242,7 +242,7 @@ class Smoke(unittest.TestCase):
         self.assertEqual((b["budget_ms"], b["us_per_draw"], b["us_per_pixel"]), (33, 18.3, 0.041))
         # (a frame's estimate is its counters weighed: the typical frame's near the typical counters')
         draws = sum(c[k]["p50"] for k in ("polys", "tints", "lines", "glows", "puffs"))
-        pixels = sum(c[k]["p50"] for k in ("poly_px", "tint_px", "line_px", "glow_px", "puff_px", "sky_px"))
+        pixels = sum(c[k]["p50"] for k in ("poly_px", "tint_px", "line_px", "glow_px", "dot_px", "puff_px", "sky_px"))
         self.assertAlmostEqual(ms["p50"], (draws * 18.3 + pixels * 0.041) / 1000, delta=1.0)
         self.assertEqual((b["over"], b["over_ranges"]), (0, []))
         self.assertTrue(0 <= b["worst_frame"] < 180)

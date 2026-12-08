@@ -220,7 +220,7 @@ public:
         memcpy(out->toast, toast_, sizeof out->toast);
         out->toast_seq = toast_seq_;
         out->ambient_wind = 0.5f, out->ambient_birds = 0.2f;
-        out->music = 1;  // the open land's music
+        out->music = MUSIC_LAND;
     }
 
     const char *ending() const override

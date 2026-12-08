@@ -356,8 +356,8 @@ public:
         }
         out->night = 0.1f;
         out->ambient_wind = 0.25f, out->ambient_birds = 0.6f;
-        out->crunch = 0.25f * pace_, out->ground = 7;  // footsteps on grass
-        out->music = 1;   // the open land's music
+        out->crunch = 0.25f * pace_, out->ground = GROUND_GRASS;  // footsteps on grass
+        out->music = MUSIC_LAND;
     }
 
     const char *ending() const override

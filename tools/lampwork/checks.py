@@ -113,6 +113,7 @@ LIGHTER = {
     "tint_poly": "fewer see-through polygons (shadows, water, glass)",
     "line": "fewer lines",
     "glow": "fewer or smaller glows",
+    "dot": "fewer motes and specks (Motes: draw the count step() moves; the effects' drops and grit)",
     "puffs": "fewer or smaller puffs (dust, smoke, spray, clouds)",
     "sky": "less sky: draw the land first and keep the sky to what's left",
     "outline": "fewer outlined models",

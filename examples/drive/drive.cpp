@@ -243,7 +243,7 @@ public:
         }
         out->engine_slip = slip / 4;
         out->crunch = std::min(1.f, speed / 12);
-        out->ground = land_.surface(car_.p.x, car_.p.z) == GRASS ? 7 : 2;  // under the tyres (AudioState::ground): grass, dirt
+        out->ground = land_.surface(car_.p.x, car_.p.z) == GRASS ? GROUND_GRASS : GROUND_DIRT;  // under the tyres
         out->thud = thud_;
         out->reversing = car_.speed() < -0.3f;
         out->ambient_wind = 0.3f, out->ambient_birds = 0.4f;

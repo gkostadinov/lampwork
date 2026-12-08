@@ -200,14 +200,18 @@ private:
     CellIndex cells_;
 };
 
-// Motes in the air round the camera: snowflakes, leaves, dust, rain.
+// Motes in the air round the camera: snowflakes, leaves, dust, rain. Each stays in a box round the eye, going out of
+// one side and in at the other: 14 m either side along x, from 3 m below to 10 m above, and from 14 m behind to 24 m
+// ahead along z (world axes, so the most of them lie towards +z).
 enum MoteKind : uint8_t { MOTE_SNOW, MOTE_LEAF, MOTE_DUST, MOTE_RAIN };
 class Motes {
 public:
     static constexpr int MAX = 600;
     void reset(V3 eye, uint32_t seed);
-    // fall: m/s down; wind: the air's drift; count: how many are in use.
+    // fall: m/s down; wind: the air's drift; count: how many are in use (the first count of them move).
     void step(float dt, V3 eye, float fall, V3 wind, float now, int count = MAX);
+    // How many there is room for (MAX), not how many step() moves: draw the count given to step(), as the rest stand
+    // still. Snow is drawn as dots (lampwork::stats' dots), leaves as polygons, rain as lines and dust as puffs.
     int count() const
     {
         return MAX;

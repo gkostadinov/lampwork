@@ -9,8 +9,9 @@
 // - the frame's bounds: render() writes nothing outside the W x H frame (guard pixels round it stay as they were).
 // Then the mixer: the drive example's events, engine and tyres each make sound on their own, the same every time.
 // Then the shapes: the ball is a closed sphere of outward faces drawn as a disc of the right size (none behind the
-// camera or off the screen, nothing allocated, no smaller as it switches to its 20 faces), draw_land() draws what the
-// loop it replaced in the examples drew, and a scene too small for the cells in view keeps the nearest.
+// camera or off the screen, nothing allocated, no smaller as it switches to its 20 faces), motes move as many as step()
+// is given and snow counts as dots, draw_land() draws what the loop it replaced in the examples drew, and a scene too
+// small for the cells in view keeps the nearest.
 // It prints a line a check and a summary; the exit status is 0 only when all pass. CTest runs it built as it is
 // (240 x 240) and built again with a 320 x 240 frame, and the LAMPWORK_SANITIZE build runs both under ASan and UBSan.
 #include <math.h>
@@ -30,6 +31,7 @@
 #include "examples.h"
 #include "lampwork_audio.h"
 #include "lampwork_ball.h"
+#include "lampwork_fx.h"
 #include "lampwork_terrain.h"
 
 // ---- counting allocations ----------------------------------------------------------------------
@@ -391,6 +393,31 @@ void check_ball()
           covered[1]);
 }
 
+// Motes: step() moves as many as it is given, not count() (the room for them), and snow is counted as dots.
+void check_motes()
+{
+    using namespace lampwork;
+    static Motes air;  // (kept off the stack)
+    air.reset({0, 0, 0}, 7);
+    const V3 last = air.pos(Motes::MAX - 1);
+    air.step(0.1f, {0, 0, 0}, 1, {0.5f, 0, 0}, 1, 110);
+    bool ok = air.count() == Motes::MAX && length(air.pos(Motes::MAX - 1) - last) == 0 && length(air.pos(0) - last) > 0;
+    unsigned dots = 0;
+#if LAMPWORK_STATS
+    Camera cam;
+    cam.look_at({0, 1, 0}, {0, 1, 10});
+    const Light light;
+    std::vector<uint16_t> frame(size_t(W) * H, 0);
+    stats = Stats();
+    for (int i = 0; i < 110; ++i) {
+        air.draw(frame.data(), cam, light, i, MOTE_SNOW, 1);
+    }
+    dots = stats.dots;
+    ok = ok && stats.dots > 20 && stats.dot_px >= stats.dots && stats.polys == 0;
+#endif
+    check(ok, "motes: step() moves the 110 it is given (count() is the room for %d), snow drawn as %u dots", Motes::MAX, dots);
+}
+
 // examples/hello's land as it drew it before draw_land(): its loop, written out.
 float hills(void *, float x, float z)
 {
@@ -501,6 +528,7 @@ int main(int argc, char **argv)
     }
     check_mixer();
     check_ball();
+    check_motes();
     check_land();
     if (g_failed) {
         printf("%d of %d checks failed\n", g_failed, g_checks);
