@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import build, checks, diagnostics, docs, images, new, project, run, schema_check
+from . import board, build, checks, diagnostics, docs, images, new, project, run, schema_check
 from .util import CHECKOUT, CommandError, UsageError
 
 Result = Dict[str, Any]
@@ -100,6 +100,13 @@ def _call_new(args: Dict[str, Any], place: Place) -> Called:
 
 
 def _call_build(args: Dict[str, Any], place: Place) -> Called:
+    if args.get("board") or args.get("target") is not None or args.get("installer"):
+        board.choose(args.get("target"), bool(args.get("installer")))  # (a wrong target before the project)
+        if args.get("sanitize"):
+            raise UsageError("--sanitize: the desktop's sanitizer build, not with --board")
+        proj = _project(args, place)
+        r = board.build(proj, args.get("target"), installer=bool(args.get("installer")), clean=bool(args.get("clean")))
+        return r, proj.root
     proj = _project(args, place)
     kind = "sanitize" if args.get("sanitize") else "desktop"
     return build.build(proj, kind, clean=bool(args.get("clean"))), proj.root
@@ -173,7 +180,10 @@ _TOOL_WORDS = (
     ("--project ", "project "),
 )
 # The command line's options an argument's error may name, as the tools' arguments are named.
-_OPTIONS = re.compile(r"(?<![\w-])--(input|seconds|seed|capture|view|sanitize|scenario|name|id|template|full|only)\b")
+_OPTIONS = re.compile(
+    r"(?<![\w-])--(input|seconds|seed|capture|view|sanitize|scenario|name|id|template|full|only|board|target|"
+    r"installer|clean)\b"
+)
 
 
 def _for_tools(text: str) -> str:
@@ -198,6 +208,8 @@ def summary_new(r: Result, shown: Optional[str]) -> str:
 
 
 def summary_build(r: Result, shown: Optional[str] = None) -> str:
+    if r.get("kind") == "board":
+        return summary_board(r)
     diags = r.get("diagnostics", [])
     if r["ok"]:
         lines = [
@@ -221,6 +233,48 @@ def summary_build(r: Result, shown: Optional[str] = None) -> str:
         lines = ["Build FAILED, with no compiler message found; the end of its log:"]
         lines += ["  | " + t for t in r.get("tail", [])[-15:]]
     lines.append(f"The whole log: {r['log']}")
+    return "\n".join(lines)
+
+
+def summary_board(r: Result) -> str:
+    """A board build's summary: what was made and built, or the first error, then how it goes on the board."""
+    what = board.describe(r["target"], r["installer"])
+    diags = r.get("diagnostics", [])
+    if not r.get("built") and "not_built" in r:
+        lines = [f"Made the app for {what} in {r['app_dir']}; not built: {r['not_built']}. To build it by hand:"]
+        lines += ["  " + c for c in r["commands"]]
+    elif r["ok"]:
+        lines = [
+            f"Built the app for {what} in {r['app_dir']}, in {r['seconds']:.1f} s, "
+            + (f"{r['warnings']} warnings in the game's and Lampwork's sources:" if r["warnings"] else "no warnings.")
+        ]
+        lines += [_diag(d) for d in diags[:5]]
+        image = r.get("image")
+        if image:
+            share = f", {100 * image['share']:.1f}% of {image['partition']}" if image.get("share") else ""
+            lines.append(f"Image: {image['path']}, {image['bytes']:,} bytes{share}.")
+        hot = r.get("iram")
+        if hot:
+            lines.append(
+                f"The engine's hot code is in IRAM ({hot['bytes']:,} bytes)."
+                if hot["ok"]
+                else f"The engine's hot code isn't all in IRAM (in flash: {', '.join(hot['in_flash']) or 'none'})."
+            )
+    else:
+        errors = [d for d in diags if d["severity"] == "error"]
+        if errors:
+            lines = [f"Board build FAILED: {r['errors']} errors. Fix the first one first:", _diag(errors[0])]
+            lines += [_diag(d) for d in diags if d is not errors[0]][:5]
+        else:
+            lines = ["Board build FAILED, with no compiler message found; the end of its log:"]
+            lines += ["  | " + t for t in r.get("tail", [])[-15:]]
+        lines.append(f"The whole log: {r['log']}")
+    lines += r.get("notes", [])
+    if r["ok"]:
+        lines.append(r["install"]["how"])
+        lines += ["  " + c for c in r["install"]["commands"]]
+    if r["install"].get("warning"):
+        lines.append(r["install"]["warning"])
     return "\n".join(lines)
 
 
@@ -353,7 +407,7 @@ DIAGNOSTIC = {
 }
 BUILD = {
     "ok": {"type": "boolean"},
-    "kind": {"type": "string", "enum": list(build.KINDS)},
+    "kind": {"type": "string", "enum": [*build.KINDS, "board"], "description": "board: lampwork_build with board"},
     "build_dir": {"type": "string"},
     "configured": {"type": "boolean", "description": "CMake configured the build folder this time"},
     "seconds": {"type": "number"},
@@ -369,6 +423,48 @@ BUILD = {
         "properties": {"run": {"type": ["string", "null"]}, "play": {"type": ["string", "null"]}},
     },
     "tail": {"type": "array", "items": {"type": "string"}, "description": "the log's end, when no message was found"},
+}
+# A board build's own (lampwork_build with board): the app made, and when ESP-IDF was there to build it, how that went.
+BOARD = {
+    "target": {"type": "string", "enum": list(board.TARGETS)},
+    "board": {"type": ["string", "null"], "description": "the board's name; null: headless, on a null board"},
+    "installer": {"type": "boolean", "description": "built for the ESP-Mosaico's own installer"},
+    "app_dir": {"type": "string", "description": "the ESP-IDF app, made afresh each time: build/board/<target>..."},
+    "files": {"type": "array", "items": {"type": "string"}, "description": "the app's files"},
+    "written": {"type": "array", "items": {"type": "string"}, "description": "those that changed this time"},
+    "built": {"type": "boolean", "description": "ESP-IDF built it this time"},
+    "not_built": {"type": "string", "description": "why ESP-IDF didn't run: it isn't set up where the server runs"},
+    "commands": {"type": "array", "items": {"type": "string"}, "description": "the shell commands that build it"},
+    "install": {
+        "type": "object",
+        "properties": {
+            "how": {"type": "string"},
+            "commands": {"type": "array", "items": {"type": "string"}},
+            "warning": {"type": "string", "description": "what never to run on this board"},
+        },
+    },
+    "notes": {"type": "array", "items": {"type": "string"}, "description": "what has and hasn't run on this target"},
+    "other_warnings": {"type": "integer", "description": "warnings in ESP-IDF's and its components' sources"},
+    "image": {
+        "type": ["object", "null"],
+        "properties": {
+            "path": {"type": "string"},
+            "bytes": {"type": "integer"},
+            "partition": {"type": "string"},
+            "partition_bytes": {"type": "integer"},
+            "share": {"type": "number", "description": "of the partition, 0..1"},
+        },
+    },
+    "iram": {
+        "type": ["object", "null"],
+        "description": "where the linker put the engine's hot code: ok when all of it is in IRAM",
+        "properties": {
+            "ok": {"type": "boolean"},
+            "bytes": {"type": "integer"},
+            "in_flash": {"type": "array", "items": {"type": "string"}},
+            "not_linked": {"type": "array", "items": {"type": "string"}},
+        },
+    },
 }
 
 
@@ -401,7 +497,11 @@ NEW_OUT = _output(
     },
     ["dir", "id", "title", "class", "template", "files", "next"],
 )
-BUILD_OUT = _output(BUILD, ["kind", "build_dir", "seconds", "log", "diagnostics", "errors", "warnings", "targets"])
+BUILD_OUT = _output(
+    {**BUILD, **BOARD},
+    ["kind", "build_dir", "seconds", "log", "diagnostics", "errors", "warnings", "targets"],
+    ["kind", "target", "app_dir", "files", "built", "commands", "install"],
+)
 RUN_OUT = _output(
     {
         "run_id": {"type": "string", "description": "the run's name: its files are in runs/<run_id>/"},
@@ -601,7 +701,10 @@ TOOLS: Tuple[Tool, ...] = (
             "Compile the game for the desktop with CMake (-Wall -Wextra -Werror on the game's sources). A failed "
             "build is a result with isError true: its diagnostics (file, line, col, message, and a hint for common "
             "mistakes) come errors first; fix the first one first. lampwork_run builds by itself when a source "
-            "changed, so call this to see errors early."
+            "changed, so call this to see errors early. With board: make the game an ESP-IDF app for a chip in "
+            "build/board/<target>[-installer]/ and, when ESP-IDF is set up where the server runs (idf.py on PATH), "
+            "build it (minutes the first time); else the result gives the commands. It never flashes a board: the "
+            "result says how to put the build on one."
         ),
         input_schema=_input(
             {
@@ -611,7 +714,28 @@ TOOLS: Tuple[Tool, ...] = (
                     "default": False,
                     "description": "the AddressSanitizer and UndefinedBehaviorSanitizer build (build/sanitize)",
                 },
-                "clean": {"type": "boolean", "default": False, "description": "start the build folder afresh"},
+                "clean": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "start the build folder afresh (with board: the app's)",
+                },
+                "board": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "make the game an ESP-IDF app for a board and build it with ESP-IDF when it is "
+                    "set up (docs page board)",
+                },
+                "target": {
+                    "type": "string",
+                    "enum": list(board.TARGETS),
+                    "description": "the chip, with board: esp32s31 (the ESP-Mosaico; the default), esp32p4 "
+                    "(headless, no board) or esp32s3 (the ESP32-S3-BOX-3, whose glue has never been compiled)",
+                },
+                "installer": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "with board, for the ESP-Mosaico's own installer (ESP-Iris; esp32s31 only)",
+                },
             }
         ),
         output_schema=BUILD_OUT,

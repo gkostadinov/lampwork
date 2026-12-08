@@ -3,7 +3,8 @@
 `tools/lampwork` makes, builds, runs and checks games made with the Lampwork 3D Engine. It is a command line for
 people, scripts and coding agents, and an MCP server that offers the same commands as tools to MCP clients. Both use
 Python 3.9 or later and its standard library only, and need nothing from the network. Building a game needs CMake 3.19
-or later and a C++17 compiler (Ninja is used when installed); `lampwork play` needs SDL2.
+or later and a C++17 compiler (Ninja is used when installed); `lampwork play` needs SDL2. Building it for a board needs
+ESP-IDF (6.2 or later for the ESP-Mosaico), which fetches the board's parts on the first build.
 
 ## The command line
 
@@ -17,6 +18,7 @@ bin\lampwork.cmd <command> [options]          # the same (Windows)
 |---|---|
 | `new DIR [--name TITLE] [--id ID] [--template NAME]` | makes a game project from a template (below) in a new folder (in one that exists) outside the checkout |
 | `build [--sanitize] [--clean]` | compiles the game for the desktop; errors come back as `file:line: message`, with hints |
+| `build --board [--target CHIP] [--installer] [--clean]` | makes the game an ESP-IDF app for a board and builds it with ESP-IDF (below) |
 | `run [SCENARIO] [--input STR] [--seconds S] [--seed N] [--capture SPEC]` | plays a scenario headless: a report, PNGs and a contact sheet in `runs/<name>/` |
 | `check [--full] [--only NAMES]` | the checks a finished game passes (`--full` adds the slow ones) |
 | `docs [--page NAME] [--query WORDS]` | the docs and the public headers (`--page lampwork_3d.h`), and a search of the headers |
@@ -28,6 +30,13 @@ and `--json`, which prints the result as one JSON document: that JSON is the con
 build on. Exit status: 0 ok; 1 the command ran and failed (a build error, a crash, a failed expectation or check); 2 the
 command was asked for wrongly. `lampwork docs --page cli` has every option, `--page scenarios` the scenario format and
 `--page checks` the checks.
+
+`lampwork build --board` makes the game an ESP-IDF app in `build/board/<target>/` (`esp32s31`, the ESP-Mosaico, by
+default; `esp32p4` headless; `esp32s3`, the ESP32-S3-BOX-3, whose glue has never been compiled), and builds it when
+ESP-IDF is set up in the shell, with `idf.py set-target` and `build` only. Its result has the image's size and share of
+the app partition and whether the engine's hot code is in IRAM; without ESP-IDF, the commands to build it. It never
+flashes: it prints how to install the build (`--installer` builds it for the ESP-Mosaico's own installer). `lampwork
+docs --page board` says what it makes and how to put it on the board.
 
 A game's loop (with `bin/` on the PATH):
 
@@ -98,7 +107,7 @@ folder.
 | Tool | What it does |
 |---|---|
 | `lampwork_new` | makes a project (`project`, `name`, `id`, `template`) |
-| `lampwork_build` | builds it (`sanitize`, `clean`) |
+| `lampwork_build` | builds it (`sanitize`, `clean`), or for a board (`board`, `target`, `installer`) |
 | `lampwork_run` | plays a scenario (`scenario`, `input`, `seconds`, `seed`, `view`, `capture`, `sanitize`, `image`) |
 | `lampwork_check` | runs the checks (`full`, `only`, `image`) |
 | `lampwork_docs` | reads a page or searches the headers (`page`, `query`, `limit`); read-only |

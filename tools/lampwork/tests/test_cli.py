@@ -31,7 +31,8 @@ class Usage(unittest.TestCase):
         for argv in (
             ["frob", "--json"],
             ["run", "--seconds", "abc", "--json"],
-            ["build", "--board", "--json"],
+            ["build", "--board", "--target", "esp32", "--json"],
+            ["build", "--installer", "--target", "esp32p4", "--json"],
             ["run", "--project", self.empty, "--json"],
             ["run", "--input", "foo@1s", "--project", self.empty, "--json"],
         ):
@@ -43,10 +44,10 @@ class Usage(unittest.TestCase):
                 self.assertTrue(result["error"])
 
     def test_messages_go_to_stderr_without_json(self):
-        status, out, err = call("build", "--board")
+        status, out, err = call("build", "--board", "--target", "esp32c3")
         self.assertEqual((status, out), (2, ""))
-        self.assertIn("not in this version", err)
-        self.assertIn("docs/board.md", err)  # (where it says how to put a game on a board)
+        self.assertIn("esp32s31 (the ESP-Mosaico", err)  # (the targets there are)
+        self.assertIn("no floating-point unit", err)  # (and why the C-series isn't one)
         status, out, err = call("check", "--project", self.empty)
         self.assertEqual(status, 2)
         self.assertIn("no lampwork.json", err)

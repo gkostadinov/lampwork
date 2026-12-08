@@ -17,12 +17,13 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import VERSION, build, checks, docs, new, procs, project, run
+from . import VERSION, board, build, checks, docs, new, procs, project, run
 from .util import CHECKOUT, CommandError, UsageError, rel
 
 EXAMPLES = """commands:
   new DIR        make a game project (from a template) in a new folder
   build          compile the game for the desktop; errors come back as file:line: message
+                 (--board: make it an ESP-IDF app for a board, and build that with ESP-IDF)
   run [SCENARIO] play a scenario headless (default scenarios/smoke.json): report, PNGs, a contact sheet
   check          the checks a finished game passes (--full for the slow ones)
   docs           the docs, and a search of the engine's headers (--query draw_box)
@@ -33,6 +34,7 @@ examples:
   lampwork new ../marble --name "Marble Hill"
   lampwork new ../hill-run --template drive
   lampwork build --project ../marble
+  lampwork build --board --installer     (the ESP-Mosaico, for its installer: build/board/esp32s31-installer)
   lampwork run smoke --input "x=-0.5@2s-3s; action@4s" --json
   lampwork check --only deterministic,not_blank
   lampwork docs --query "Hud meter_name"
@@ -114,13 +116,36 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
         help="the template to start from: " + ", ".join(sorted(found)) + " (default: minimal; below)",
     )
 
-    p = sub.add_parser("build", parents=[common], help="build the game for the desktop")
-    p.add_argument("--sanitize", action="store_true", help="the AddressSanitizer and UBSan build (build/sanitize)")
-    p.add_argument("--clean", action="store_true", help="start the build folder afresh")
-    p.add_argument(
-        "--board", action="store_true", help="build for an ESP32 board (not in this version: docs/board.md says how)"
+    p = sub.add_parser(
+        "build",
+        parents=[common],
+        help="build the game for the desktop, or for a board",
+        description=textwrap.fill(
+            "Compiles the game for the desktop (build/desktop). With --board, makes the game an ESP-IDF app for a "
+            "chip in build/board/<target>[-installer]/ and, when ESP-IDF is set up in the shell (idf.py on PATH), "
+            "builds it with idf.py set-target and build; else says how. It never flashes a board (docs/board.md).",
+            78,
+            break_on_hyphens=False,
+        ),
     )
-    p.add_argument("--target", help="the board's chip, with --board (not in this version)")
+    p.add_argument("--sanitize", action="store_true", help="the AddressSanitizer and UBSan build (build/sanitize)")
+    p.add_argument("--clean", action="store_true", help="start the build folder afresh (with --board: the app's)")
+    p.add_argument(
+        "--board",
+        action="store_true",
+        help="make the game an ESP-IDF app for a board, and build it with ESP-IDF when it is set up",
+    )
+    p.add_argument(
+        "--target",
+        metavar="CHIP",
+        help="the chip, with --board: esp32s31 (the ESP-Mosaico; the default), esp32p4 (headless, no board) or "
+        "esp32s3 (the ESP32-S3-BOX-3, whose glue has never been compiled)",
+    )
+    p.add_argument(
+        "--installer",
+        action="store_true",
+        help="with --board, for the ESP-Mosaico's own installer (ESP-Iris: esp32s31 only)",
+    )
 
     p = sub.add_parser("run", parents=[common], help="play a scenario headless")
     p.add_argument("scenario", nargs="?", help="a scenario file, or a name in scenarios/ (default: smoke)")
@@ -204,12 +229,11 @@ def _dispatch(args: argparse.Namespace) -> Dict[str, Any]:
     if c == "new":
         return new.new(args.dir, name=args.name, game_id=args.game_id, template=args.template)
     if c == "build":
-        if args.board or args.target:
-            raise UsageError(
-                "build --board: not in this version, which builds for the desktop only. To put a game on a board, "
-                "give it an ESP-IDF app made from examples/esp32/games: docs/board.md says how "
-                "(lampwork docs --page board)"
-            )
+        if args.board or args.target is not None or args.installer:
+            board.choose(args.target, args.installer)  # (a wrong target before looking for the project)
+            if args.sanitize:
+                raise UsageError("--sanitize: the desktop's sanitizer build, not with --board")
+            return board.build(_project(args), args.target, installer=args.installer, clean=args.clean)
         kind = "sanitize" if args.sanitize else "desktop"
         return build.build(_project(args), kind, clean=args.clean)
     if c == "run":
@@ -243,7 +267,7 @@ def _dispatch(args: argparse.Namespace) -> Dict[str, Any]:
 
 FORMATTERS: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "new": new.format_result,
-    "build": build.format_result,
+    "build": lambda r: board.format_result(r) if r.get("kind") == "board" else build.format_result(r),
     "run": run.format_result,
     "check": checks.format_result,
     "docs": docs.format_result,

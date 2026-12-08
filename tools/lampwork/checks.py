@@ -64,9 +64,10 @@ CHECKS = (
     Check("frame_320x240", True, "the game builds and runs with a 320 x 240 frame"),
 )
 NAMES = tuple(c.name for c in CHECKS)
-LATER = {
-    "board_build": "not in this version, which builds for the desktop only: docs/board.md says how to give a game an "
-    "ESP-IDF app (lampwork docs --page board)"
+# What people look for among the checks that is another command's.
+ELSEWHERE = {
+    "board_build": "not a check: lampwork build --board makes the game an ESP-IDF app for a board and builds it with "
+    "ESP-IDF (lampwork docs --page board)"
 }
 
 # What each runner warning means, and the fix.
@@ -162,8 +163,8 @@ class Checker:
         names = [c.name for c in CHECKS if full or not c.full]
         if only:
             for n in only:
-                if n in LATER:
-                    raise UsageError(f"{n}: {LATER[n]}")
+                if n in ELSEWHERE:
+                    raise UsageError(f"{n}: {ELSEWHERE[n]}")
                 if n not in NAMES:
                     raise UsageError(f'no check "{n}" (checks: {", ".join(NAMES)})')
             names = [n for n in NAMES if n in only]

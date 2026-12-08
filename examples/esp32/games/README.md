@@ -156,6 +156,10 @@ artifacts, the contract's settings), and its partition table is byte for byte th
 
 ## Your own game
 
+For a game made with `lampwork new`, `lampwork build --board` makes this project with the game in place of the
+examples, and builds it ([docs/board.md](../../../docs/board.md)). The steps below are for an ESP-IDF project of your
+own.
+
 This project reaches into the repository for the board's settings and partition table (`../../../boards`) and for
 the examples (`../components/lampwork_examples`), so a copy of it elsewhere stops at its first configure. For a
 project of your own on the ESP-Mosaico:
