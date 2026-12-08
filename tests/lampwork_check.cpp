@@ -8,6 +8,8 @@
 // - no allocation: step() and render() call no operator new once the first few frames are done;
 // - the frame's bounds: render() writes nothing outside the W x H frame (guard pixels round it stay as they were).
 // Then the mixer: the drive example's events, engine and tyres each make sound on their own, the same every time.
+// Then the shapes: the ball is a closed sphere of outward faces drawn as a disc of the right size (none behind the
+// camera or off the screen, nothing allocated), and draw_land() draws what the loop it replaced in the examples drew.
 // It prints a line a check and a summary; the exit status is 0 only when all pass. CTest runs it built as it is
 // (240 x 240) and built again with a 320 x 240 frame, and the LAMPWORK_SANITIZE build runs both under ASan and UBSan.
 #include <math.h>
@@ -26,6 +28,8 @@
 
 #include "examples.h"
 #include "lampwork_audio.h"
+#include "lampwork_ball.h"
+#include "lampwork_terrain.h"
 
 // ---- counting allocations ----------------------------------------------------------------------
 // Every operator new goes through these while a step or a render is watched (the aligned forms are left to the library:
@@ -297,6 +301,131 @@ void check_mixer()
     const std::vector<int16_t> t = sound(tyres, 0);
     check(r.hud.crunch > 0 && peak(t) > 300, "mixer: the drive example's tyres make sound on its ground (peak %d)", peak(t));
 }
+// The icosphere's faces (the fine or the icosahedron's own): whether each lies on its plane, faces outwards, and they
+// close the sphere with every edge between two faces wound opposite ways; the edges' count.
+int sphere_edges(const lampwork::Icosphere::Face *faces, int n, bool *ok)
+{
+    using namespace lampwork;
+    const Icosphere &s = icosphere();
+    static int uses[Icosphere::VERTS][Icosphere::VERTS];
+    memset(uses, 0, sizeof uses);
+    for (int f = 0; f < n; ++f) {
+        const V3 a = s.v[faces[f].v[0]], b = s.v[faces[f].v[1]], c = s.v[faces[f].v[2]];
+        *ok = *ok && dot(cross(b - a, c - a), a + b + c) > 0 && fabsf(dot(faces[f].n, b) - faces[f].d) < 1e-5f;
+        for (int k = 0; k < 3; ++k) {
+            ++uses[faces[f].v[k]][faces[f].v[(k + 1) % 3]];
+        }
+    }
+    int edges = 0;
+    for (int a = 0; a < Icosphere::VERTS; ++a) {
+        for (int b = a + 1; b < Icosphere::VERTS; ++b) {
+            *ok = *ok && uses[a][b] == uses[b][a] && uses[a][b] <= 1;
+            edges += uses[a][b];
+        }
+    }
+    return edges;
+}
+
+// Pixels a drawing changed in a frame cleared to 0.
+int drawn(const std::vector<uint16_t> &frame)
+{
+    return int(std::count_if(frame.begin(), frame.end(), [](uint16_t p) {
+        return p != 0;
+    }));
+}
+
+void check_ball()
+{
+    using namespace lampwork;
+    const Icosphere &s = icosphere();
+    float off = 0;
+    for (const V3 &v : s.v) {
+        off = std::max(off, fabsf(length(v) - 1));
+    }
+    bool ok = off < 1e-5f;
+    const int fine = sphere_edges(s.face, Icosphere::FACES, &ok), base = sphere_edges(s.base, Icosphere::BASE_FACES, &ok);
+    check(ok && Icosphere::VERTS - fine + Icosphere::FACES == 2 && 12 - base + Icosphere::BASE_FACES == 2,
+          "ball: the icosphere's %d corners on the unit sphere, its %d faces (and the icosahedron's %d) outwards, closed",
+          Icosphere::VERTS, Icosphere::FACES, Icosphere::BASE_FACES);
+
+    // 10 m away, a ball of 1 m covers a disc of focal / sqrt(10 * 10 - 1) pixels' radius (its outline's cone)
+    Camera cam;
+    cam.look_at({0, 0, -10}, {0, 0, 0});
+    const Light light;
+    std::vector<uint16_t> frame(size_t(W) * H, 0);
+    g_news = 0, g_watch = true;
+    draw_ball(frame.data(), cam, light, {0, 0, 0}, 1, 0xFFFFFF);
+    g_watch = false;
+    const float r = cam.focal / sqrtf(99), share = float(drawn(frame)) / (PI * r * r);
+    check(share > 0.85f && share < 1.02f && g_news == 0, "ball: drawn as a disc of %.0f%% of a sphere's on the screen, nothing allocated",
+          double(share) * 100);
+#if LAMPWORK_STATS
+    int polys[2];
+    for (int k = 0; k < 2; ++k) {
+        stats = Stats();
+        draw_ball(frame.data(), cam, light, {0, 0, k == 0 ? 0.f : 30.f}, 1, 0xFFFFFF);
+        polys[k] = int(stats.polys);
+    }
+    check(polys[0] > 30 && polys[0] < 50 && polys[1] > 5 && polys[1] < 15,
+          "ball: %d faces seen up close, %d when small on the screen", polys[0], polys[1]);
+#endif
+    std::fill(frame.begin(), frame.end(), uint16_t(0));
+    draw_ball(frame.data(), cam, light, {0, 0, -20}, 1, 0xFFFFFF);  // behind the camera
+    draw_ball(frame.data(), cam, light, {40, 0, 0}, 1, 0xFFFFFF);   // off to the right
+    const int none = drawn(frame);
+    draw_ball(frame.data(), cam, light, {0, -0.1f, -9.5f}, 0.2f, 0xFFFFFF);  // half a metre in front
+    check(none == 0 && drawn(frame) > 8000, "ball: none drawn behind the camera or off the screen, a near one big (%d pixels)",
+          drawn(frame));
+}
+
+// examples/hello's land as it drew it before draw_land(): its loop, written out.
+float hills(void *, float x, float z)
+{
+    return 6 * sinf(x * 0.11f) * cosf(z * 0.07f) + 2 * sinf(x * 0.37f + z * 0.23f);
+}
+
+void check_land()
+{
+    using namespace lampwork;
+    constexpr float CELL = 2.5f, REACH = 64;
+    static Heightfield land;
+    static Scene scene;
+    land.init(CELL, hills, nullptr);
+    Camera cam;
+    cam.look_at({3, 9, -4}, {12, 0, 30});
+    Light light;
+    LandColours colours;
+    colours.seed = 5;
+    std::vector<uint16_t> before(size_t(W) * H, 0), now = before;
+    scene.clear();
+    const int ci = int(floorf(cam.pos.x / CELL)), cj = int(floorf(cam.pos.z / CELL)), r = int(REACH / CELL) + 1;
+    for (int j = cj - r; j <= cj + r; ++j) {
+        for (int i = ci - r; i <= ci + r; ++i) {
+            float depth;
+            if (in_view(cam, land.vertex(i, j) + V3{CELL / 2, 0, CELL / 2}, CELL, REACH, &depth)) {
+                scene.add(depth, 0, i, j);
+            }
+        }
+    }
+    scene.sort();
+    for (int k = 0; k < scene.size(); ++k) {
+        const int i = scene[k].a, j = scene[k].b;
+        const V3 a = land.vertex(i, j), b = land.vertex(i + 1, j), c = land.vertex(i + 1, j + 1), d = land.vertex(i, j + 1);
+        const V3 tris[2][3] = {{a, b, c}, {a, c, d}};
+        for (const auto &t : tris) {
+            const V3 n = norm(cross(t[2] - t[0], t[1] - t[0])), mid = (t[0] + t[1] + t[2]) * (1.f / 3);
+            const float h = smoothstep(-10, 12, mid.y) * 0.8f + 0.2f * hash2(i, j, 5);
+            const uint32_t col = n.y < 0.78f ? 0x9A9282 : mixhex(0x5C8C3A, 0xA2BC5C, h);
+            cam.poly_world(before.data(), t, 3, light.px(col, n, mid, cam.pos));
+        }
+    }
+    const int cells = draw_land(now.data(), cam, land, scene, REACH, [&](int i, int j, int, V3 n, V3 mid) {
+        return light.px(colours.at(i, j, n, mid), n, mid, cam.pos);
+    });
+    check(cells > 200 && now == before && drawn(now) > W * H / 3,
+          "land: draw_land() draws what the loop it replaced drew (%d cells, %d pixels)", cells, drawn(now));
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -323,6 +452,8 @@ int main(int argc, char **argv)
         check_example(lampwork_examples::EXAMPLES[i]);
     }
     check_mixer();
+    check_ball();
+    check_land();
     if (g_failed) {
         printf("%d of %d checks failed\n", g_failed, g_checks);
         return 1;

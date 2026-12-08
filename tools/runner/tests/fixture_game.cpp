@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The runner's test game, small but real: a red box driven over rolling grass under the engine's sky, picking up gems.
+// The runner's test game, small but real: a red box driven over rolling grass under the engine's sky, past a blue ball
+// (lampwork_ball.h), picking up gems.
 // It uses every part of the HUD the runner reports: a score that rises with each gem (EV_PICKUP), a fuel meter, a
 // status line, a message per gem, a Menu button whose card has two rows (Resume, Reset score), and a save of the
 // score; and inspect() says where the box is, how fast it goes and whether it is in the air. The title demo and the
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "lampwork_3d.h"
+#include "lampwork_ball.h"
 #include "lampwork_game.h"
 #include "lampwork_light.h"
 #include "lampwork_sky.h"
@@ -33,6 +35,7 @@ constexpr float FUEL_USE = 0.04f;   // a second: 25 s from full
 constexpr float GEM_FUEL = 0.35f;
 constexpr float GEM_GAP = 7;        // m between gems along the way
 constexpr float HOP = 5, GRAVITY = 15;
+constexpr float BALL_X = 2.6f, BALL_Z = 9, BALL_R = 0.7f;  // the ball, resting on the ground
 
 // Faults a test turns on (debug op 3), each a mistake the runner reports.
 enum : uint32_t {
@@ -170,8 +173,11 @@ public:
                 }
             }
         }
-        // the gems beyond the box, the box and its shadow, the gems nearer than it
+        // the ball and the gems beyond the box, the box and its shadow, the ball and the gems nearer than it
         for (int pass = 0; pass < 2; ++pass) {
+            if ((BALL_Z > z_) == (pass == 0)) {
+                draw_ball(fb, cam, light_, V3{BALL_X, ground_.ground(BALL_X, BALL_Z).h + BALL_R, BALL_Z}, BALL_R, 0x3A7BD5, 0.5f);
+            }
             for (int i = 0; i < GEMS; ++i) {
                 if ((gem_z_[i] > z_) == (pass == 0)) {
                     gem(fb, cam, i);

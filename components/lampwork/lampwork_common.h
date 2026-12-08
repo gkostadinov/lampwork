@@ -33,6 +33,13 @@
 #else
 #define LAMPWORK_NOINLINE __attribute__((noinline))
 #endif
+// A small function always inlined, such as a helper in a game's loop over its land's cells: on a board running code
+// from flash or PSRAM a call can cost more than the work.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define LAMPWORK_INLINE __forceinline
+#else
+#define LAMPWORK_INLINE inline __attribute__((always_inline))
+#endif
 
 namespace lampwork {
 

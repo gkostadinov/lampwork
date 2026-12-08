@@ -8,9 +8,12 @@
 //   (colours, what grows there).
 // - Scene: items (cells, objects, effects) with a depth, sorted far to near,
 //   drawn by the game in that order (the painter's algorithm).
+// - The land drawn: a Heightfield's cells in view put in a Scene (add_cells),
+//   each drawn as its two triangles in a colour of the game's (draw_land_cell)
+//   or by height and slope (LandColours); draw_land() for land alone.
 #pragma once
 
-#include "lampwork_3d.h"
+#include "lampwork_light.h"
 
 namespace lampwork {
 
@@ -113,5 +116,106 @@ private:
 // Whether a point (with a radius) is worth drawing: in front, within reach,
 // inside the view (with margin). depth: its camera-space depth.
 bool in_view(const Camera &cam, V3 c, float radius, float reach, float *depth);
+
+// ---- the land, drawn --------------------------------------------------------------------------
+// The usual way to draw a Heightfield: the cells in view put in a Scene with the game's own things, sorted far to near,
+// and each cell drawn as it comes, its two triangles in colours the game gives. Land alone takes one call:
+//
+//     draw_land(fb, cam, land, scene, 64, [&](int i, int j, int, V3 n, V3 mid) {
+//         return light.px(colours.at(i, j, n, mid), n, mid, cam.pos);  // grass by height, rock where steep
+//     });
+//
+// With other things among the cells, put them in the scene too and draw each item as it comes:
+//
+//     scene.clear();
+//     add_cells(scene, land, cam, 64, K_CELL);
+//     scene.add(cam.to_cam(ball_at).z, K_BALL, 0);
+//     scene.sort();
+//     for (int k = 0; k < scene.size(); ++k) {
+//         const SceneItem &it = scene[k];
+//         if (it.kind == K_CELL) {
+//             draw_land_cell(fb, cam, land, it.a, it.b, shade);
+//         } else {
+//             draw_ball(fb, cam, light, ball_at, 0.5f, 0x3A7BD5);  // (lampwork_ball.h)
+//         }
+//     }
+//
+// They are inline, so they cost what the same loops written in a game would: the work is the engine's in_view(),
+// Heightfield::vh() and Camera::poly_world(), on a board from IRAM. A cell is two polygons (lampwork::stats' polys).
+
+// Every cell within reach of the camera whose middle in_view() passes, added to the scene as an item of this kind:
+// a = i, b = j, depth its middle's. How many were added (fewer than in view when the scene is full).
+inline int add_cells(Scene &scene, Heightfield &land, const Camera &cam, float reach, int kind = 0)
+{
+    const float cell = land.cell();
+    const int ci = int(floorf(cam.pos.x / cell)), cj = int(floorf(cam.pos.z / cell)), r = int(reach / cell) + 1;
+    int added = 0;
+    for (int j = cj - r; j <= cj + r; ++j) {
+        for (int i = ci - r; i <= ci + r; ++i) {
+            float depth;
+            if (in_view(cam, land.vertex(i, j) + V3{cell / 2, 0, cell / 2}, cell, reach, &depth)) {
+                added += scene.add(depth, kind, i, j) ? 1 : 0;
+            }
+        }
+    }
+    return added;
+}
+
+// Cell (i, j)'s two triangles, split as Heightfield::ground() has them, corner (i, j) to (i + 1, j + 1). Always
+// inlined, as the loops it replaced were: a board's compiler otherwise calls it, once a cell a frame.
+LAMPWORK_INLINE void cell_tris(Heightfield &land, int i, int j, V3 tris[2][3])
+{
+    const V3 a = land.vertex(i, j), b = land.vertex(i + 1, j), c = land.vertex(i + 1, j + 1), d = land.vertex(i, j + 1);
+    tris[0][0] = a, tris[0][1] = b, tris[0][2] = c;
+    tris[1][0] = a, tris[1][1] = c, tris[1][2] = d;
+}
+
+// A land triangle's normal (unit, upwards) and middle, as cell_tris() makes them.
+LAMPWORK_INLINE void tri_shape(const V3 *t, V3 *n, V3 *mid)
+{
+    *n = norm(cross(t[2] - t[0], t[1] - t[0]));
+    *mid = (t[0] + t[1] + t[2]) * (1.f / 3);
+}
+
+// Cell (i, j) drawn: triangle k (0, 1) in shade(i, j, k, n, mid), an RGB565 colour from its normal and middle.
+template <class Shade>
+inline void draw_land_cell(uint16_t *fb, const Camera &cam, Heightfield &land, int i, int j, Shade shade)
+{
+    V3 tris[2][3];
+    cell_tris(land, i, j, tris);
+    for (int k = 0; k < 2; ++k) {
+        V3 n, mid;
+        tri_shape(tris[k], &n, &mid);
+        cam.poly_world(fb, tris[k], 3, shade(i, j, k, n, mid));
+    }
+}
+
+// The land alone: the scene cleared, the cells within reach in view added, sorted far to near and drawn, each
+// triangle in shade (as draw_land_cell()'s). How many cells were drawn.
+template <class Shade>
+inline int draw_land(uint16_t *fb, const Camera &cam, Heightfield &land, Scene &scene, float reach, Shade shade)
+{
+    scene.clear();
+    add_cells(scene, land, cam, reach);
+    scene.sort();
+    for (int k = 0; k < scene.size(); ++k) {
+        draw_land_cell(fb, cam, land, scene[k].a, scene[k].b, shade);
+    }
+    return scene.size();
+}
+
+// Land coloured by its height and slope (0xRRGGBB, for Light::px): from low to high as the ground rises from y0 to
+// y1 (m), each cell a little different (vary: 0 none, 1 all hash), and rock where steeper than steep (a normal's y
+// under it). The defaults are examples/hello's grass.
+struct LandColours {
+    uint32_t low = 0x5C8C3A, high = 0xA2BC5C, rock = 0x9A9282;
+    float y0 = -10, y1 = 12, steep = 0.78f, vary = 0.2f;
+    uint32_t seed = 1;  // the cells' differences
+    uint32_t at(int i, int j, V3 n, V3 mid) const
+    {
+        const float k = smoothstep(y0, y1, mid.y) * (1 - vary) + vary * hash2(i, j, seed);
+        return n.y < steep ? rock : mixhex(low, high, k);
+    }
+};
 
 }  // namespace lampwork

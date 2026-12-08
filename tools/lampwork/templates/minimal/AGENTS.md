@@ -44,5 +44,7 @@ With an MCP client, this folder's `.mcp.json` starts `lampwork mcp`, which offer
   what the frames drew, and `lampwork check` warns when it is over (a guide, not a board's measurement).
 - Held input (`x`, `y`, `left`, ...) lasts while held; `action`, taps, `button` and `choice` last one frame.
 - `draw_box` takes 0xRRGGBB colours, `Camera::poly_world` takes RGB565 (`hex()` converts).
+- Ready-made: land from a `Heightfield` with `draw_land()` (or `add_cells()` and `draw_land_cell()` among other things
+  in a `Scene`, coloured by `LandColours`: lampwork_terrain.h), and a lit ball with `draw_ball()` (lampwork_ball.h).
 - `Hud::meter_name` points at static text; meters stay in 0..1.
 - The title demo (`reset(seed, true)`) plays itself and never ends.

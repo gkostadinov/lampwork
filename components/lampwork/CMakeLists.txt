@@ -6,6 +6,7 @@ set(lampwork_srcs
     lampwork_common.cpp
     lampwork_3d.cpp
     lampwork_light.cpp
+    lampwork_ball.cpp
     lampwork_fx.cpp
     lampwork_sky.cpp
     lampwork_sky_tables.cpp
