@@ -9,7 +9,8 @@
 // - the frame's bounds: render() writes nothing outside the W x H frame (guard pixels round it stay as they were).
 // Then the mixer: the drive example's events, engine and tyres each make sound on their own, the same every time.
 // Then the shapes: the ball is a closed sphere of outward faces drawn as a disc of the right size (none behind the
-// camera or off the screen, nothing allocated), and draw_land() draws what the loop it replaced in the examples drew.
+// camera or off the screen, nothing allocated, no smaller as it switches to its 20 faces), draw_land() draws what the
+// loop it replaced in the examples drew, and a scene too small for the cells in view keeps the nearest.
 // It prints a line a check and a summary; the exit status is 0 only when all pass. CTest runs it built as it is
 // (240 x 240) and built again with a 320 x 240 frame, and the LAMPWORK_SANITIZE build runs both under ASan and UBSan.
 #include <math.h>
@@ -376,6 +377,18 @@ void check_ball()
     draw_ball(frame.data(), cam, light, {0, -0.1f, -9.5f}, 0.2f, 0xFFFFFF);  // half a metre in front
     check(none == 0 && drawn(frame) > 8000, "ball: none drawn behind the camera or off the screen, a near one big (%d pixels)",
           drawn(frame));
+
+    // just over and just under detail_px across: 80 faces, then 20, covering about as much (each a little turned)
+    int covered[2];
+    for (int k = 0; k < 2; ++k) {
+        std::fill(frame.begin(), frame.end(), uint16_t(0));
+        const float z = 2 * cam.focal / (k == 0 ? 24.05f : 23.95f);
+        draw_ball(frame.data(), cam, light, {0.3f, 0.2f, z - 10}, 1, 0xFFFFFF);
+        covered[k] = drawn(frame);
+    }
+    const float kept = float(covered[1]) / float(covered[0]);
+    check(kept > 0.95f && kept < 1.05f, "ball: as big with 20 faces as with 80 at the switch (%d pixels, then %d)", covered[0],
+          covered[1]);
 }
 
 // examples/hello's land as it drew it before draw_land(): its loop, written out.
@@ -419,11 +432,46 @@ void check_land()
             cam.poly_world(before.data(), t, 3, light.px(col, n, mid, cam.pos));
         }
     }
-    const int cells = draw_land(now.data(), cam, land, scene, REACH, [&](int i, int j, int, V3 n, V3 mid) {
+    const int cells = draw_land(now.data(), cam, land, scene, REACH, [&](int i, int j, int, const V3 & n, const V3 & mid) {
         return light.px(colours.at(i, j, n, mid), n, mid, cam.pos);
     });
     check(cells > 200 && now == before && drawn(now) > W * H / 3,
           "land: draw_land() draws what the loop it replaced drew (%d cells, %d pixels)", cells, drawn(now));
+
+    // More cells in view than the scene holds (150 m of 1 m cells): whichever way the camera looks, the nearest are
+    // kept and the frame's foot is land; a thing added first is never the one left out.
+    static Heightfield fine;
+    fine.init(1, hills, nullptr);
+    const V3 ways[] = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}};
+    int bare = 0;
+    float farthest_nearest = 0;
+    bool kept_first = true, full = true;
+    for (const V3 &way : ways) {
+        Camera c;
+        const V3 eye{0, fine.ground(0, 0).h + 8, 0};
+        c.look_at(eye, eye + way * 10 + V3{0, -2, 0});
+        scene.clear();
+        kept_first = kept_first && scene.add(1, 1, 0);
+        full = full && add_cells(scene, fine, c, 150) == Scene::MAX - 1;
+        float nearest = 1e9f;
+        for (int k = 1; k < scene.size(); ++k) {
+            nearest = std::min(nearest, scene[k].depth);
+        }
+        kept_first = kept_first && scene[0].kind == 1;
+        farthest_nearest = std::max(farthest_nearest, nearest);
+        std::fill(now.begin(), now.end(), uint16_t(0));
+        draw_land(now.data(), c, fine, scene, 150, [&](int, int, int, V3, V3) {
+            return uint16_t(0xFFFF);
+        });
+        for (int y = H * 3 / 4; y < H; ++y) {
+            for (int x = 0; x < W; ++x) {
+                bare += now[size_t(y) * W + size_t(x)] == 0;
+            }
+        }
+    }
+    check(full && kept_first && farthest_nearest < 2 && bare == 0,
+          "land: a full scene keeps the nearest cells, looking any way (the nearest at most %.1f m off, %d bare pixels "
+          "at the frame's foot)", double(farthest_nearest), bare);
 }
 
 }  // namespace

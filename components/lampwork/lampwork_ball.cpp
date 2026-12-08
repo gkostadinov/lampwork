@@ -13,6 +13,10 @@ bool made = false;
 
 // The icosahedron: its corners on three golden rectangles, and its faces by corner.
 constexpr float GOLDEN = 1.6180339887f;
+// The icosahedron sits further inside the sphere than the 80 faces do (its faces 0.79 from the middle, theirs 0.93):
+// drawn this much bigger, its outline covers as much as theirs on average (the square root of their surfaces' ratio,
+// 11.666 to 9.575), so a ball doesn't shrink as it goes small enough to switch.
+constexpr float BASE_SIZE = 1.1038f;
 const V3 CORNERS[12] = {
     {-1, GOLDEN, 0}, {1, GOLDEN, 0}, {-1, -GOLDEN, 0}, {1, -GOLDEN, 0}, {0, -1, GOLDEN}, {0, 1, GOLDEN},
     {0, -1, -GOLDEN}, {0, 1, -GOLDEN}, {GOLDEN, 0, -1}, {GOLDEN, 0, 1}, {-GOLDEN, 0, -1}, {-GOLDEN, 0, 1},
@@ -107,15 +111,16 @@ void draw_ball(uint16_t *fb, const Camera &cam, const Light &light, V3 at, float
     const bool fine = c.z <= radius || 2 * radius * cam.focal >= detail_px * c.z;  // (near, or big on the screen)
     const Icosphere::Face *faces = fine ? s.face : s.base;
     const int n = fine ? Icosphere::FACES : Icosphere::BASE_FACES;
+    const float size = fine ? radius : radius * BASE_SIZE;
     const V3 eye = cam.pos - at;  // (the camera, from the middle)
     const C3 haze = c3(light.haze);
     const float fog = light.fog(length(eye));
     for (int f = 0; f < n; ++f) {
         const Icosphere::Face &face = faces[f];
-        if (dot(face.n, eye) <= face.d * radius) {
+        if (dot(face.n, eye) <= face.d * size) {
             continue;  // turned away (a ball's faces turned to the camera never overlap: no order needed)
         }
-        const V3 w[3] = {at + s.v[face.v[0]] * radius, at + s.v[face.v[1]] * radius, at + s.v[face.v[2]] * radius};
+        const V3 w[3] = {at + s.v[face.v[0]] * size, at + s.v[face.v[1]] * size, at + s.v[face.v[2]] * size};
         const V3 mid = (w[0] + w[1] + w[2]) * (1.f / 3);
         cam.poly_world(fb, w, 3, to565(mixc(light.lit(color, face.n, mid, cam.pos, gloss), haze, fog)));
     }

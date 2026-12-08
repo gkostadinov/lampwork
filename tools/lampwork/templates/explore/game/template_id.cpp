@@ -319,7 +319,7 @@ public:
         for (int k = 0; k < scene_.size(); ++k) {
             const SceneItem &it = scene_[k];
             if (it.kind == K_CELL) {
-                draw_land_cell(fb, cam, land_, it.a, it.b, [&](int i, int j, int t, V3 n, V3 mid) {
+                draw_land_cell(fb, cam, land_, it.a, it.b, [&](int i, int j, int t, const V3 & n, const V3 & mid) {
                     return cell_colour(cam, i, j, t, n, mid, tick);
                 });
             } else if (it.kind == K_TREE) {

@@ -21,7 +21,6 @@ public:
         demo_ = demo, over_ = false, score_ = 0, events_ = 0;
         seed_ = seed, time_ = 0, yaw_ = 0;
         land_.init(CELL, height, this);  // heights are worked out as they are first needed, then kept
-        colours_.seed = seed;            // grass, lighter on the tops, and rock where steep (LandColours' own)
         eye_ = {0, land_.ground(0, 0).h + 5, 0};
         sky_.set_profile(ridges, nullptr);
         sky_.make_clouds(seed, 12);
@@ -48,8 +47,8 @@ public:
         sky_.draw(fb, cam_, light_, style_, time_);  // every pixel: the land goes over it
         // The land's cells in view, far ones first: the painter's algorithm, with no depth buffer. Each triangle lit
         // by the sun and fogged by distance.
-        draw_land(fb, cam_, land_, scene_, REACH, [&](int i, int j, int, V3 n, V3 mid) {
-            return light_.px(colours_.at(i, j, n, mid), n, mid, cam_.pos);
+        draw_land(fb, cam_, land_, scene_, REACH, [&](int i, int j, int, const V3 & n, const V3 & mid) {
+            return light_.px(GRASS.at(i, j, n, mid, seed_), n, mid, cam_.pos);
         });
     }
 
@@ -71,8 +70,10 @@ private:
     SkyStyle style_;
     Sky sky_;
     Heightfield land_;
-    LandColours colours_;
     Scene scene_;
+    // grass, darker in the hollows and lighter on the tops, a little different from cell to cell; rock where steep
+    // (LandColours' own; constant, so a board's compiler folds it into the loop)
+    static constexpr LandColours GRASS{};
 
     // The land: broad hills with smaller ones on them.
     static float height(void *ctx, float x, float z)
