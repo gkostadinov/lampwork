@@ -9,9 +9,9 @@
 // - the frame's bounds: render() writes nothing outside the W x H frame (guard pixels round it stay as they were).
 // Then the mixer: the drive example's events, engine and tyres each make sound on their own, the same every time.
 // Then the shapes: the ball is a closed sphere of outward faces drawn as a disc of the right size (none behind the
-// camera or off the screen, nothing allocated, no smaller as it switches to its 20 faces), motes move as many as step()
-// is given and snow counts as dots, draw_land() draws what the loop it replaced in the examples drew, and a scene too
-// small for the cells in view keeps the nearest.
+// camera or off the screen, nothing allocated, no smaller as it switches to its 20 faces), a turned box's hull has six
+// faces and none crossed, motes move as many as step() is given and snow counts as dots, draw_land() draws what the
+// loop it replaced in the examples drew, and a scene too small for the cells in view keeps the nearest.
 // It prints a line a check and a summary; the exit status is 0 only when all pass. CTest runs it built as it is
 // (240 x 240) and built again with a 320 x 240 frame, and the LAMPWORK_SANITIZE build runs both under ASan and UBSan.
 #include <math.h>
@@ -32,6 +32,7 @@
 #include "lampwork_audio.h"
 #include "lampwork_ball.h"
 #include "lampwork_fx.h"
+#include "lampwork_model.h"
 #include "lampwork_terrain.h"
 
 // ---- counting allocations ----------------------------------------------------------------------
@@ -393,6 +394,71 @@ void check_ball()
           covered[1]);
 }
 
+// Whether two edges of a face, a-b and c-d (in the face's own plane, along x and y), cross where neither ends.
+bool edges_cross(lampwork::P2 a, lampwork::P2 b, lampwork::P2 c, lampwork::P2 d)
+{
+    const auto side = [](lampwork::P2 p, lampwork::P2 q, lampwork::P2 r) {
+        return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    };
+    return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+
+uint32_t hull_colour(void *, lampwork::V3, float *gloss)
+{
+    *gloss = 0;
+    return 0xFFFFFF;
+}
+
+// Model::hull: a box's corners, turned about y by many angles, make six faces of four corners each, and no face's
+// outline crosses itself. (Its sort once worked each corner's angle out again in every comparison: under -ffast-math
+// the corner opposite the first could be at +pi one time and -pi the next, and the face came out crossed, as a bow-tie.
+// Built with Apple Clang 21 at -O3, three in four of these hulls had such a face. 0.0898 rad is where it was first
+// seen.)
+void check_hull()
+{
+    using namespace lampwork;
+    const V3 halves[] = {{1, 1, 1}, {0.9f, 0.5f, 2.1f}, {1.3f, 0.4f, 0.7f}};
+    int hulls = 0, bad = 0;
+    float bad_yaw = 0;
+    for (const V3 &h : halves) {
+        for (int k = 0; k <= 64; ++k) {
+            const float yaw = k == 64 ? 0.0898f : float(k) * (PI / 2) / 64, cy = cosf(yaw), sy = sinf(yaw);
+            V3 p[8];
+            for (int c = 0; c < 8; ++c) {
+                const V3 d{(c & 1) ? h.x : -h.x, (c & 2) ? h.y : -h.y, (c & 4) ? h.z : -h.z};
+                p[c] = {d.x * cy + d.z * sy, d.y, d.z * cy - d.x * sy};
+            }
+            Model m;
+            m.hull(p, 8, hull_colour, nullptr);
+            bool ok = m.faces.size() == 6;
+            for (const MFace &f : m.faces) {
+                if (f.count != 4) {
+                    ok = false;
+                    break;
+                }
+                const V3 u = norm(m.verts[size_t(f.first)] - m.verts[size_t(f.first + 1)]), v = cross(f.n, u);
+                P2 q[4];
+                for (int i = 0; i < 4; ++i) {
+                    const V3 at = m.verts[size_t(f.first + i)];
+                    q[i] = {dot(at, u), dot(at, v)};
+                }
+                // a four-cornered outline crosses itself only where one edge crosses the one opposite it
+                ok = ok && !edges_cross(q[0], q[1], q[2], q[3]) && !edges_cross(q[1], q[2], q[3], q[0]);
+            }
+            ++hulls;
+            if (!ok && bad++ == 0) {
+                bad_yaw = yaw;
+            }
+        }
+    }
+    char first[48] = "";
+    if (bad) {
+        snprintf(first, sizeof first, ", the first turned %.4f rad", double(bad_yaw));
+    }
+    check(bad == 0, "hull: a turned box has six faces of four corners, none crossed (%d of %d hulls wrong%s)", bad, hulls,
+          first);
+}
+
 // Motes: step() moves as many as it is given, not count() (the room for them), and snow is counted as dots.
 void check_motes()
 {
@@ -528,6 +594,7 @@ int main(int argc, char **argv)
     }
     check_mixer();
     check_ball();
+    check_hull();
     check_motes();
     check_land();
     if (g_failed) {

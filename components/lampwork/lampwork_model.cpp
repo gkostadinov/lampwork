@@ -137,6 +137,7 @@ int Model::hull(const V3 *p, int n, ColorOf color_of, void *ctx)
     }
     std::vector<V3> planes;  // (normal) of faces found, with their offsets
     std::vector<float> offs;
+    std::vector<float> angle;  // a face's corners' angles round it, by point
     for (int i = 0; i < n; ++i) {
         for (int j = i + 1; j < n; ++j) {
             for (int k = j + 1; k < n; ++k) {
@@ -171,10 +172,18 @@ int Model::hull(const V3 *p, int n, ColorOf color_of, void *ctx)
                     }
                 }
                 c = c * (1.f / float(on.size()));
+                // The corners in order round the face, by their angles from on[0], each worked out once. (Worked out
+                // again in each comparison, the corner opposite on[0] could come out at +pi one time and -pi the next
+                // under -ffast-math: std::sort then has no one order to find, and the face comes out crossed.)
                 const V3 u = norm(p[on[0]] - c), v = cross(nn, u);
+                angle.assign(size_t(n), 0.f);
+                for (const int m : on) {
+                    const V3 d = p[m] - c;
+                    angle[size_t(m)] = atan2f(dot(d, v), dot(d, u));
+                }
                 std::sort(on.begin(), on.end(), [&](int a, int b) {
-                    const V3 da = p[a] - c, db = p[b] - c;
-                    return atan2f(dot(da, v), dot(da, u)) < atan2f(dot(db, v), dot(db, u));
+                    const float aa = angle[size_t(a)], ab = angle[size_t(b)];
+                    return aa < ab || (aa == ab && a < b);
                 });
                 V3 poly[16];
                 const int m = std::min(int(on.size()), 16);
