@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The examples by name, for tools/play and the checks in tests/.
+// The examples by name, for the checks in tests/, the ESP32 apps (esp32/games, esp32/bench) and the desktop tools
+// (example_game.cpp).
 #pragma once
 
 #include <memory>
@@ -9,7 +10,7 @@
 namespace lampwork_examples {
 
 struct Example {
-    const char *name;   // as tools/play takes it: "hello"
+    const char *name;   // as the ESP32 apps and the desktop tools name it: "hello"
     const char *about;  // one line
     std::unique_ptr<lampwork::Game> (*make)();
 };

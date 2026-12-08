@@ -16,12 +16,14 @@ lawn.
 
 The HUD line counts the model's parts, faces and decals.
 
-To use it, link `lampwork_model` and call `make_model()` (`model.h`). To watch
-it on the desktop:
+To use it, link `lampwork_model` and call `make_model()` (`model.h`). To play it
+on the desktop, in a window, or to run the bench's scene of it headless
+(`bench.script`: 8 s of its demo, a frame captured every 2 s):
 
 ```sh
 cmake -S . -B build -G Ninja && cmake --build build
-build/tools/play/lampwork-play model --seconds 8 --every 2 --demo
+build/examples/model_play
+build/examples/model_run examples/model/bench.script --out build/runs/model
 ```
 
 To run it on a board, steered by tilt or touch: [`examples/esp32/games`](../esp32/games/README.md).

@@ -9,12 +9,14 @@ camera flying over them.
 - What it shows: `Game`, `Sky` with a ridge profile, `Heightfield`, `Light` with
   fog, `in_view()` and `Scene` for drawing far to near.
 
-To use it, link `lampwork_hello` and call `make_hello()` (`hello.h`). To watch it
-on the desktop:
+To use it, link `lampwork_hello` and call `make_hello()` (`hello.h`). To play it
+on the desktop, in a window, or to run the bench's scene of it headless
+(`bench.script`: 10 s flying ahead and weaving, a frame captured every 2 s):
 
 ```sh
 cmake -S . -B build -G Ninja && cmake --build build
-build/tools/play/lampwork-play hello --seconds 10 --every 2 --input weave
+build/examples/hello_play
+build/examples/hello_run examples/hello/bench.script --out build/runs/hello
 ```
 
 To run it on a board, steered by tilt or touch: [`examples/esp32/games`](../esp32/games/README.md).

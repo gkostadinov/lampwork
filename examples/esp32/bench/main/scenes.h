@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The bench's scenes (README.md): each example with a fixed seed and a scripted input, stepped 1/30 s of its time at
-// a time for a set number of seconds, whatever the chip's speed, so every chip runs the same scenes. They are
-// tools/play's runs with the options in each play line. The frames match the desktop's closely, not bit for bit:
-// another compiler and libm, and -ffast-math, round the floats differently, and drive's 12 s of physics can drift.
+// a time for a set number of seconds, whatever the chip's speed, so every chip runs the same scenes. On the desktop,
+// the runner plays each one from the script in its play line (examples/<name>/bench.script). The frames match the
+// desktop's closely, not bit for bit: another compiler and libm, and -ffast-math, round the floats differently, and
+// drive's 12 s of physics can drift.
 //
 // Bench is the game the runtime runs: it plays the scenes one after another (begin()), each through its own example,
 // made anew. Plain C++17 with no ESP-IDF calls, so the scenes run the same on a desktop.
@@ -24,15 +25,15 @@
 namespace bench {
 
 constexpr int STEPS_PER_S = 30;
-constexpr float DT = 1.f / STEPS_PER_S;  // each step's time, as tools/play's
+constexpr float DT = 1.f / STEPS_PER_S;  // each step's time, as the runner's
 
 struct Scene {
     const char *example;  // its name in examples.h
     uint32_t seed;
-    const char *input;    // tools/play's --input: none, ahead, back, left, right or weave (ahead, steering side to side)
-    bool demo;            // the example plays itself (tools/play's --demo)
+    const char *input;    // none, ahead, back, left, right or weave (ahead, steering side to side: script() below)
+    bool demo;            // the example plays itself (the runner's "mode demo")
     int seconds;          // of the game's time
-    const char *play;     // the same run on the desktop
+    const char *play;     // the same run on the desktop, by the runner (after a desktop build of the checkout)
     int frames() const
     {
         return seconds * STEPS_PER_S;
@@ -41,13 +42,14 @@ struct Scene {
 
 // Each example as its README shows it on the desktop.
 inline const Scene SCENES[] = {
-    {"hello", 1, "weave", false, 10, "lampwork-play hello --seconds 10 --input weave --seed 1"},
-    {"model", 1, "none", true, 8, "lampwork-play model --seconds 8 --demo --seed 1"},
-    {"drive", 1, "weave", false, 12, "lampwork-play drive --seconds 12 --input weave --seed 1"},
+    {"hello", 1, "weave", false, 10, "build/examples/hello_run examples/hello/bench.script"},
+    {"model", 1, "none", true, 8, "build/examples/model_run examples/model/bench.script"},
+    {"drive", 1, "weave", false, 12, "build/examples/drive_run examples/drive/bench.script"},
 };
 constexpr int SCENE_COUNT = int(sizeof(SCENES) / sizeof(SCENES[0]));
 
-// The scripted input at time t, as tools/play makes it (false: a pattern it doesn't know: no input).
+// The scripted input at time t (false: a pattern it doesn't know: no input). The runner's weave hold makes weave's x
+// the same way: sin(1.2 t), t the frame's time.
 inline bool script(const char *pattern, float t, lampwork::Input *in)
 {
     *in = lampwork::Input{};

@@ -3,7 +3,7 @@
 // from the same sources) run by the ESP32 runtime on the board the target names: the ESP-Mosaico for esp32s31, the
 // ESP32-S3-BOX-3 for esp32s3 (main/idf_component.yml brings its glue). Kconfig picks the example ("Lampwork games"
 // in idf.py menuconfig; drive unless changed). The runtime steers it by the board's tilt or a finger's drag, draws its
-// HUD over the frame and plays its sounds, as tools/play shows it on the desktop.
+// HUD over the frame and plays its sounds, as the desktop's player (<name>_play) does.
 #include "esp_err.h"
 #include "esp_log.h"
 #include "examples.h"

@@ -1,5 +1,5 @@
 # The examples: each a lampwork::Game in a library of its own (lampwork_hello, lampwork_model, lampwork_drive), and
-# lampwork_examples, which lists them by name for the checks, the bench and the desktop tools (examples.h).
+# lampwork_examples, which lists them by name for the checks, the ESP32 apps and the desktop tools (examples.h).
 add_subdirectory(hello)
 add_subdirectory(model)
 add_subdirectory(drive)

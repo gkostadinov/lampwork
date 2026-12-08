@@ -20,12 +20,14 @@ grass.
 
 The HUD line shows the speed in km/h.
 
-To use it, link `lampwork_drive` and call `make_drive()` (`drive.h`). To watch
-it on the desktop:
+To use it, link `lampwork_drive` and call `make_drive()` (`drive.h`). To play it
+on the desktop, in a window, or to run the bench's scene of it headless
+(`bench.script`: 12 s driving ahead and weaving, a frame captured every 2 s):
 
 ```sh
 cmake -S . -B build -G Ninja && cmake --build build
-build/tools/play/lampwork-play drive --seconds 12 --every 2 --input weave
+build/examples/drive_play
+build/examples/drive_run examples/drive/bench.script --out build/runs/drive
 ```
 
 To run it on a board, steered by tilt or touch: [`examples/esp32/games`](../esp32/games/README.md).

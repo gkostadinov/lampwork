@@ -15,17 +15,18 @@ endif()
 
 project(lampwork VERSION 0.1.0 LANGUAGES CXX)
 
-# Built on its own, the repository builds its examples, tools/play and checks too. Added to another project
-# (add_subdirectory or FetchContent), it builds only the engine unless asked. (PROJECT_IS_TOP_LEVEL needs CMake 3.21.)
+# Built on its own, the repository builds its examples (each with a runner and a player) and checks too. Added to
+# another project (add_subdirectory or FetchContent), it builds only the engine unless asked. (PROJECT_IS_TOP_LEVEL
+# needs CMake 3.21.)
 set(lampwork_top OFF)
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(lampwork_top ON)
 endif()
-option(LAMPWORK_BUILD_EXAMPLES "Build the examples and tools/play" ${lampwork_top})
+option(LAMPWORK_BUILD_EXAMPLES "Build the examples, each with its runner and player" ${lampwork_top})
 option(LAMPWORK_BUILD_TESTS "Build the checks, and the examples they run" ${lampwork_top})
 option(LAMPWORK_SANITIZE "Build everything with AddressSanitizer and UndefinedBehaviorSanitizer (GCC or Clang)" OFF)
 
-# Built on its own, the repository is optimised unless a build type is given: tools/play times its frames.
+# Built on its own, the repository is optimised unless a build type is given: the runner times each step and render.
 if(lampwork_top AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "The build type: Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
 endif()
@@ -70,9 +71,6 @@ if(LAMPWORK_BUILD_TESTS)
 endif()
 if(LAMPWORK_BUILD_EXAMPLES OR LAMPWORK_BUILD_TESTS)
     add_subdirectory(examples)
-endif()
-if(LAMPWORK_BUILD_EXAMPLES)
-    add_subdirectory(tools/play)
 endif()
 if(LAMPWORK_BUILD_TESTS)
     add_subdirectory(tests)

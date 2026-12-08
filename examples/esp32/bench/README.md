@@ -7,16 +7,16 @@ published yet: on the bench's one run, on the ESP-Mosaico, its lines didn't reac
 ## What it runs
 
 Each scene is one of the desktop examples with a fixed seed and a scripted input, for a set time of the game's own.
-The game is stepped 1/30 s at a time whatever the chip's speed, so every chip runs the same scenes: the same seed,
-script and steps as `lampwork-play` runs on the desktop with the options in the last column (`main/scenes.h`). The
-frames match the desktop's closely, not bit for bit (another compiler and libm, and `-ffast-math`), so compare
-times, not pixels.
+The game is stepped 1/30 s at a time whatever the chip's speed, so every chip runs the same scenes (`main/scenes.h`).
+The desktop's runner plays the same seed, input and steps from each example's `bench.script`, as in the last column
+(after a desktop build of the checkout; see [the examples' README](../../README.md)). The frames match the desktop's
+closely, not bit for bit (another compiler and libm, and `-ffast-math`), so compare times, not pixels.
 
 | Scene | Seed | Input | Seconds | Frames | The same run on the desktop |
 |---|---|---|---|---|---|
-| hello | 1 | weave: ahead, steering from side to side | 10 | 300 | `lampwork-play hello --seconds 10 --input weave --seed 1` |
-| model | 1 | none: its demo turns it | 8 | 240 | `lampwork-play model --seconds 8 --demo --seed 1` |
-| drive | 1 | weave | 12 | 360 | `lampwork-play drive --seconds 12 --input weave --seed 1` |
+| hello | 1 | weave: ahead, steering from side to side (x = sin 1.2 t) | 10 | 300 | `build/examples/hello_run examples/hello/bench.script` |
+| model | 1 | none: its demo turns it | 8 | 240 | `build/examples/model_run examples/model/bench.script` |
+| drive | 1 | weave | 12 | 360 | `build/examples/drive_run examples/drive/bench.script` |
 
 The scenes run on the ESP32 runtime's own game task (`lampwork_esp32`: core 1, priority 3, its stack in PSRAM), as
 a game does, with these differences:
@@ -238,4 +238,5 @@ How to read them:
 
 Quote the lines as the bench printed them, with their `target`, `board`, `iris`, `cpu_mhz`, `idf`, `app` and
 `drawn`, from a build of a commit of this repository (an `app` without `-dirty`). Say which lines are headless.
-Don't quote `lampwork-play`'s desktop times or a game's profile line as a chip's numbers: they measure other things.
+Don't quote the desktop runner's times or its board estimate, or a game's profile line, as a chip's numbers: they
+measure or estimate other things.

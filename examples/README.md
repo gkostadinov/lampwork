@@ -8,18 +8,25 @@ Three small games, each a `lampwork::Game` in a library of its own:
 | [`model`](model/README.md) | The model API: a cottage built from parts, with decals and an outline, turning in the sun |
 | [`drive`](drive/README.md) | A four-wheel vehicle on open land, with dust, tracks and engine sound |
 
-`examples.h` lists them by name (`lampwork_examples`), for the desktop's player and the checks.
+`examples.h` lists them by name (`lampwork_examples`), for the checks, the ESP32 apps and the desktop tools.
 
 ## On the desktop
 
-`tools/play` (`lampwork-play`) runs one headless with a scripted input or its demo for a set time, writes a frame
-as a PNG every few seconds and prints a line with its average step and render times. Each example's README shows a
-run. The checks (`tests`) run them too.
+The build makes two programs for each example, as `lampwork_add_game()` does for any game
+(`cmake/LampworkGame.cmake`):
+
+- `<name>_play`: a window to play it in (when SDL2 is found). The arrow keys steer; `--help` lists the other keys.
+- `<name>_run`: the headless runner. It plays a script (its format is at the top of `tools/runner/script.cpp`) and
+  writes `report.json`, PNGs of the frames the script captures, a contact sheet and a hash of every frame.
+
+Each example's `bench.script` plays the bench's scene of it ([`esp32/bench`](esp32/bench/README.md)) and captures
+a frame every 2 s. CTest plays each one, and the checks (`tests`) run the examples too.
 
 ```sh
 cmake -S . -B build -G Ninja && cmake --build build
-build/tools/play/lampwork-play drive --seconds 12 --every 2 --input weave
-ctest --test-dir build    # the checks
+build/examples/drive_play                                                    # a window
+build/examples/drive_run examples/drive/bench.script --out build/runs/drive  # headless: build/runs/drive/
+ctest --test-dir build                                                       # the checks
 ```
 
 ## On an ESP32
