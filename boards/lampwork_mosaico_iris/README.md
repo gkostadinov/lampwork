@@ -1,8 +1,11 @@
 # lampwork_mosaico_iris
 
 Optional glue that lets the ESP-Mosaico's own installer put a Lampwork app on the board. The installer is ESP-Iris,
-the link Vibe Mode uses to install apps over USB or Wi-Fi (`mosaico.py iris app-update` in the board's workspace).
-Without this component an app builds and runs as before, but the only way onto the board is flashing it.
+the link Vibe Mode uses to install apps over USB or Wi-Fi (`mosaico.py iris app-update` in the board's workspace,
+[esp-mosaico-vibe](https://github.com/esp-mosaico/esp-mosaico-vibe): clone it, run
+`git submodule update --init submodule/esp-mosaico-utils` there, with Python 3.10 or later, and run `mosaico.py`
+from its root). Without this component an app builds and runs as before, but the only way onto the board is
+flashing it (`mosaico.py iris app-flash`, which writes only the app: `examples/esp32/games/README.md`).
 
 With it, an app:
 
@@ -22,14 +25,19 @@ written against ESP-Iris's public API.
 
 ESP32-S31 only, with ESP-IDF 6.2 or later, like the board's glue.
 
+Built with ESP-IDF 6.2 into the examples (`examples/esp32`), and those builds pass the installer's offline checks of
+a build. Not yet run: no install through ESP-Iris, acceptance, Wi-Fi join or return to Vibe Mode has been tried on a
+board.
+
 ## ESP-Iris is not part of Lampwork
 
 ESP-Iris (`esp_iris`) is fetched by the component manager from the board's utilities repository,
 [esp-mosaico/esp-mosaico-utils](https://github.com/esp-mosaico/esp-mosaico-utils), at the commit pinned in
 `idf_component.yml`. It comes under its own terms, not Lampwork's: that repository's `LICENSES.md` puts the ESP-Iris
 component under Apache-2.0, with its licence text in `ESP-Iris/components/esp_iris/LICENSE`. It brings
-`espressif/esp_tinyusb` and `espressif/tinyusb` from the ESP Component Registry for its USB link, each under its own
-licence too. Nothing of ESP-Iris is copied into this repository.
+`espressif/esp_tinyusb` and `espressif/tinyusb` from the ESP Component Registry for its USB link, and
+`espressif/mdns` (fetched and compiled, none of it linked here), each under its own licence too. Nothing of ESP-Iris
+is copied into this repository.
 
 For the same reason, this component isn't in the ESP Component Registry: the registry takes no git dependencies. An
 app takes it from this repository by git, as it takes the board's glue (`boards/README.md`).
@@ -46,10 +54,16 @@ dependencies:
     version: v0.1.0                    # a release's tag or a commit: pin one
 ```
 
-List this component's `sdkconfig.defaults` in the app's `SDKCONFIG_DEFAULTS`, after the board glue's. If you
-configured the project before adding it, delete the build's `sdkconfig` (or run `idf.py set-target` again): defaults
-never change an `sdkconfig` that already exists. The build stops with a message if a setting of the board's contract
-is off.
+That works once v0.1.0 is published; until then, clone this repository and name this folder with `override_path`,
+as the examples do.
+
+Copy this component's `sdkconfig.defaults` into the app (for example as `sdkconfig.iris`) and list it in the app's
+`SDKCONFIG_DEFAULTS` after the board's settings and before the app's own:
+`"sdkconfig.board;sdkconfig.iris;sdkconfig.defaults"`. A path into `managed_components/` fails the first configure:
+ESP-IDF checks the defaults files before the component manager downloads this component. If you configured the
+project before adding it, delete the build's `sdkconfig` (or run `idf.py set-target` again): defaults never change
+an `sdkconfig` that already exists. The build stops with a message if a setting of the board's contract is off.
+(`examples/esp32/games`, "Your own game", has the whole of it.)
 
 In `app_main`:
 
@@ -174,7 +188,7 @@ settings. Wi-Fi takes more internal RAM once it is up. This component's own stat
 inventory reads flash through a 1 KB internal buffer, only while the installer asks for it.
 
 Built into the games example (`examples/esp32/games`), ESP-Iris, TinyUSB and Wi-Fi add 48,244 bytes of static
-internal RAM (DIRAM) and 780,528 bytes of image. Most of that internal RAM is Wi-Fi's: libpp about 16 KB, libphy and
+internal RAM (DIRAM) and 780,544 bytes of image. Most of that internal RAM is Wi-Fi's: libpp about 16 KB, libphy and
 libnet80211 about 4 KB each, much of it code that ESP-IDF keeps in IRAM for speed (`ESP_WIFI_IRAM_OPT` and
 `ESP_WIFI_RX_IRAM_OPT`, on by default and in Ridgeback). TinyUSB and ESP-Iris take about 3 KB each.
 

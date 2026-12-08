@@ -19,6 +19,7 @@ run. The checks (`tests`) run them too.
 ```sh
 cmake -S . -B build -G Ninja && cmake --build build
 build/tools/play/lampwork-play drive --seconds 12 --every 2 --input weave
+ctest --test-dir build    # the checks
 ```
 
 ## On an ESP32
@@ -28,4 +29,5 @@ build/tools/play/lampwork-play drive --seconds 12 --every 2 --input weave
 - [`esp32/games`](esp32/games/README.md): one of the examples on a board (the ESP-Mosaico; the ESP32-S3-BOX-3
   written but not built yet), steered by tilt or touch, with its HUD and sounds.
 - [`esp32/bench`](esp32/bench/README.md): the examples as fixed scenes, timed as fast as the chip goes, on a board
-  or headless on any chip, a JSON line per scene. Lampwork's published numbers come from it.
+  or headless on any chip, a JSON line per scene. Lampwork's numbers will come from it (none yet: it hasn't run on
+  a chip).

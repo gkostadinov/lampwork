@@ -1,13 +1,16 @@
 # bench
 
 Lampwork's bench: fixed scenes, run back to back on a chip, each summed up in one JSON line on the console. Numbers
-published for Lampwork (a platform table in a README, a release note) come from these lines, as printed.
+Lampwork publishes (a platform table in a README, a release note) are to come from these lines, as printed. None are
+published yet: the bench hasn't run on a chip.
 
 ## What it runs
 
 Each scene is one of the desktop examples with a fixed seed and a scripted input, for a set time of the game's own.
-The game is stepped 1/30 s at a time whatever the chip's speed, so every chip draws the same frames. They are the
-frames `lampwork-play` draws on the desktop with the options in the last column (`main/scenes.h`).
+The game is stepped 1/30 s at a time whatever the chip's speed, so every chip runs the same scenes: the same seed,
+script and steps as `lampwork-play` runs on the desktop with the options in the last column (`main/scenes.h`). The
+frames match the desktop's closely, not bit for bit (another compiler and libm, and `-ffast-math`), so compare
+times, not pixels.
 
 | Scene | Seed | Input | Seconds | Frames | The same run on the desktop |
 |---|---|---|---|---|---|
@@ -65,6 +68,10 @@ idf.py --preview -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.headless
 idf.py set-target esp32p4
 idf.py build
 
+# On the ESP32-S3-BOX-3 (its glue has never been compiled: expect to fix the calls marked unverified)
+idf.py set-target esp32s3
+idf.py build
+
 # On the ESP-Mosaico, for the board's own installer (below)
 idf.py --preview -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.mosaico_iris" set-target esp32s31
 idf.py --preview build
@@ -86,35 +93,50 @@ Built with ESP-IDF 6.2 (the ldgen mapping check on, no warnings in Lampwork's so
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) | Internal RAM (DIRAM) used |
 |---|---|---|---|
-| esp32s31, on the ESP-Mosaico | 681,328 B | 4.7% | 151,340 B of 503,744 |
-| esp32s31, on the ESP-Mosaico, for the board's installer | 1,462,128 B | 10.0% | 199,568 B of 503,744 |
-| esp32s31, headless | 449,952 B | 3.1% | 133,251 B of 503,744 |
-| esp32p4, headless | 459,872 B | (a 1 MB app partition) | 140,132 B of 655,360 |
+| esp32s31, on the ESP-Mosaico | 681,552 B | 4.7% | 151,340 B of 503,744 |
+| esp32s31, on the ESP-Mosaico, for the board's installer | 1,462,352 B | 10.0% | 199,568 B of 503,744 |
+| esp32s31, headless | 450,176 B | 3.1% | 133,251 B of 503,744 |
+| esp32p4, headless | 460,096 B | (a 1 MB app partition) | 140,132 B of 655,360 |
 
 In each, the engine's hot code (`LAMPWORK_HOT_IN_IRAM`: `lampwork_common`, `lampwork_3d`, `lampwork_terrain`,
 `lampwork_sky`, `lampwork_audio`) is all in IRAM in the map file, about 40 KB of it.
 
 ## Run
 
-Write the app to the board and open its console (`idf.py monitor`). On the ESP-Mosaico, the app goes in `main_app`
-(0x210000) and nothing else is written.
-
-On the ESP-Mosaico the board's own installer can put the bench there instead, over USB or Wi-Fi. Build it with the
-`sdkconfig.mosaico_iris` overlay (above), which turns on `LAMPWORK_EXAMPLE_MOSAICO_IRIS` and brings
-`boards/lampwork_mosaico_iris` with ESP-Iris, headless too. Build in the project's own `build` folder, then, from
-the board's esp-mosaico-vibe workspace:
+On the ESP-Mosaico, install it with the board's own installer (Vibe Mode's ESP-Iris), over USB or Wi-Fi. Build it
+with the `sdkconfig.mosaico_iris` overlay (above), which turns on `LAMPWORK_EXAMPLE_MOSAICO_IRIS` and brings
+`boards/lampwork_mosaico_iris` with ESP-Iris, headless too. Build in the project's own `build` folder, then run these
+from the board's workspace, [esp-mosaico-vibe](https://github.com/esp-mosaico/esp-mosaico-vibe) (clone it, run
+`git submodule update --init submodule/esp-mosaico-utils` there, with Python 3.10 or later, and run `mosaico.py`
+from its root):
 
 ```sh
 python3 mosaico.py iris app-update --project <path to this folder> --skip-build --timeout 300
 python3 mosaico.py iris logs     # the lines, over USB
 ```
 
-The bench accepts its install once the first scene is drawing (`boards/lampwork_mosaico_iris/README.md`), joins
-Vibe Mode's Wi-Fi network if one is set there, and says so in each line (`iris`). With Wi-Fi up, the radio's work
-is in the numbers: compare lines with the same `iris`. `python3 mosaico.py iris test enter-recovery` sends the board
-back to Vibe Mode.
+The bench accepts its install once its first frame is on the panel (the lead-in's frames count) and the board's
+usual rule is met: 1.5 s later, or once Vibe Mode's Wi-Fi network has been up for 1.5 s
+(`boards/lampwork_mosaico_iris/README.md`). It joins that network if one is set there, and says so in each line
+(`iris`). With Wi-Fi up, the radio's work is in the numbers: compare lines with the same `iris`. `python3 mosaico.py
+iris test enter-recovery` sends the board back to Vibe Mode.
 
-The bench has not been run on a chip yet.
+A build without the installer goes on through the workspace's native flashing, which writes only `main_app`
+(0x210000). Build in the project's own `build` folder first:
+
+```sh
+python3 mosaico.py iris app-flash --project <path to this folder> --monitor   # then its console
+```
+
+Never run `idf.py flash`, the command the build prints. It also writes the bootloader (0x2000), the partition table
+(0x8000) and a blank otadata (0x9000) over the board's own, and the board's bootloader is what takes it back to
+Vibe Mode when the AI button is held. Such a build has no ESP-Iris, so the installer can't reach it, and its console
+is on UART0 (the board's docs advise against USB Serial/JTAG). To get back to Vibe Mode, hold the AI button while
+switching the board on.
+
+On the ESP32-S3-BOX-3, `idf.py flash monitor` writes it and opens its console.
+
+The bench has not been run on a chip yet, and these ways of putting it there have not been tried with it.
 
 ## Reading a line
 
@@ -135,15 +157,16 @@ A line for each scene, as soon as it ends:
 | `format` | the line's layout; a new field or a changed meaning raises it (2: `iris` added; 3: `app` added) |
 | `scene`, `seed`, `input`, `demo`, `seconds`, `frames` | what ran: the scene, as in the table above, and the frames drawn |
 | `target`, `board`, `cpu_mhz`, `idf`, `frame` | where: the chip, the board (`null board` headless), the CPU's clock, ESP-IDF's version and the frame's size |
+| `app` | the build's version (ESP-IDF's `PROJECT_VER`): by default `git describe` of the repository it was built in, the commit, with `-dirty` when it had uncommitted changes |
 | `iris` | the board's installer: `off` (not built for it, or ESP-Iris didn't start), `usb`, or `usb+wifi` (on Vibe Mode's Wi-Fi network, the radio running) |
 | `drawn` | where the game drew: `internal` (a frame in internal RAM, copied to PSRAM as it is shown) or `psram`. The runtime takes internal RAM only when there is room for it |
 | `step_ms` | `Game::step()`: the example's game logic |
 | `render_ms` | `Game::render()`: drawing the frame, the engine's work |
 | `hud_ms` | the default HUD drawn over the frame |
 | `wait_ms` | handing the frame over while the frame before was still going out to the panel (null headless) |
-| `send_ms` | a frame's send to the panel, from waiting for its scan to its last chunk out, on the sender's task (null headless) |
+| `send_ms` | a frame's send to the panel, from its first chunk, just behind the panel's scan, to its last out, on the sender's task; the wait for the scan (up to a refresh) isn't in it (null headless) |
 | `turn_ms` | the whole turn on the game task: the above, and the input, the sound, the frame's copy to PSRAM, the heat read |
-| `fps` | frames over the turns' time: the rate the chip sustained, the panel's wait included |
+| `fps` | frames over the turns' time: the rate the chip sustained, the panel's wait included. The rests (1 ms every 100 ms) and the bench's own bookkeeping between turns aren't counted, so it is a little over the rate on the clock, `frames` / `wall_s` |
 | `fps_cpu` | frames over the turns' time less the waits: the rate the game task's own work allows. Headless, the same as `fps` |
 | `wall_s` | the scene's time on the clock, from its first turn to its last |
 | `internal_min`, `psram_min` | the least free internal RAM and PSRAM during the scene, bytes (the example's making included) |
@@ -156,10 +179,10 @@ Each timed part is given as `p50` (the typical frame), `p95` (the slow ones: one
 How to read them:
 
 - **The frame's time is the turn's.** `render_ms` is most of it; `step_ms` and `hud_ms` are small. On the
-  ESP-Mosaico a frame takes about 23 ms to go out to its 480 x 480 panel, more than one of its refreshes, so frames
-| `app` | the build's version (ESP-IDF's `PROJECT_VER`): by default `git describe` of the repository it was built in, the commit, with `-dirty` when it had uncommitted changes |
-  sent behind the panel's scan show at most every other refresh: 30 frames a second. `fps` near 30 there means the
-  panel is the limit; `fps_cpu` says how much room the chip has left.
+  ESP-Mosaico a frame should take about 23 ms to go out to its 480 x 480 panel (460,800 bytes over QSPI at 40 MHz;
+  `send_ms` measures it), more than one of its refreshes, so frames sent behind the panel's scan show at most every
+  other refresh: 30 frames a second. `fps` near 30 there means the panel is the limit; `fps_cpu` says how much room
+  the chip has left.
 - **`max` is often a scene's first frames**: the example's caches being filled and the code first fetched into the
   instruction cache. Compare p50 and p95 between chips and builds, and look at `max` for hitches.
 - **`drawn` changes everything about `render_ms`.** A frame in PSRAM goes through the data cache at every span. Two
@@ -170,6 +193,9 @@ How to read them:
   to 20 frames a second from 70 C). Let a warm board cool before a run you compare.
 - **Headless and on-board lines don't compare**: headless has no panel's wait, no sender on the other core and no
   speaker.
+- **In an installer build**, the install's acceptance falls early in hello. On the first boot after an install it
+  writes flash (the otadata and the board's NVS records). Wi-Fi joins during hello too, so hello's `max` doesn't
+  compare with a plain build's.
 
 ## Publishing numbers
 

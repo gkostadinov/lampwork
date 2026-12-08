@@ -1,6 +1,6 @@
 # The engine, the runtime and the board's glue from this repository, through override_path (the ESP Component
-# Registry's way for examples: a copy of this project outside the repository drops override_path and gets the
-# versions named here). The glue is the target's board's. The ESP-Mosaico's glue brings the board's BSP from the BSP's
+# Registry's way for examples). A copy of this project elsewhere needs more changed than these lines: README.md,
+# "Your own game". The glue is the target's board's. The ESP-Mosaico's glue brings the board's BSP from the BSP's
 # public repository, at the commit it pins.
 dependencies:
   idf: ">=5.4"

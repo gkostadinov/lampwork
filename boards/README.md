@@ -11,7 +11,9 @@ few extras. An app calls the glue's `init()` once, first thing in `app_main`.
 | `lampwork_board_esp_box_3` | ESP32-S3-BOX-3 | ESP32-S3 | `espressif/esp-box-3` (esp-bsp) | **not built**: written from the BSP's documented API |
 
 Each glue also has a `sdkconfig.defaults` with the settings an app on that board needs, each line commented. Copy it
-into your app's `sdkconfig.defaults`, or list it first in the app's `SDKCONFIG_DEFAULTS`.
+into your app (for example as `sdkconfig.board`, listed first in `SDKCONFIG_DEFAULTS`). A path into
+`managed_components/` fails the first configure: ESP-IDF checks the defaults files before the component manager
+downloads the glue. (The examples here list it by its path in the repository.)
 
 One more component here isn't a glue but goes with one:
 
@@ -56,13 +58,15 @@ paces with esp_timer, never with ticks) and the panel's TE output. The BSP's LVG
 BSP's display sources don't build without it. Lampwork never starts LVGL, and the linker drops it.
 
 The partition table (`partitions.csv`) is the board's own firmware's. An app goes in `main_app` (0xdf0000 bytes, about
-14 MB, at 0x210000) and keeps its saves in `nvs`; the other partitions are the board's. An app names the table in its
-settings, as a path from its project folder:
+14 MB, at 0x210000) and keeps its saves in `nvs`; the other partitions are the board's. Copy `partitions.csv` into
+the app's project folder, byte for byte (the board's installer checks the table), and name it in the app's settings:
 
 ```
 CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="<path to this glue>/partitions.csv"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 ```
+
+(`examples/esp32/games`, "Your own game", has the whole of it.)
 
 The BSP is ESP-IDF 6.2 or later. The ESP32-S31 is a preview target there: `idf.py --preview set-target esp32s31`.
 
@@ -115,6 +119,10 @@ dependencies:
     path: boards/lampwork_board_esp_mosaico
     version: v0.1.0                         # a release's tag or a commit: pin one
 ```
+
+That works once v0.1.0 is published (its tag here, and the engine and the runtime in the ESP Component Registry).
+Until then, clone this repository and name the glue, `components/lampwork_esp32` and `components/lampwork` with
+`override_path`, as the examples do.
 
 A glue whose dependencies are all in the registry (the ESP32-S3-BOX-3's) can go in the registry itself, and an app
 then names its version instead.

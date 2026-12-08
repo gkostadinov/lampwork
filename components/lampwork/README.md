@@ -10,6 +10,10 @@ and the checks: https://github.com/gkostadinov/lampwork
 
 ## Add it to an ESP-IDF project
 
+Both ways below work once v0.1.0 is published (the repository, its tag and
+the registry's copy). Until then, clone the repository and name this folder
+with `override_path` in `main/idf_component.yml`, as its examples do.
+
 From the ESP Component Registry:
 
 ```sh

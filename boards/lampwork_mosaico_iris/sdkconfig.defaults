@@ -1,6 +1,7 @@
-# ESP-Iris on the ESP-Mosaico, for a Lampwork app the board's own installer puts on it (README.md). List this file in
-# the app's SDKCONFIG_DEFAULTS after the board glue's (boards/lampwork_board_esp_mosaico/sdkconfig.defaults). Taken
-# from the board's template app and Ridgeback; each says why it is here.
+# ESP-Iris on the ESP-Mosaico, for a Lampwork app the board's own installer puts on it (README.md). Copy this file
+# into the app and list it in the app's SDKCONFIG_DEFAULTS after the board's settings (not by a path into
+# managed_components: ESP-IDF checks the defaults before the component manager fetches them). Taken from the board's
+# template app and Ridgeback; each says why it is here.
 
 # ---- The board's contract for an app (CMakeLists.txt stops the build when one of these is off) --------------------
 # An app (role 1; Vibe Mode, the board's Recovery, is role 2) for this board and its partition layout, Recovery ABI 2.

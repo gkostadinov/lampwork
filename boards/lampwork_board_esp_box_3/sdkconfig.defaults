@@ -1,5 +1,6 @@
-# ESP32-S3-BOX-3 settings for a Lampwork app: copy them into the app's sdkconfig.defaults, or list this file first in
-# the app's SDKCONFIG_DEFAULTS. Not built yet (as the glue); each says why it is here.
+# ESP32-S3-BOX-3 settings for a Lampwork app: copy this file into the app (as sdkconfig.board, say) and list it first
+# in the app's SDKCONFIG_DEFAULTS, not by a path into managed_components (ESP-IDF checks the defaults before the
+# component manager fetches them). Not built yet (as the glue); each says why it is here.
 
 # The module (an ESP32-S3-WROOM-1): 16 MB of flash on a quad link, 16 MB of octal PSRAM.
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y

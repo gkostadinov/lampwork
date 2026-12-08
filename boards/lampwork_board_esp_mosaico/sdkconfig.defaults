@@ -1,5 +1,6 @@
-# ESP-Mosaico (ESP32-S31) settings for a Lampwork app: copy them into the app's sdkconfig.defaults, or list this file
-# first in the app's SDKCONFIG_DEFAULTS. Taken from Ridgeback's board app; each says why it is here.
+# ESP-Mosaico (ESP32-S31) settings for a Lampwork app: copy this file into the app (as sdkconfig.board, say) and list
+# it first in the app's SDKCONFIG_DEFAULTS, not by a path into managed_components (ESP-IDF checks the defaults before
+# the component manager fetches them). Taken from Ridgeback's board app; each says why it is here.
 
 # The board's flash: 16 MB on a quad (QIO) link. (An app's partition table may then use all of it.)
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y

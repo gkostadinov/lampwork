@@ -85,8 +85,9 @@ struct TurnTimes {
     uint32_t hud_us = 0;     // the default HUD's draw (0: not drawn)
     // Handing the frame to the sender: held up while the frame before was still going out (0: none handed over).
     uint32_t wait_us = 0;
-    // The frame before's send to the panel, from waiting for the panel's scan to its last chunk out (0: none: no
-    // panel, no frame sent before, or one given up on a stalled link). Known once it is out, so reported a turn late.
+    // The frame before's send to the panel, from its first chunk, just behind the panel's scan, to its last out: the
+    // wait for the scan (the TE edge, up to a refresh) isn't in it (0: none: no panel, no frame sent before, or one
+    // given up on a stalled link). Known once it is out, so reported a turn late.
     uint32_t send_us = 0;
     // The whole turn: the input, the hooks before this one, the step, the render, the sound, the save, the HUD, the
     // frame handed over, the heat read and the profile line; not the rest that paces it.

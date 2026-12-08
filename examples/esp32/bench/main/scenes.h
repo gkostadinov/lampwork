@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The bench's scenes (README.md): each example with a fixed seed and a scripted input, stepped 1/30 s of its time at
-// a time for a set number of seconds, whatever the chip's speed, so every chip draws the same frames. They are
-// tools/play's runs: a scene draws, frame for frame, what lampwork-play draws with the options in its play line.
+// a time for a set number of seconds, whatever the chip's speed, so every chip runs the same scenes. They are
+// tools/play's runs with the options in each play line. The frames match the desktop's closely, not bit for bit:
+// another compiler and libm, and -ffast-math, round the floats differently, and drive's 12 s of physics can drift.
 //
 // Bench is the game the runtime runs: it plays the scenes one after another (begin()), each through its own example,
 // made anew. Plain C++17 with no ESP-IDF calls, so the scenes run the same on a desktop.

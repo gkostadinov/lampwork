@@ -6,7 +6,7 @@ sources, unchanged:
 | Project | What it is |
 |---|---|
 | [`games`](games/README.md) | One of the examples on a board, as a game: steered by the board's tilt or a finger, with its HUD and sounds. Kconfig picks which |
-| [`bench`](bench/README.md) | Fixed scenes of the examples, run back to back as fast as the chip goes, each summed up in a JSON line on the console. On a board, or headless on any chip. Numbers published for Lampwork come from it |
+| [`bench`](bench/README.md) | Fixed scenes of the examples, run back to back as fast as the chip goes, each summed up in a JSON line on the console. On a board, or headless on any chip. Lampwork's numbers will come from it (none yet: it hasn't run on a chip) |
 | `components/lampwork_examples` | The desktop examples' sources as an ESP-IDF component, for the two projects (no project of its own) |
 
 Both run on the ESP32 runtime (`components/lampwork_esp32`) and pick the board by the target:
@@ -20,9 +20,12 @@ Both run on the ESP32 runtime (`components/lampwork_esp32`) and pick the board b
 as on the ESP32-P4.
 
 On the ESP-Mosaico, both can also be built for the board's own installer (Vibe Mode's ESP-Iris, `mosaico.py iris
-app-update`) with the `sdkconfig.mosaico_iris` overlay. It turns on the Kconfig option `LAMPWORK_EXAMPLE_MOSAICO_IRIS`
-(off by default) and brings `boards/lampwork_mosaico_iris`, which fetches ESP-Iris from the board's utilities
-repository. Each project's README says how, under "Installing it with the board's installer" and "Run".
+app-update` in the board's workspace, [esp-mosaico-vibe](https://github.com/esp-mosaico/esp-mosaico-vibe)) with the
+`sdkconfig.mosaico_iris` overlay. It turns on the Kconfig option `LAMPWORK_EXAMPLE_MOSAICO_IRIS` (off by default)
+and brings `boards/lampwork_mosaico_iris`, which fetches ESP-Iris from the board's utilities repository. Each
+project's README says how, under "Installing it with the board's installer" and "Run", and how to put a build
+without it on the board. Never write either to the ESP-Mosaico with `idf.py flash`, the command a build prints: it
+writes over the board's own bootloader and partition table.
 
 The engine, the runtime and the glue come from this repository through `override_path` in each project's
 `main/idf_component.yml`, so a change to them here is in the next build. The ESP-Mosaico's glue takes the board's
@@ -34,12 +37,12 @@ Built with ESP-IDF 6.2, from a fresh build directory each, with the ldgen mappin
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) |
 |---|---|---|
-| `games`, esp32s31 (drive) | 677,072 B | 4.6% |
-| `games`, esp32s31 (drive), for the board's installer | 1,457,600 B | 10.0% |
-| `bench`, esp32s31 on the ESP-Mosaico | 681,328 B | 4.7% |
-| `bench`, esp32s31 on the ESP-Mosaico, for the board's installer | 1,462,128 B | 10.0% |
-| `bench`, esp32s31 headless | 449,952 B | 3.1% |
-| `bench`, esp32p4 headless | 459,872 B | (a 1 MB app partition) |
+| `games`, esp32s31 (drive) | 677,280 B | 4.6% |
+| `games`, esp32s31 (drive), for the board's installer | 1,457,824 B | 10.0% |
+| `bench`, esp32s31 on the ESP-Mosaico | 681,552 B | 4.7% |
+| `bench`, esp32s31 on the ESP-Mosaico, for the board's installer | 1,462,352 B | 10.0% |
+| `bench`, esp32s31 headless | 450,176 B | 3.1% |
+| `bench`, esp32p4 headless | 460,096 B | (a 1 MB app partition) |
 
 None has warnings in Lampwork's sources, and in each the engine's hot code is in IRAM in the map file. Neither has
 been run on a chip yet.

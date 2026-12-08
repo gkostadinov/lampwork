@@ -27,9 +27,22 @@ partition table (the glue's `partitions.csv`). The app goes in `main_app`, 0xdf0
 
 ## On the board
 
-Smoke has not been run on a board yet. It writes only its own partition, so the board's other partitions (its own
-firmware's) stay as they were. The board's own tooling installs apps into `main_app` and may expect more of an app
-than this table, such as its recovery hooks: check the board's documentation before writing smoke to it.
+Smoke has not been run on a board yet. It has no ESP-Iris, so the board's installer can't install it: it goes on
+through the native flashing of the board's workspace,
+[esp-mosaico-vibe](https://github.com/esp-mosaico/esp-mosaico-vibe) (clone it, run
+`git submodule update --init submodule/esp-mosaico-utils` there, with Python 3.10 or later, and run `mosaico.py`
+from its root). That runs ESP-IDF's `idf.py app-flash` through the workspace's Gateway, which writes only `main_app`
+(0x210000), so the board's own firmware in its other partitions stays as it was. Build in the project's own `build`
+folder first, then, from the workspace:
+
+```sh
+python3 mosaico.py iris app-flash --project <path to this folder> --monitor   # then its console
+```
+
+Never run `idf.py flash`, the command the build prints. It also writes the bootloader (0x2000), the partition table
+(0x8000) and a blank otadata (0x9000) over the board's own, and the board's bootloader is what takes it back to
+Vibe Mode when the AI button is held. Smoke's console is on UART0 (the board's docs advise against USB Serial/JTAG).
+To get back to Vibe Mode, hold the AI button while switching the board on.
 
 The log shows the board's parts coming up (`lw_mosaico: up: ...`), the runtime's start-up with free internal RAM
 after each stage, where the frame is drawn, the self-check, and a profile line every ten seconds (with the HUD's

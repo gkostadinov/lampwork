@@ -21,12 +21,14 @@ the panel, speaker, touch panel and IMU through the board's BSP, and fills in ha
 as constructed is a null board: frames are drawn but not sent, and nothing is heard or read. It builds and runs on
 any target.
 
-ESP-IDF 5.4 or later. Built so far for the ESP32-S31 (a preview target in ESP-IDF 6.2) and the ESP32-P4 (see
-`test_apps/spin`). The Xtensa chips (ESP32-S3, ESP32) have not been compiled yet.
+ESP-IDF 5.4 or later (declared; only ESP-IDF 6.2 has built it). Built for the ESP32-S31 (a preview target in ESP-IDF
+6.2) and the ESP32-P4 (see `test_apps/spin`), and never run on a chip yet. The Xtensa chips (ESP32-S3, ESP32) have
+not been compiled.
 
 ## Use
 
-In the app's `main/idf_component.yml`:
+In the app's `main/idf_component.yml`, once v0.1.0 is published (until then, clone this repository and name its
+`components/lampwork_esp32` and `components/lampwork` with `override_path`, as the examples do):
 
 ```yaml
 dependencies:
@@ -108,7 +110,8 @@ The cores and priorities are in Kconfig. On a single-core chip, everything runs 
   native rotation: a mirrored or swapped scan tears. A wrong TE pin is noticed after three missed edges, and frames
   then go out unsynchronised.
 - **The log printer:** the game task and the speaker worker never print to the console. A 450-byte line held a
-  game task for 28-34 ms while the UART took it. Their lines wait in a ring in PSRAM, and `lw_log` prints them.
+  game task for 28-34 ms while the UART took it (measured in Ridgeback's board app, which this runtime is adapted
+  from). Their lines wait in a ring in PSRAM, and `lw_log` prints them.
   This is made for Log V1, ESP-IDF's default. Log V2 (`CONFIG_LOG_VERSION_2`) holds the console's lock across every
   line, a deferred task's too: the game task then still waits for the lock while another task prints, `lw_log`'s
   own lines included. Fewer hitches than without the deferred log, but not none; the log warns at start.
@@ -165,9 +168,8 @@ Fill in what the board has; leave the rest as constructed.
   - `read_touch`: the fingers in panel pixels. Return `ESP_ERR_NOT_FINISHED` when the controller has no new
     report.
   - `read_motion`: the accelerometer in g and the gyroscope in degrees a second, in the sensor's own axes.
-  - `imu_map`: which sensor axes point along the screen, in Glimdock's encoding. Bits 0-1 are the sensor axis
-    pointing right, and bit 2 flips it. Bits 3-4 are the axis pointing up the screen, and bit 5 flips it. 8 means
-    x right, y up.
+  - `imu_map`: which sensor axes point along the screen. Bits 0-1 are the sensor axis pointing right, and bit 2
+    flips it. Bits 3-4 are the axis pointing up the screen, and bit 5 flips it. 8 means x right, y up.
 - **Battery:** `battery_c`, the battery's temperature, for heat easing.
 
 For example, an ESP-Mosaico glue sets:
@@ -319,8 +321,9 @@ The cores' share needs `CONFIG_FREERTOS_USE_TRACE_FACILITY` and `CONFIG_FREERTOS
 
 - `Game::step()`, `Game::render()` (0 on a still turn) and the default HUD's draw;
 - the wait to hand the frame over while the frame before was still going out;
-- that frame before's send, from waiting for the panel's scan to its last chunk out. It is known once the frame is
-  out, so it comes a turn late, and is 0 without a panel;
+- that frame before's send, from its first chunk, just behind the panel's scan, to its last out. The sender's wait
+  for the scan (the TE edge, up to a refresh) isn't in it. It is known once the frame is out, so it comes a turn
+  late, and is 0 without a panel;
 - the whole turn, all the game task did for the frame but its rest;
 - the chip's temperature as last read (every 2 s).
 

@@ -78,9 +78,9 @@ struct Board {
     esp_err_t (*read_touch)(void *ctx, Touch *out) = nullptr;
     // The accelerometer and gyroscope now (ESP_OK), in the sensor's axes.
     esp_err_t (*read_motion)(void *ctx, Motion *out) = nullptr;
-    // Which sensor axes point along the screen (Glimdock's encoding, so ESP-Mosaico's stored value can be used as
-    // it is): bits 0-1 the sensor axis (0 x, 1 y, 2 z) pointing to the screen's right, bit 2 set when it points left
-    // instead; bits 3-4 the sensor axis pointing up the screen (to its top edge), bit 5 set when it points down.
+    // Which sensor axes point along the screen: bits 0-1 the sensor axis (0 x, 1 y, 2 z) pointing to the screen's
+    // right, bit 2 set when it points left instead; bits 3-4 the sensor axis pointing up the screen (to its top edge),
+    // bit 5 set when it points down.
     // The third axis is worked out from these two (a right-handed sensor). 8: x right, y up, z out of the glass.
     uint8_t imu_map = 8;
 

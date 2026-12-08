@@ -19,15 +19,16 @@ menu "Lampwork 3D Engine"
             value.
 
     config LAMPWORK_HOT_IN_IRAM
-        bool "Keep the hottest drawing and mixing code in internal RAM (about 35 to 50 KB)"
+        bool "Keep the hottest drawing and mixing code in internal RAM (about 40 to 50 KB)"
         default y
         help
             Places the polygon, span and line fillers, the camera's projection and clipping, the terrain cells,
             the sky and the sound mixer in internal RAM (IRAM), and their constant data in DRAM. Other code
             runs from flash or PSRAM through the instruction cache, where the drawing's many short calls can
-            miss. On the ESP32-S31 and ESP32-P4 this takes about 31 KB of code and 3.5 KB of data. Chips
-            without an FPU need more, as their float code is longer: about 46 KB of code on the ESP32-C2. On
-            the ESP32-S3, ESP32-S31 and ESP32-P4 that memory is shared with the heap. Turn it off when
-            internal RAM is short.
+            miss. On the ESP32-S31 and ESP32-P4 this takes about 40 KB of code (40.0 KB with the drive example;
+            38.9 KB with the runtime's Spin check, which uses no terrain: the linker keeps only what the game
+            calls) and about 3 to 3.6 KB of data. Chips without an FPU need more, as their float code is
+            longer (about 46 KB of code in an earlier build measured on the ESP32-C2). On the ESP32-S3,
+            ESP32-S31 and ESP32-P4 that memory is shared with the heap. Turn it off when internal RAM is short.
 
 endmenu
