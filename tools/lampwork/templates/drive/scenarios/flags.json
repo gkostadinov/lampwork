@@ -1,0 +1,14 @@
+{
+  "description": "The bot drives the course for 50 s: flag after flag, each adding time, the clock never running out",
+  "seed": 1,
+  "mode": "bot",
+  "seconds": 50,
+  "capture": {"every": "5s"},
+  "expect": [
+    {"event": "EV_PICKUP", "count": 4, "note": "a flag every 6 to 10 s"},
+    {"at": "end", "hud": "score", "op": ">=", "value": 4},
+    {"at": "end", "inspect": "flag", "op": ">=", "value": 5, "note": "the flag it heads for"},
+    {"at": "end", "inspect": "time", "op": ">", "value": 10, "note": "each flag adds 12 s"},
+    {"over": false}
+  ]
+}

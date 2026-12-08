@@ -1,0 +1,4 @@
+{
+  "description": "a buggy racing the clock over rolling hills from flag to flag: a Vehicle on a Heightfield, dust and tracks, a chase camera, a timer",
+  "sources": ["game/template_id.cpp"]
+}

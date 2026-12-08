@@ -1,0 +1,18 @@
+{
+  "description": "Full throttle to the first flag, straight ahead, then a turn to the right and the action",
+  "seed": 1,
+  "seconds": 12,
+  "inputs": [
+    {"from": "0s", "to": "end", "hold": {"y": 1}},
+    {"from": "7s", "to": "8.5s", "hold": {"x": 0.6}},
+    {"at": "10s", "action": true}
+  ],
+  "capture": {"every": "2s"},
+  "expect": [
+    {"event": "EV_PICKUP", "count": 1, "by": "7s", "note": "the first flag stands straight ahead"},
+    {"at": "end", "hud": "score", "op": ">=", "value": 1},
+    {"at": "3s", "inspect": "speed", "op": ">", "value": 5, "note": "full throttle (the game's inspect() readout)"},
+    {"at": "end", "inspect": "tipped", "value": "no"},
+    {"over": false}
+  ]
+}

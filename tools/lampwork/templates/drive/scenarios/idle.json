@@ -1,0 +1,12 @@
+{
+  "description": "No input: the buggy idles where it stands while the clock runs down",
+  "seed": 1,
+  "seconds": 12,
+  "capture": [0, "6s", "end"],
+  "expect": [
+    {"at": "end", "hud": "score", "value": 0},
+    {"at": "end", "hud": "meter", "op": "<", "value": 0.6, "note": "the clock runs down"},
+    {"at": "end", "inspect": "speed", "op": "<", "value": 0.5, "note": "nothing drives it"},
+    {"over": false}
+  ]
+}
