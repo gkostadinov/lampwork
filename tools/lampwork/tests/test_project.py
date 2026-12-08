@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Finding a game project (lampwork.json) and the Lampwork checkout it builds against; lampwork new's naming."""
 
+import io
 import json
 import os
 import tempfile
@@ -73,13 +74,19 @@ class Discover(unittest.TestCase):
     def test_the_checkout(self):
         root = write_project(self.base / "marble", lampwork_dir=str(CHECKOUT))
         self.assertEqual(project.load(root).lampwork_dir, CHECKOUT)
-        # LAMPWORK_DIR wins over the recorded path
+        # a recorded path that names no checkout (a project copied elsewhere): this one, said on stderr
         root = write_project(self.base / "other", lampwork_dir=str(self.base / "gone"))
+        with mock.patch("sys.stderr", new=io.StringIO()) as err:
+            self.assertEqual(project.load(root).lampwork_dir, CHECKOUT)
+        self.assertIn('"lampwork_dir" in', err.getvalue())
+        self.assertIn("names no Lampwork checkout", err.getvalue())
+        # LAMPWORK_DIR wins over the recorded path, and isn't second-guessed
+        os.environ["LAMPWORK_DIR"] = str(CHECKOUT)
+        self.assertEqual(project.load(root).lampwork_dir, CHECKOUT)
+        os.environ["LAMPWORK_DIR"] = str(self.base / "gone")
         with self.assertRaises(UsageError) as e:
             project.load(root)
         self.assertIn("LAMPWORK_DIR", str(e.exception))
-        os.environ["LAMPWORK_DIR"] = str(CHECKOUT)
-        self.assertEqual(project.load(root).lampwork_dir, CHECKOUT)
 
     def test_bad_project_files_say_what_to_fix(self):
         cases = [

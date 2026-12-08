@@ -392,8 +392,9 @@ public:
             n += found_ >> i & 1;
         }
         const int near = nearest();
+        // (facing: degrees from +z, -180..180 however often the walker has turned round)
         snprintf(out, size_t(capacity), "x=%.1f z=%.1f facing=%d found=%d nearest=%d dist=%.1f guide=%d journal=%s", double(x_),
-                 double(z_), int(yaw_ * 180 / PI), n, near, double(distance_to(near)), guide_, menu_.open ? "open" : "closed");
+                 double(z_), int(angle_diff(0, yaw_) * 180 / PI), n, near, double(distance_to(near)), guide_, menu_.open ? "open" : "closed");
     }
 
     // The journal, kept between runs: which landmarks were ever found.

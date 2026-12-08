@@ -58,7 +58,10 @@ Does it move? Can you read the HUD?
 4. For each feature, write a scenario, scenarios/<feature>.json: the input that uses it (held input such as \
 {{"from": "0s", "to": "4s", "hold": {{"y": 1}}}} for steering; one-frame input such as {{"at": "5s", "action": true}} \
 for actions, taps, buttons and menu choices) and "expect" entries that say what must happen (a HUD value at a time, \
-an event such as EV_PICKUP, over or not). Play it with lampwork_run (scenario: "<feature>"). Keep \
+an event such as EV_PICKUP, over or not). State the HUD doesn't show goes in the game's inspect() readout \
+("x=12.5 speed=4.1 mode=climb", the keys that matter first), which an expectation reads ({{"at": "3s", "inspect": \
+"speed", "op": ">", "value": 2}}); a debug() op that sets a mechanic up (the player at a gate, the fuel low) lets a \
+scenario test it at once ({{"at": "0s", "debug": [1, 0]}}). Play it with lampwork_run (scenario: "<feature>"). Keep \
 scenarios/smoke.json a short run that uses the controls, and scenarios/idle.json the same seed with no input.
 5. lampwork_check runs the checks every finished game passes: the build with -Werror, the same frames from the same \
 input, no allocation while playing, a title demo that never ends, the HUD's limits, save and load, and every \

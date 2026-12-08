@@ -478,14 +478,14 @@ def format_result(r: Dict[str, Any]) -> str:
         return "run: " + r["error"] + "\n" + build.format_result(r["build"])
     if "crash" in r:
         lines = [f"{r['run_id']}: {r['error']}"]
-        lines += [f"  dropped (after the run's end): {d}" for d in r.get("dropped", [])]
+        lines += [f"  dropped (the run is cut short): {d}" for d in r.get("dropped", [])]
         lines += ["  " + s for s in r.get("sanitizer", [])[:6] or r["crash"]["stderr"][-6:]]
         lines.append(f"  again: {r['repro']}")
         return "\n".join(lines)
     over = r["over"]
     ended = f"over at {over['seconds']:g} s ({r['ending']})" if over["over"] else "not over"
     lines = [f"{r['run_id']}: {r['frames_run']} frames ({r['seconds_run']:g} s), score {r['score']}, {ended}"]
-    lines += [f"  dropped (after the run's end): {d}" for d in r.get("dropped", [])]
+    lines += [f"  dropped (the run is cut short): {d}" for d in r.get("dropped", [])]
     hud = {k: v for k, v in r["hud"].items() if k not in ("score", "buttons")}
     if hud:
         lines.append("  hud: " + ", ".join(f"{k} {json.dumps(v, ensure_ascii=False)}" for k, v in hud.items()))

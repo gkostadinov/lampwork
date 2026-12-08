@@ -19,6 +19,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from .util import UsageError
 
 DEFAULT_LIMIT = 8
+THIN = 3  # fewer results with every word than this: those with some of the words follow them (partial)
 SNIPPET_LINES = 10
 ABOUT_LINES = 12  # (of a header's overview, given with its first result)
 # The headers a game uses: the engine's, and the one that names a game to the tools.
@@ -518,8 +519,8 @@ def _score_decl(d: Decl, q: str, terms: List[str], loose: bool = False) -> int:
             score, hit = score + 4, True
         if t in com:
             score, hit = score + 2 * min(3, com.count(t)), True
-        if t in file:
-            score, hit = score + 1, True
+        if t in file:  # (loose: not a word found on its own, as every header is lampwork_*.h)
+            score, hit = score + 1, hit or not loose
         if hit:
             score += 1000 if loose else 0
         elif not loose:
@@ -560,11 +561,19 @@ def search(checkout: Path, query: str, limit: int = DEFAULT_LIMIT, page: Optiona
     if page is not None and page not in all_pages and header is None:
         raise UsageError(_no_page(checkout, page, all_pages))
     found = _search(checkout, q, terms, page, header, all_pages, loose=False)
+    kept = [t for t in terms if t not in STOP_WORDS] or terms
     closest = False
     if not found:
-        kept = [t for t in terms if t not in STOP_WORDS] or terms
         found = _search(checkout, q, kept, page, header, all_pages, loose=True)
         closest = bool(found) and len(terms) > 1
+    elif len(found) < THIN and len(kept) > 1:
+        # few have every word ("water sea": two built-in pages, by a template's blurb): those with some of the words
+        # follow them, marked partial, so the headers' answers aren't crowded out
+        have = {(x["file"], x["line"], x["symbol"]) for _, _, x in found}
+        found = [(s + 1_000_000, o, x) for s, o, x in found]
+        for s, o, x in _search(checkout, q, kept, page, header, all_pages, loose=True):
+            if (x["file"], x["line"], x["symbol"]) not in have:
+                found.append((s, o, {**x, "partial": True}))
     found.sort(key=lambda x: (-x[0], x[1]))
     results = [item for _, _, item in found[:limit]]
     seen = set()
@@ -674,7 +683,11 @@ def format_result(r: Dict[str, Any]) -> str:
         if not r["results"]:
             return f"nothing found for {r['query']!r}"
         out = [f"no result has all of {r['query']!r}; closest:"] if r.get("closest") else []
+        partial = False
         for x in r["results"]:
+            if x.get("partial") and not partial:
+                partial = True
+                out.append(f"(these have only some of {r['query']!r})")
             if x.get("about"):
                 out.append(f"{x['file']}: what it holds:")
                 out.append("    " + x["about"].replace("\n", "\n    "))

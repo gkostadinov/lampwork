@@ -26,3 +26,6 @@ Coding agents can use the same commands as MCP tools: configure an MCP client wi
 `{"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}` (each new project
 gets one as `.mcp.json`). [tools/lampwork/README.md](tools/lampwork/README.md) describes the command line and the MCP
 server; `lampwork docs` lists the docs pages and the engine's headers, and `lampwork docs --query WORDS` searches them.
+
+To put a game on an ESP32 board, give it an ESP-IDF app made from `examples/esp32/games`:
+[docs/board.md](docs/board.md) says how.

@@ -77,9 +77,14 @@ def event_name(name: Any, where: str) -> str:
     return full
 
 
-def parse(entries: Any, where: str, frames: int, dropped: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+def parse(
+    entries: Any, where: str, frames: int, dropped: Optional[List[str]] = None, cut: str = ""
+) -> List[Dict[str, Any]]:
     """A scenario's expect list, checked; each entry gets kind, path, frame, op, value, by, note and label. dropped:
-    expectations about a time after the run's end are listed there (a run cut short) instead of refused."""
+    expectations about a time after the run's end are listed there (a run cut short) instead of refused. cut: the run
+    is shorter than the scenario, and how long that runs ("the scenario runs 40 s"): the expectations about the whole
+    run (at its end, counted over all of it, whether it ends, a report's field) are listed in dropped too, not
+    judged."""
     if not isinstance(entries, list):
         raise UsageError(f"{where}: a list of expectations")
     out = []
@@ -140,6 +145,10 @@ def parse(entries: Any, where: str, frames: int, dropped: Optional[List[str]] = 
                 dropped.append(f"{w}: {x['path']} by {when(x['by'])}")
                 continue
         x["label"] = label(x)
+        whole = x["kind"] == "report" or x["frame"] == END or (x["kind"] in ("event", "over") and x["by"] is None)
+        if cut and whole and dropped is not None:
+            dropped.append(f"{w}: {x['label']} (about the whole run, not judged: {cut})")
+            continue
         out.append(x)
     return out
 

@@ -45,7 +45,8 @@ class Usage(unittest.TestCase):
     def test_messages_go_to_stderr_without_json(self):
         status, out, err = call("build", "--board")
         self.assertEqual((status, out), (2, ""))
-        self.assertIn("not available in this version", err)
+        self.assertIn("not in this version", err)
+        self.assertIn("docs/board.md", err)  # (where it says how to put a game on a board)
         status, out, err = call("check", "--project", self.empty)
         self.assertEqual(status, 2)
         self.assertIn("no lampwork.json", err)

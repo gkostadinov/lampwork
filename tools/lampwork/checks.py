@@ -64,7 +64,10 @@ CHECKS = (
     Check("frame_320x240", True, "the game builds and runs with a 320 x 240 frame"),
 )
 NAMES = tuple(c.name for c in CHECKS)
-LATER = {"board_build": "board builds come with the ESP32 layer: not available in this version (desktop only)"}
+LATER = {
+    "board_build": "not in this version, which builds for the desktop only: docs/board.md says how to give a game an "
+    "ESP-IDF app (lampwork docs --page board)"
+}
 
 # What each runner warning means, and the fix.
 WARNING_FIX = {

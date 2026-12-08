@@ -232,7 +232,7 @@ def _hud_line(hud: Dict[str, Any]) -> str:
 def summary_run(r: Result, shown: Optional[str]) -> str:
     if "build" in r:
         return "Nothing ran: the build failed.\n" + summary_build(r["build"])
-    dropped = [f"Dropped (after the run's end): {d}." for d in r.get("dropped", [])]
+    dropped = [f"Dropped (the run is cut short): {d}." for d in r.get("dropped", [])]
     if "crash" in r:
         error = _for_tools(r["error"])
         lines = [error[:1].upper() + error[1:] + "."] + dropped
@@ -414,7 +414,8 @@ RUN_OUT = _output(
         "dropped": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "inputs, captures and expectations a shorter run (seconds) left out, after its end",
+            "description": "inputs, captures and expectations a shorter run (seconds) left out: those after its end, "
+            "and, when it is shorter than the scenario, the expectations about the whole run (not judged)",
         },
         "game": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}},
         "frames_run": {"type": "integer"},
@@ -532,6 +533,10 @@ DOCS_OUT = _output(
                     "line": {"type": "integer"},
                     "snippet": {"type": "string"},
                     "about": {"type": "string", "description": "the header's overview (its first result only)"},
+                    "partial": {
+                        "type": "boolean",
+                        "description": "true: it has only some of the words (after the few that have all of them)",
+                    },
                 },
                 "required": ["kind", "symbol", "signature", "file", "line", "snippet"],
             },
@@ -644,7 +649,8 @@ TOOLS: Tuple[Tool, ...] = (
                     "type": "number",
                     "exclusiveMinimum": 0,
                     "maximum": 1800,
-                    "description": "how long to play (overrides the scenario's)",
+                    "description": "how long to play (overrides the scenario's; shorter, it leaves out what comes after "
+                    "its end and doesn't judge the expectations about the whole run)",
                 },
                 "seed": {"type": "integer", "description": "the seed (overrides the scenario's)"},
                 "view": {

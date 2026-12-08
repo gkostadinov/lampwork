@@ -117,13 +117,20 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
     p = sub.add_parser("build", parents=[common], help="build the game for the desktop")
     p.add_argument("--sanitize", action="store_true", help="the AddressSanitizer and UBSan build (build/sanitize)")
     p.add_argument("--clean", action="store_true", help="start the build folder afresh")
-    p.add_argument("--board", action="store_true", help="build for an ESP32 board (not in this version)")
+    p.add_argument(
+        "--board", action="store_true", help="build for an ESP32 board (not in this version: docs/board.md says how)"
+    )
     p.add_argument("--target", help="the board's chip, with --board (not in this version)")
 
     p = sub.add_parser("run", parents=[common], help="play a scenario headless")
     p.add_argument("scenario", nargs="?", help="a scenario file, or a name in scenarios/ (default: smoke)")
     p.add_argument("--input", help='compact input, e.g. "y=1@0s-4s; tap=120,200@5s; action@6s"')
-    p.add_argument("--seconds", type=float, help="how long to play (overrides the scenario)")
+    p.add_argument(
+        "--seconds",
+        type=float,
+        help="how long to play (overrides the scenario; shorter, it leaves out what comes after its end and doesn't "
+        "judge the expectations about the whole run)",
+    )
     p.add_argument("--seed", type=int, help="the seed (overrides the scenario)")
     p.add_argument("--view", choices=("panel", "frame", "both"), help="the pictures: panel (with the HUD), frame, both")
     p.add_argument(
@@ -198,7 +205,11 @@ def _dispatch(args: argparse.Namespace) -> Dict[str, Any]:
         return new.new(args.dir, name=args.name, game_id=args.game_id, template=args.template)
     if c == "build":
         if args.board or args.target:
-            raise UsageError("build --board: board builds come with the ESP32 layer; not available in this version")
+            raise UsageError(
+                "build --board: not in this version, which builds for the desktop only. To put a game on a board, "
+                "give it an ESP-IDF app made from examples/esp32/games: docs/board.md says how "
+                "(lampwork docs --page board)"
+            )
         kind = "sanitize" if args.sanitize else "desktop"
         return build.build(_project(args), kind, clean=args.clean)
     if c == "run":
