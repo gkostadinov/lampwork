@@ -382,7 +382,8 @@ def plan(
 ) -> Plan:
     """Checks a scenario (a dict from JSON) and makes its script. where names it in messages; base is the folder its
     relative paths start from; seconds, seed, view and capture override its own (a shorter run drops what comes after
-    its end, listed in the plan's dropped); extra_inputs (named extra_where in messages) are added to its inputs."""
+    its end and, when it is shorter than the scenario, the expectations about the whole run: listed in the plan's
+    dropped); extra_inputs (named extra_where in messages) are added to its inputs."""
     from . import expect as expectations
 
     if not isinstance(data, dict):
@@ -391,16 +392,17 @@ def plan(
     if unknown:
         raise UsageError(f'{where}: unknown key "{unknown[0]}" (known: {", ".join(SETTINGS)})')
 
-    if seconds is not None:
-        frames = frames_of(seconds)
-    elif "frames" in data and "seconds" in data:
-        raise UsageError(f'{where}: give "seconds" or "frames", not both')
+    own: Optional[int] = None  # the scenario's own length
+    if "frames" in data and "seconds" in data:
+        if seconds is None:
+            raise UsageError(f'{where}: give "seconds" or "frames", not both')
     elif "frames" in data:
-        frames = _integer(data["frames"], 1, MAX_FRAMES, where + ".frames")
+        own = _integer(data["frames"], 1, MAX_FRAMES, where + ".frames")
     elif "seconds" in data:
-        frames = frames_of(_number(data["seconds"], 1 / FPS, MAX_FRAMES / FPS, where + ".seconds"))
+        own = frames_of(_number(data["seconds"], 1 / FPS, MAX_FRAMES / FPS, where + ".seconds"))
     else:
-        frames = DEFAULT_SECONDS * FPS
+        own = DEFAULT_SECONDS * FPS
+    frames = frames_of(seconds) if seconds is not None else own
     if frames < 1 or frames > MAX_FRAMES:
         raise UsageError(f"{where}: a run lasts 1 frame to 30 minutes, not {frames} frames")
 
@@ -471,7 +473,10 @@ def plan(
         inputs += _input_lines(extra_inputs, frames, extra_where, size)
     lines.extend(inputs)
 
-    expect = expectations.parse(data.get("expect", []), where + ".expect", frames, dropped)
+    cut = ""  # (a run shorter than the scenario: what it says of the whole run isn't judged)
+    if seconds is not None and own is not None and frames < own:
+        cut = f"the scenario runs {_num(own / FPS)} s"
+    expect = expectations.parse(data.get("expect", []), where + ".expect", frames, dropped, cut)
     capture_where = where + ".capture"
     if capture is not None:
         capture_where = "--capture" if extra_where == "--input" else "capture"
@@ -583,42 +588,42 @@ def parse_input(text: str, name: str = "--input") -> List[dict]:
         holds: Dict[str, Any] = {}
         cues: Dict[str, Any] = {}
         for term in terms:
-            name, eq, raw = term.partition("=")
-            if name in HOLD_AXES:
+            key, eq, raw = term.partition("=")
+            if key in HOLD_AXES:
                 if not eq:
-                    raise UsageError(f"{where}: {name} takes a value, e.g. {name}=1")
-                holds[name] = _value(raw, where)
-            elif name in HOLD_FLAGS:
-                holds[name] = bool(_value(raw, where)) if eq else True
-            elif name == "look":
+                    raise UsageError(f"{where}: {key} takes a value, e.g. {key}=1")
+                holds[key] = _value(raw, where)
+            elif key in HOLD_FLAGS:
+                holds[key] = bool(_value(raw, where)) if eq else True
+            elif key == "look":
                 parts = raw.split(",")
                 if len(parts) != 2:
                     raise UsageError(f"{where}: look takes lx,ly, e.g. look=0.5,-0.2")
-                holds[name] = [_value(p, where) for p in parts]
-            elif name in ("action", "shake", "save", "roundtrip"):
+                holds[key] = [_value(p, where) for p in parts]
+            elif key in ("action", "shake", "save", "roundtrip"):
                 if eq:
-                    raise UsageError(f"{where}: {name} takes no value: {name}@6s")
-                cues[name] = True
-            elif name in _CUE_TAKES:
+                    raise UsageError(f"{where}: {key} takes no value: {key}@6s")
+                cues[key] = True
+            elif key in _CUE_TAKES:
                 if not eq:
-                    raise UsageError(f"{where}: {name} takes {_CUE_TAKES[name]}, e.g. {name}=1@2s")
-                if name in ("tap", "debug"):
+                    raise UsageError(f"{where}: {key} takes {_CUE_TAKES[key]}, e.g. {key}=1@2s")
+                if key in ("tap", "debug"):
                     parts = raw.split(",")
                     if len(parts) != 2:
-                        raise UsageError(f"{where}: {name} takes {_CUE_TAKES[name]}")
-                    cues[name] = [_value(p, where) for p in parts]
-                elif name == "choice" and raw == "close":
-                    cues[name] = "close"
-                elif name == "scanned":
-                    cues[name] = raw if raw.startswith("#") else _value(raw, where)
+                        raise UsageError(f"{where}: {key} takes {_CUE_TAKES[key]}")
+                    cues[key] = [_value(p, where) for p in parts]
+                elif key == "choice" and raw == "close":
+                    cues[key] = "close"
+                elif key == "scanned":
+                    cues[key] = raw if raw.startswith("#") else _value(raw, where)
                 else:
                     try:
-                        cues[name] = _value(raw, where)
+                        cues[key] = _value(raw, where)
                     except UsageError:
-                        raise UsageError(f"{where}: {name} takes {_CUE_TAKES[name]}, not {raw!r}") from None
+                        raise UsageError(f"{where}: {key} takes {_CUE_TAKES[key]}, not {raw!r}") from None
             else:
                 raise UsageError(
-                    f'{where}: "{name}" isn\'t an input: held x, y, turn, {", ".join(HOLD_FLAGS)}, look; one-frame '
+                    f'{where}: "{key}" isn\'t an input: held x, y, turn, {", ".join(HOLD_FLAGS)}, look; one-frame '
                     f"{', '.join(CUES)}"
                 )
         if holds and cues:

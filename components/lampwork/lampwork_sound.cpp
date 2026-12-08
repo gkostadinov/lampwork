@@ -5,6 +5,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "lampwork_common.h"
+
 namespace lampwork {
 
 namespace {
@@ -42,28 +44,15 @@ constexpr bool every_effect_once()
 }
 static_assert(every_effect_once(), "each effect with an event once in ORDER");
 
-constexpr int RATE = 48000;
+constexpr int RATE = Mixer::RATE;
 constexpr int32_t LAPSE = RATE * 3 / 10;  // samples without a new state before it lapses to silence
 constexpr int32_t STALE_MS = 500;         // a cue older than this (game time) is dropped
 constexpr int CALL_FLOOR = 18;            // a call fainter than this (of 256, ~0.07) is too far off to hear
 
-// Not a NaN or an infinity, judged by its bits: the component builds with -ffast-math, under which a comparison may
-// let a NaN through (the ESP32's fmin and fmax make one 1), and the mixer turns levels into integers. The bits pass
-// through an empty asm, which clang can't see into: under -ffast-math it would take the test for true.
-bool number(float v)
-{
-    uint32_t b;
-    memcpy(&b, &v, sizeof b);
-#if defined(__GNUC__)
-    __asm__("" : "+r"(b));
-#endif
-    return (b & 0x7F800000u) != 0x7F800000u;
-}
-
-// 0..1; a NaN or an infinity as 0, on every build.
+// 0..1; a NaN or an infinity as 0, on every build (is_finite(): the mixer turns levels into integers).
 float unit(float v)
 {
-    return number(v) ? (v > 0 ? (v < 1 ? v : 1) : 0) : 0;
+    return is_finite(v) ? (v > 0 ? (v < 1 ? v : 1) : 0) : 0;
 }
 
 // Calls a game may send: not the bed's own (the hawk, the creak), which the mixer makes itself.
@@ -174,7 +163,7 @@ bool SoundPolicy::update(uint32_t events, const Hud &hud, const Menu *menu, floa
     if (on) {
         const bool title = mode == SOUND_TITLE;
         const bool aside = mode == SOUND_PAUSED || (menu && menu->open) || hud.map;  // (the game set aside: it goes on, softer)
-        if (!title && number(hud.engine) && hud.engine >= 0) {  // (aside, the engine settles to an idle: never cut, never jumped)
+        if (!title && is_finite(hud.engine) && hud.engine >= 0) {  // (aside, the engine settles to an idle: never cut, never jumped)
             const float k = fminf(1, dt * (aside ? 4 : 25));
             revs_ += ((aside ? fminf(unit(hud.engine), 0.12f) : unit(hud.engine)) - revs_) * k;
             load_ += ((aside ? 0 : unit(hud.engine_load)) - load_) * k;

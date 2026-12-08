@@ -101,6 +101,10 @@ class ParseInput(unittest.TestCase):
                 scenario.parse_input(text)
             self.assertIn(words, str(e.exception))
             self.assertIn("--input", str(e.exception))
+        for text in ("y=1@0s-4s; jump@2s", "x=1@0s; shake=1@2s"):  # (a later item's message names --input too)
+            with self.subTest(text=text), self.assertRaises(UsageError) as e:
+                scenario.parse_input(text)
+            self.assertTrue(str(e.exception).startswith("--input item 2 "), str(e.exception))
 
 
 class Plan(unittest.TestCase):
@@ -234,6 +238,28 @@ class Plan(unittest.TestCase):
         self.assertTrue(all("(frame" in d for d in p.dropped), p.dropped)
         with self.assertRaises(UsageError):  # (without --seconds, an input after the end is a mistake)
             scenario.plan(dict(data, seconds=5), "s.json", "s")
+
+    def test_a_shorter_run_doesn_t_judge_the_whole_run(self):
+        data = {
+            "seconds": 50,
+            "expect": [
+                {"at": "5s", "hud": "score", "op": ">=", "value": 0},
+                {"hud": "score", "op": ">=", "value": 8},
+                {"event": "pickup", "count": 8},
+                {"event": "pickup", "count": 1, "by": "8s"},
+                {"over": False},
+                {"report": "progress", "op": ">=", "value": 500},
+            ],
+        }
+        p = scenario.plan(data, "gates.json", "gates", seconds=10)
+        self.assertEqual(
+            [x["label"] for x in p.expect],
+            ["hud.score at 5s (frame 150) >= 0", "EV_PICKUP count >= 1 by 8s (frame 240)"],
+        )
+        self.assertEqual(len(p.dropped), 4, p.dropped)
+        self.assertTrue(all("(about the whole run, not judged: the scenario runs 50 s)" in d for d in p.dropped))
+        for seconds in (None, 50, 60):  # (the scenario's whole length, or more: all judged)
+            self.assertEqual(len(scenario.plan(data, "gates.json", "gates", seconds=seconds).expect), 6, seconds)
 
     def test_paths_the_script_can_t_hold_are_refused(self):
         for bad in ("a\nb.bin", "my #1.bin", " lead.bin"):

@@ -37,6 +37,7 @@ sys.path.insert(0, str(CHECKOUT / "tools"))
 
 from lampwork import schema_check  # noqa: E402  (the checkout's own, found through the line above)
 
+TEMPLATES = sorted(d.name for d in (CLI / "templates").iterdir() if (d / "template.json").is_file())
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
 TOOLS = ["lampwork_new", "lampwork_build", "lampwork_run", "lampwork_check", "lampwork_docs"]
@@ -221,6 +222,9 @@ def tools_list(client: Client) -> Dict[str, Dict[str, Any]]:
         expect(hints["readOnlyHint"] is (t["name"] == "lampwork_docs"), f"{t['name']}: readOnlyHint only for docs", t)
     if client.modern:
         expect(r.get("ttlMs", -1) >= 0 and r.get("cacheScope") in ("public", "private"), "tools/list cache hints", r)
+    template = r["tools"][0]["inputSchema"]["properties"]["template"]
+    expect(template["enum"] == TEMPLATES, "lampwork_new offers every template on disk", template)
+    expect(all(f"{t}: " in template["description"] for t in TEMPLATES), "and describes each", template)
     return {t["name"]: t for t in r["tools"]}
 
 
@@ -246,6 +250,7 @@ def the_loop(client: Client, root: Path, game: str) -> List[str]:
     sc, text, image, took = call_tool(client, tools, "lampwork_run", {"project": project, "scenario": "smoke"})
     expect(sc["ok"] and sc["expect_ok"] and sc["frames_run"] > 0, "the smoke scenario's expectations hold", sc)
     expect(image is not None and "shown below" in text, "run returns the contact sheet as an image", text)
+    expect("speed=" in sc.get("inspect", "") and "inspect() at the end: x=" in text, "run says the game's inspect()", text)
     done.append(f"run smoke: {len(sc['expect'])} expectations held, sheet {image} ({took:.1f} s)")
 
     arguments = {"project": project, "input": "y=1@0s-2s; action@2s", "seconds": 3, "image": False}
@@ -327,6 +332,14 @@ def modern_pass(root: Path) -> List[str]:
     page = client.request("resources/read", {"uri": "lampwork://docs/scenarios"})
     expect("expect" in page["contents"][0]["text"], "the scenarios page as a resource", page)
     done.append("errors, the prompt and a resource: ok")
+
+    # each other template made (the command line's end-to-end test builds, runs and checks them)
+    for name in [t for t in TEMPLATES if t != "minimal"]:
+        game = f"{name}_game"
+        sc, summary, _, _ = call_tool(client, tools, "lampwork_new", {"project": str(root / game), "template": name})
+        expect(sc["ok"] and sc["template"] == name and f"game/{game}.cpp" in sc["files"], f"new from {name}", sc)
+        expect(f"from the {name} template" in summary, f"new's summary names the {name} template", summary)
+    done.append(f"templates: {', '.join(TEMPLATES)} made")
 
     # a cancelled call is never answered; the worker takes the next one
     cancelled = client.start("tools/call", {"name": "lampwork_check", "arguments": {"project": str(project)}})

@@ -234,13 +234,17 @@ def summarize(diags: List[Dict[str, Any]], limit: int = LIMIT) -> Dict[str, Any]
 
 
 def format_one(d: Dict[str, Any]) -> str:
-    """A diagnostic as a compiler prints it: file:line:col: severity: message."""
+    """A diagnostic as a compiler prints it: file:line:col: severity: message, and under it its first two notes (where
+    a compiler says what it tried: "no known conversion from ...") and the hint."""
     where = d.get("file") or "(link)"
     if d.get("line"):
         where += f":{d['line']}"
         if d.get("col"):
             where += f":{d['col']}"
     text = f"{where}: {d['severity']}: {d['message']}"
+    for n in d.get("notes", [])[:2]:
+        at = (n.get("file") or "") + (f":{n['line']}" if n.get("line") else "")
+        text += f"\n    note: {at + ': ' if at else ''}{n['message']}"
     if d.get("hint"):
         text += f"\n    hint: {d['hint']}"
     return text

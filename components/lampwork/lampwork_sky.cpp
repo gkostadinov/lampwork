@@ -180,6 +180,7 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
     // and it would read them again after every block)
     const float *const cover = cover_;
     const float right_y = cam.right.y;
+    const bool glow_over = st.sun_glow_over;
     for (int by = 0; by < BH; ++by) {
         const float b = (cam.cy - float(by * 2) - 1) * inv_f;
         const float yb = cam.up.y * b + cam.fwd.y, b2 = 1 + b * b;
@@ -201,6 +202,7 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
                 continue;
             }
             any = true;
+            LAMPWORK_COUNT(stats.sky_px += 4);
             const float a = col_a_[bx];
             const float pn = pn_[bx], pf = pf_[bx], pl = pl_[bx];
             uint16_t px;
@@ -230,17 +232,26 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
                     }
                 }
                 if (sun_row) {  // the sun's glow, only near it
-                    const float dx = float(bx * 2) - sun_px.x, dy = float(by * 2) - sun_px.y;
-                    if (dx * dx + dy * dy < 120 * 120) {
+                    const float dx = float(bx * 2) - sun_px.x, dy = float(by * 2) - sun_px.y, d2 = dx * dx + dy * dy;
+                    if (d2 < 120 * 120) {
                         const float s = std::max(0.f, dot(cam.right * a + cam.up * b + cam.fwd, light.sun) / sqrtf(b2 + a * a));
                         const float s4 = ipow(s, 4), s12 = s4 * s4 * s4, s90 = ipow(s12, 7) * ipow(s, 6);
-                        C3 c = mixc(st.haze, st.zenith, smoothstep(0.0f, 0.55f, e)) + sunc * (0.55f * s90 + 0.22f * s12 * (0.4f + st.face_glow));
+                        const float glow = 0.55f * s90 + 0.22f * s12 * (0.4f + st.face_glow);
                         // (behind a storm front: hidden as far as it is)
                         const float ef = e - float(front_up_[bx]) / sky_k, veil = front_q ? front_[bx] * front.g(ef) : 0.f;
-                        if (s > 0.9993f - 0.0006f * st.dusk_k && veil < 0.5f) {  // (a low sun: a bigger disc)
-                            c = mixc(c, C3{255, 248, 232}, 0.9f);
+                        const bool disc = s > 0.9993f - 0.0006f * st.dusk_k && veil < 0.5f;  // (a low sun: a bigger disc)
+                        if (glow_over) {  // over the sky as drawn (the front in it already), fading out over the last 30 px
+                            const float fade = std::min(1.f, (120 * 120 - d2) * (1.f / (120 * 120 - 90 * 90)));
+                            C3 c = C3{float((px >> 11) << 3), float(((px >> 5) & 63) << 2), float((px & 31) << 3)} +
+                                   sunc * (glow * fade * (1 - veil));
+                            px = to565(disc ? mixc(c, C3{255, 248, 232}, 0.9f) : c);
+                        } else {
+                            C3 c = mixc(st.haze, st.zenith, smoothstep(0.0f, 0.55f, e)) + sunc * glow;
+                            if (disc) {
+                                c = mixc(c, C3{255, 248, 232}, 0.9f);
+                            }
+                            px = to565(veil > 0 ? mixc(c, front.cloud(ef), veil) : c);
                         }
-                        px = to565(veil > 0 ? mixc(c, front.cloud(ef), veil) : c);
                     }
                 }
             }

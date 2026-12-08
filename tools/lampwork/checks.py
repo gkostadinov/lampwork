@@ -4,6 +4,13 @@
 Each result is {name, ok, detail, evidence (paths), repro (a command)}; a failed check's detail says what to fix. The
 quick set takes a few seconds; --full adds the slower ones (a sanitizer build, odd frame times, the stack, another
 frame size). The runs they make go to runs/check/<run>/.
+
+board_budget only warns: it passes, with "warning": true, when a run's frames look too slow for a board. Its estimate
+comes from what each frame drew (the engine's draw counters, report.json's "draw"): about 18.3 us a polygon, line,
+glow or puff and 0.041 us a pixel, fitted to five of Ridgeback's scenes against rough times from an ESP32-S31 board
+(the ESP-Mosaico), 22.5 to 38 ms. It is a rough guide, not a measurement: on a scene left out of the fit it is about
+9 ms off, and it puts Ridgeback's 38 ms summit views at 25 to 30 ms, under the budget, so a pass doesn't promise a
+board keeps up. examples/esp32/bench measures a chip.
 """
 
 from __future__ import annotations
@@ -46,13 +53,21 @@ CHECKS = (
     Check("hud_limits", False, "HUD numbers finite, meters in 0..1, names stable, text ended, still() honest"),
     Check("save_roundtrip", False, "save(), then load() into a fresh game and save() again gives the same bytes"),
     Check("expectations", False, "every scenario's expect entries hold"),
+    Check(
+        "board_budget",
+        False,
+        "each run's frames fit a board's 33 ms at p95 by the draw counters' estimate (warns, never fails)",
+    ),
     Check("sanitize", True, "the smoke scenario runs clean under AddressSanitizer and UndefinedBehaviorSanitizer"),
     Check("dt_robust", True, "a dt of 1/15 s and uneven frame times give no NaN, no out-of-range HUD, no blank frame"),
     Check("stack_24k", True, "step() and render() take at most 24 KB of stack (a board's game task)"),
     Check("frame_320x240", True, "the game builds and runs with a 320 x 240 frame"),
 )
 NAMES = tuple(c.name for c in CHECKS)
-LATER = {"board_build": "board builds come with the ESP32 layer: not available in this version (desktop only)"}
+LATER = {
+    "board_build": "not in this version, which builds for the desktop only: docs/board.md says how to give a game an "
+    "ESP-IDF app (lampwork docs --page board)"
+}
 
 # What each runner warning means, and the fix.
 WARNING_FIX = {
@@ -60,6 +75,7 @@ WARNING_FIX = {
     "hud_range": "Hud meters (meter, meter2, cargo and the 0..1 sound levels) must stay in 0..1: clamp them in hud()",
     "hud_name_null": 'Hud::meter_name and meter2_name must be "" when there is none, never nullptr',
     "meter_name_unstable": "point Hud::meter_name at static text (a string literal), not a buffer that moves or is reused",
+    "hud_name_dangling": "point Hud::meter_name at a string literal or a member of the game, never a buffer local to hud()",
     "hud_text_unended": "Hud text (line, toast, title) must end within its array: write it with snprintf",
     "menu_range": "Menu::rows must be 0..6",
     "still_differs": "still() said true while render() drew a different frame: say true only when nothing moves",
@@ -88,12 +104,24 @@ NEEDS = {
     "hud_limits": ("smoke", "idle", "demo", "long", "roundtrip"),
     "save_roundtrip": ("roundtrip",),
     "expectations": ("smoke", "idle", "*scenarios"),
+    "board_budget": ("smoke", "idle", "demo", "*scenarios"),
     "sanitize": ("sanitize",),
     "dt_robust": ("dt15", "jitter"),
     "stack_24k": ("stack",),
     "frame_320x240": ("w320",),
 }
 KIND_OF = {"sanitize": "sanitize", "w320": "w320"}
+# What to draw less of, by what weighs most in a frame's board estimate (report.json's draw.board.dominant.kind).
+LIGHTER = {
+    "fill_poly": "fewer polygons: coarser or fewer far cells, a nearer far edge, fewer or simpler models",
+    "tint_poly": "fewer see-through polygons (shadows, water, glass)",
+    "line": "fewer lines",
+    "glow": "fewer or smaller glows",
+    "dot": "fewer motes and specks (Motes: draw the count step() moves; the effects' drops and grit)",
+    "puffs": "fewer or smaller puffs (dust, smoke, spray, clouds)",
+    "sky": "less sky: give Sky::set_cover() the elevations the land will surely cover, so the sky skips them",
+    "outline": "fewer outlined models",
+}
 
 
 def _result(name: str, ok: bool, detail: str, evidence: Optional[List[str]] = None, repro: str = "") -> Dict[str, Any]:
@@ -563,9 +591,16 @@ class Checker:
             )
         first = sum(alloc[c]["first_second"]["count"] for c in ("step", "render"))
         if early:
-            return _result(
-                "no_play_alloc", True, "allowed, but better without: " + "; ".join(early), ev, self._repro("long")
-            )
+            return {
+                **_result(
+                    "no_play_alloc",
+                    True,
+                    "allowed, but better without (a board's game allocates nothing once running): " + "; ".join(early),
+                    ev,
+                    self._repro("long"),
+                ),
+                "warning": True,
+            }
         return _result(
             "no_play_alloc",
             True,
@@ -666,6 +701,75 @@ class Checker:
                 '({"at": "end", "hud": "score", "op": ">", "value": 0})',
             )
         return _result("expectations", True, f"{held} expectations held")
+
+    def _ranges(self, ranges: List[List[int]], over: int) -> str:
+        """Frames over the budget for people: "frames 30-95 and 120 (67 of them)"."""
+        parts = [str(a) if a == b else f"{a}-{b}" for a, b in ranges]
+        text = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+        listed = sum(b - a + 1 for a, b in ranges)
+        more = f", {over - listed} more after" if over > listed else ""
+        return f"frame{'s' if over > 1 else ''} {text} ({over} over{more})"
+
+    def board_budget(self) -> Dict[str, Any]:
+        names = ["smoke", "idle", "demo"] + sorted(n for n in self.played if n.startswith("scenario-"))
+        labels = {"smoke": "the smoke scenario", "idle": "the idle run", "demo": "the title demo"}
+        seen: List[Tuple[str, str, dict]] = []
+        missing = []
+        for name in names:
+            if name == "idle" and not (self.project.scenarios_dir / "idle.json").is_file():
+                continue
+            p, why = self._get(name)
+            if not p:
+                missing.append(why)
+                continue
+            draw = p.report.get("draw", {})
+            if not draw.get("counted"):
+                return {
+                    **_result(
+                        "board_budget",
+                        True,
+                        "not estimated: the engine was built without its draw counters (the CMake option "
+                        "LAMPWORK_STATS)",
+                    ),
+                    "skipped": True,
+                }
+            if draw.get("board_ms", {}).get("p95") is not None:
+                label = self.plans[name].source if name.startswith("scenario-") else labels[name]
+                seen.append((name, label, draw))
+        guide = (
+            "a rough guide fitted to five of Ridgeback's scenes, about 9 ms off on others, not a measurement: "
+            "examples/esp32/bench measures a chip"
+        )
+        if not seen:
+            return {**_result("board_budget", True, "not estimated: " + (missing or ["no runs"])[0]), "skipped": True}
+        over = [(n, label, d) for n, label, d in seen if d["board_ms"]["p95"] > d["board"]["budget_ms"]]
+        if over:
+            parts = []
+            for _, label, d in over:
+                b = d["board"]
+                dom = b.get("dominant", {})
+                parts.append(
+                    f"{label}: p95 {d['board_ms']['p95']:.1f} ms (max {d['board_ms']['max']:.1f} at frame "
+                    f"{b['worst_frame']}) against {b['budget_ms']:g} ms, most from {dom.get('kind')} "
+                    f"({dom.get('counters')}: {dom.get('ms', 0):.1f} ms a frame, {dom.get('share', 0) * 100:.0f}%), "
+                    f"{self._ranges(b['over_ranges'], b['over'])}"
+                )
+            worst = max(over, key=lambda o: o[2]["board_ms"]["p95"])
+            kind = worst[2]["board"].get("dominant", {}).get("kind", "")
+            return {
+                **_result(
+                    "board_budget",
+                    True,
+                    "frames estimated over a board's budget: " + "; ".join(parts) + f". Draw {LIGHTER.get(kind, 'less')}"
+                    f" ({guide})",
+                    self._evidence(worst[0]),
+                    self._repro(worst[0]),
+                ),
+                "warning": True,
+            }
+        shown = ", ".join(f"{label} {d['board_ms']['p95']:.1f} ms" for _, label, d in seen)
+        budget = seen[0][2]["board"]["budget_ms"]
+        return _result("board_budget", True, f"p95 estimates under a board's {budget:g} ms: {shown} ({guide})")
 
     def sanitize(self) -> Dict[str, Any]:
         b = self.builds.get("sanitize")
@@ -791,6 +895,7 @@ class Checker:
             "full": self.full,
             "passed": passed,
             "failed": len(results) - passed,
+            "warnings": sum(1 for r in results if r.get("warning")),
             "seconds": round(time.monotonic() - started, 2),
             "checks": results,
         }
@@ -806,10 +911,13 @@ def format_result(r: Dict[str, Any]) -> str:
     width = max((len(c["name"]) for c in r["checks"]), default=10)
     lines = []
     for c in r["checks"]:
-        mark = "ok  " if c["ok"] else "FAIL"
+        mark = "FAIL" if not c["ok"] else "warn" if c.get("warning") else "ok  "
         lines.append(f"{mark} {c['name']:<{width}}  {c['detail']}")
-        if not c["ok"] and c.get("repro"):
+        if (not c["ok"] or c.get("warning")) and c.get("repro"):
             lines.append(f"     {'':<{width}}  again: {c['repro']}")
     verdict = "all passed" if r["ok"] else f"{r['failed']} failed"
+    warned = r.get("warnings", 0)
+    if warned:
+        verdict += f", {warned} warning{'s' if warned > 1 else ''}"
     lines.append(f"check: {r['passed']} of {len(r['checks'])} passed, {verdict} ({r['seconds']:.1f} s)")
     return "\n".join(lines)

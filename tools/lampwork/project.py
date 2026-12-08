@@ -16,7 +16,9 @@ lampwork.json (written by ``lampwork new``; CMakeLists.txt reads the same file):
 - title: what players see, at most 32 characters.
 - sources: the game's C++ files, relative to the project (add new ones here).
 - lampwork_dir: the Lampwork checkout the game builds against, relative to the project (as lampwork new writes it,
-  so the project can move with its checkout) or absolute. The LAMPWORK_DIR environment variable overrides it.
+  so the project can move with its checkout) or absolute. The LAMPWORK_DIR environment variable overrides it. When
+  it names no checkout (a project copied elsewhere) and LAMPWORK_DIR isn't set, the checkout this lampwork runs from
+  is used, with a line on stderr saying so.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
@@ -149,6 +152,13 @@ def load(root: Path) -> Project:
     if recorded is not None and not isinstance(recorded, str):
         raise UsageError(f'{path}: "lampwork_dir" must be a path')
     checkout = lampwork_checkout(recorded, root)
+    if not is_checkout(checkout) and not os.environ.get("LAMPWORK_DIR") and is_checkout(CHECKOUT):
+        print(
+            f'lampwork: "lampwork_dir" in {path} names no Lampwork checkout ({checkout}): using the one this lampwork '
+            f'runs from, {CHECKOUT} (fix "lampwork_dir", or set LAMPWORK_DIR)',
+            file=sys.stderr,
+        )
+        checkout = CHECKOUT
     if not is_checkout(checkout):
         raise UsageError(
             f"Lampwork isn't at {checkout}: set the LAMPWORK_DIR environment variable to a Lampwork checkout, or fix "

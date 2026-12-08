@@ -20,7 +20,16 @@
 namespace lampwork {
 
 enum Sound : uint8_t {
-    SND_PICKUP, SND_HIT, SND_LEVEL, SND_OVER, SND_POWER, SND_WARN, SND_START, SND_SPLASH,  // (lampwork::EV_* order)
+    // (lampwork::EV_* order, EV_X == 1 << SND_X, but for index 6: EV_SAVE is not a sound, and SND_START is the host's
+    // own, played as a run starts: lampwork_sound.h)
+    SND_PICKUP,  // something picked up: two bright notes, rising
+    SND_HIT,     // damage: a burst of noise, then a low tone falling (a knock)
+    SND_LEVEL,   // a level or a lap done: four notes rising (in the music's key)
+    SND_OVER,    // the run over: four notes falling, the last sagging
+    SND_POWER,   // the game's action, a refill: one long sweep up
+    SND_WARN,    // running low: two short beeps
+    SND_START,   // a run starting (the host's own): three notes rising (in the music's key)
+    SND_SPLASH,  // into water: a burst of noise dying away in three steps
     SND_CLUNK,  // metal on metal: a hook on, a winch let go, a stake driven
     SND_THUD,   // a hard landing
     SND_DISCOVER,  // a place found: three soft rising notes
@@ -61,22 +70,25 @@ struct AudioState {
     bool engine = false;
     float revs = 0, load = 0, whine = 0, slip = 0;  // (revs under the idle's 0.14: dying, slower and quieter)
     float miss = 0;           // its firings missed (the fuel all but gone; a cough as it stalls)
-    uint8_t engine_kind = 0;  // its voice: 0 a straight six, 1 a four, 2 a V8, 3 a turbo four, 4 a diesel six, 5 a V6
-    uint8_t engine_tier = 0;  // its upgrades: 1 ported (it breathes louder), 2 bigger (deeper, stronger), 3 a turbo (its whistle)
+    // its voice (Hud::engine_kind's bits 0-2): 0 a straight six, 1 a four, 2 a V8, 3 a turbo four, 4 a diesel six, 5 a V6
+    uint8_t engine_kind = 0;
+    // its upgrades (Hud::engine_kind's bits 3-4): 1 ported (it breathes louder), 2 bigger (deeper, stronger), 3 a turbo
+    // (its whistle)
+    uint8_t engine_tier = 0;
     bool bed = false;
     float wind = 0, rain = 0, birds = 0, crickets = 0;  // (birds: the day's small life, by the land)
-    // whose bed: 0 the woods (birds singing by day), 1 the desert (its dry insects by day, a hawk far off now and then),
-    // 2 the snow (a cold wind: snow sifting in its gusts, a whistle, a tree creaking now and then)
+    // whose bed (lampwork.h's BED_*): 0 the woods (birds singing by day), 1 the desert (its dry insects by day, a hawk
+    // far off now and then), 2 the snow (a cold wind: snow sifting in its gusts, a whistle, a tree creaking now and then)
     uint8_t land = 0;
     float falls = 0;     // a falls roaring (by how near it is)
     float crunch = 0;    // the tyres rolling (by speed)
-    uint8_t ground = 0;  // on what: 0 nothing, 1 rock, 2 dirt, 3 mud, 4 sand, 5 snow, 6 ice, 7 grass
+    uint8_t ground = 0;  // on what (lampwork.h's GROUND_*): 0 nothing, 1 rock, 2 dirt, 3 mud, 4 sand, 5 snow, 6 ice, 7 grass
     float wade = 0;      // water at the wheels while moving
     float reel = 0;      // a winch reeling in (its pace)
     float strain = 0;    // the cable's tension (of the winch's pull)
     float hiss = 0;      // air let out of the tyres
     float pump = 0;      // the compressor pumping them up
-    uint8_t music = 0;   // the mood: 0 none, 1 the open land, 2 at a camp, 3 night, 4 a moment (a summit's view, a goal reached), 5 a swell,
+    uint8_t music = 0;   // the mood (lampwork.h's MUSIC_*): 0 none, 1 the open land, 2 at a camp, 3 night, 4 a moment (a summit's view, a goal reached), 5 a swell,
     // 6 the title (the regions' tunes back to back, round their keys: key is not used)
     uint8_t key = 0;     // whose tunes: 0..3 (a region's scale)
     float pulse = 0;     // a run under way: a soft bass pulse in the key, its pace (0 none; else 0.01 slow .. 1 fast)
@@ -84,6 +96,36 @@ struct AudioState {
 
 class Mixer {
 public:
+    // Samples a second: mix() makes 16-bit mono at this rate, so the host's sound output runs at it.
+    static constexpr int RATE = 48000;
+    // Each effect's weight (by Sound) when two meet: what tells the player most about the run comes first (the run
+    // over, damage, a big step, a hard landing), then what the vehicle does (a splash, the hook), then the world
+    // (thunder), then news and chimes. A weightier one cuts a lighter one short; a lighter one never takes a weightier
+    // one's turn (play()).
+    static constexpr uint8_t RANK[] = {
+        2,   // pickup
+        13,  // hit
+        7,   // level
+        15,  // over
+        3,   // power
+        6,   // warn
+        4,   // start
+        9,   // splash
+        9,   // clunk
+        11,  // thud
+        7,   // discover
+        12,  // fanfare
+        10,  // shimmer
+        8,   // thunder
+        5,   // rumble
+        5,   // star
+        6,   // radio
+        14,  // wreck
+        10,  // crank
+        3,   // ahead
+        3,   // behind
+    };
+
     // amp: the effects' peak (0 silent .. 20000); the rest sits under it.
     void init(int amp);
     // The level (as init()'s amp, 0..20000) changed while it plays: the next block on is at it.
@@ -229,5 +271,6 @@ private:
     int32_t sample();
     int32_t plucks();  // the music's notes ringing (while any is: plucks_live_)
 };
+static_assert(sizeof(Mixer::RANK) == SND_COUNT, "each effect its weight");
 
 }  // namespace lampwork

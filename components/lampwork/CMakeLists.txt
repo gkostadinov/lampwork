@@ -6,6 +6,7 @@ set(lampwork_srcs
     lampwork_common.cpp
     lampwork_3d.cpp
     lampwork_light.cpp
+    lampwork_ball.cpp
     lampwork_fx.cpp
     lampwork_sky.cpp
     lampwork_sky_tables.cpp
@@ -45,6 +46,12 @@ if(ESP_PLATFORM)
     target_compile_definitions(${COMPONENT_LIB} PUBLIC
                                LAMPWORK_FRAME_W=${CONFIG_LAMPWORK_FRAME_W}
                                LAMPWORK_FRAME_H=${CONFIG_LAMPWORK_FRAME_H})
+    # The draw counters (lampwork::stats), off unless asked for: then not compiled at all.
+    if(CONFIG_LAMPWORK_STATS)
+        target_compile_definitions(${COMPONENT_LIB} PUBLIC LAMPWORK_STATS=1)
+    else()
+        target_compile_definitions(${COMPONENT_LIB} PUBLIC LAMPWORK_STATS=0)
+    endif()
 
     # Drawing is the hot loop: full optimisation and relaxed float rules, whatever the project's optimisation level.
     # Set on the source files so they come after ESP-IDF's own -O flag.
@@ -53,6 +60,7 @@ else()
     # Plain CMake (desktop and other hosts): add_subdirectory() this folder, then link lampwork::lampwork.
     set(LAMPWORK_FRAME_W 240 CACHE STRING "Lampwork's frame width in pixels: 16 to 1024, even")
     set(LAMPWORK_FRAME_H 240 CACHE STRING "Lampwork's frame height in pixels: 16 to 1024")
+    option(LAMPWORK_STATS "Count what each frame draws (lampwork::stats), for the tools' board estimate" ON)
 
     add_library(lampwork STATIC ${lampwork_srcs})
     add_library(lampwork::lampwork ALIAS lampwork)
@@ -63,7 +71,8 @@ else()
     # As on ESP-IDF, everything built against the engine sees the same frame size.
     target_compile_definitions(lampwork PUBLIC
                                LAMPWORK_FRAME_W=${LAMPWORK_FRAME_W}
-                               LAMPWORK_FRAME_H=${LAMPWORK_FRAME_H})
+                               LAMPWORK_FRAME_H=${LAMPWORK_FRAME_H}
+                               LAMPWORK_STATS=$<BOOL:${LAMPWORK_STATS}>)
 
     # Full optimisation and relaxed float rules for the engine's own sources only (PRIVATE), except in Debug builds,
     # where the engine stays easy to step through.

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Finding a game project (lampwork.json) and the Lampwork checkout it builds against; lampwork new's naming."""
 
+import io
 import json
 import os
 import tempfile
@@ -8,8 +9,19 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from lampwork import new, project
+from lampwork import cli, mcp_tools, new, project
 from lampwork.util import CHECKOUT, UsageError
+
+
+# what every template has besides its game (game/template_id.cpp) and its manifest
+TEMPLATE_FILES = (
+    "CMakeLists.txt",
+    ".gitignore",
+    "README.md",
+    "AGENTS.md",
+    "scenarios/smoke.json",
+    "scenarios/idle.json",
+)
 
 
 def write_project(root: Path, **fields) -> Path:
@@ -62,13 +74,19 @@ class Discover(unittest.TestCase):
     def test_the_checkout(self):
         root = write_project(self.base / "marble", lampwork_dir=str(CHECKOUT))
         self.assertEqual(project.load(root).lampwork_dir, CHECKOUT)
-        # LAMPWORK_DIR wins over the recorded path
+        # a recorded path that names no checkout (a project copied elsewhere): this one, said on stderr
         root = write_project(self.base / "other", lampwork_dir=str(self.base / "gone"))
+        with mock.patch("sys.stderr", new=io.StringIO()) as err:
+            self.assertEqual(project.load(root).lampwork_dir, CHECKOUT)
+        self.assertIn('"lampwork_dir" in', err.getvalue())
+        self.assertIn("names no Lampwork checkout", err.getvalue())
+        # LAMPWORK_DIR wins over the recorded path, and isn't second-guessed
+        os.environ["LAMPWORK_DIR"] = str(CHECKOUT)
+        self.assertEqual(project.load(root).lampwork_dir, CHECKOUT)
+        os.environ["LAMPWORK_DIR"] = str(self.base / "gone")
         with self.assertRaises(UsageError) as e:
             project.load(root)
         self.assertIn("LAMPWORK_DIR", str(e.exception))
-        os.environ["LAMPWORK_DIR"] = str(CHECKOUT)
-        self.assertEqual(project.load(root).lampwork_dir, CHECKOUT)
 
     def test_bad_project_files_say_what_to_fix(self):
         cases = [
@@ -187,9 +205,56 @@ class New(unittest.TestCase):
         self.assertFalse((self.base / "typo").exists())
         self.assertEqual(sorted(p.name for p in full.iterdir()), ["x.txt"])
 
-    def test_the_minimal_template_is_listed(self):
-        self.assertIn("minimal", new.templates())
-        self.assertIn("boat", new.templates()["minimal"])
+    def test_the_templates_are_listed(self):
+        found = new.templates()
+        self.assertLessEqual({"minimal", "drive", "roll", "explore"}, set(found))
+        self.assertIn("boat", found["minimal"])
+        self.assertEqual(len(set(found.values())), len(found), "each template says what it is in its own words")
+        # lampwork new --help lists them, and the MCP tool offers them
+        new_help = next(h for h in cli.helps() if h.startswith("usage: lampwork new"))
+        for name in found:
+            self.assertIn(f"\n  {name} ", new_help)
+        offered = next(t for t in mcp_tools.TOOLS if t.name == "lampwork_new").input_schema["properties"]["template"]
+        self.assertEqual(offered["enum"], sorted(found))
+
+    def test_every_template_is_whole_and_its_own(self):
+        found = new.templates()
+        for name in found:
+            with self.subTest(template=name):
+                src = new.TEMPLATES / name
+                manifest = json.loads((src / new.MANIFEST).read_text(encoding="utf-8"))
+                self.assertEqual(manifest["sources"], ["game/template_id.cpp"])
+                for f in TEMPLATE_FILES:
+                    self.assertTrue((src / f).is_file(), f)
+                game = (src / "game" / "template_id.cpp").read_text(encoding="utf-8")
+                self.assertTrue(game.startswith("// SPDX-License-Identifier: Apache-2.0\n"))
+                self.assertIn(f"Lampwork's {name} template", game)
+                self.assertIn("void inspect(char *out, int capacity) const override", game)
+                self.assertIn('LAMPWORK_GAME(TemplateGame, "template_id", "Template Title");', game)
+                # its README and AGENTS.md name it, and no other template (nothing left over from the one it began as)
+                for f in ("README.md", "AGENTS.md"):
+                    text = " ".join((src / f).read_text(encoding="utf-8").split())
+                    self.assertIn(f"`{name}` template", text, f)
+                    for other in found:
+                        self.assertTrue(other == name or f"`{other}` template" not in text, f"{f} names {other}")
+                # a smoke, an idle and (but the minimal) a scenario of its own that tests the game's inspect()
+                files = sorted((src / "scenarios").glob("*.json"))
+                scenarios = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in files}
+                for sname, sc in scenarios.items():
+                    self.assertTrue(sc.get("description") and sc.get("expect"), f"{sname}: a description, expectations")
+                own = [sc for sname, sc in scenarios.items() if sname not in ("smoke", "idle")]
+                if name != "minimal":
+                    self.assertTrue(own, "a scenario of its own")
+                    self.assertTrue(any("inspect" in e for sc in own for e in sc["expect"]), "one tests inspect()")
+                # and a project made from it has no placeholder left
+                r = new.new(str(self.base / f"{name}-game"), template=name)
+                self.assertEqual(r["template"], name)
+                root = Path(r["dir"])
+                self.assertIn(f"game/{r['id']}.cpp", r["files"])
+                for f in r["files"]:
+                    text = (root / f).read_text(encoding="utf-8")
+                    for leftover in ("template_id", "TemplateGame", "Template Title", "@LAMPWORK_DIR@"):
+                        self.assertNotIn(leftover, text, f)
 
     def test_a_relative_checkout_is_read_from_the_project(self):
         root = self.base / "games" / "marble"

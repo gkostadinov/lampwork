@@ -102,7 +102,7 @@ class FakeCheckout(unittest.TestCase):
 
     def test_search_answers_with_declarations(self):
         r = docs.search(self.root, "lamp light")
-        self.assertEqual(r["count"], 1)
+        self.assertEqual(len([x for x in r["results"] if not x.get("partial")]), 1)
         hit = r["results"][0]
         self.assertEqual(set(hit), {"kind", "symbol", "signature", "file", "line", "snippet"})
         self.assertEqual(hit["symbol"], "lampwork::Lamp::light")
@@ -128,6 +128,18 @@ class FakeCheckout(unittest.TestCase):
         self.assertEqual(r["results"][0]["symbol"], "lampwork::Lamp::light")
         self.assertIn("closest", docs.format_result(r))
         self.assertNotIn("closest", docs.search(self.root, "lamp light"))
+
+    def test_few_with_every_word_are_followed_by_those_with_some(self):
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "guide.md").write_text(GUIDE, encoding="utf-8")
+        r = docs.search(self.root, "soft glow")
+        first, rest = r["results"][0], r["results"][1:]
+        self.assertEqual(first["symbol"], "lampwork::GLOW_SOFT")  # (the one with both words)
+        self.assertNotIn("partial", first)
+        self.assertTrue(rest and all(x["partial"] for x in rest))
+        self.assertEqual([x["symbol"] for x in rest[:3]], ["lampwork::Glow", "lampwork::GLOW_HARD", "Lamps"])
+        self.assertIn("(these have only some of 'soft glow')", docs.format_result(r))
+        self.assertNotIn("partial", str(docs.search(self.root, "lamp_level")["results"]))  # (one word: no top-up)
 
     def test_a_header_s_overview(self):
         (self.root / "components" / "lampwork" / "lampwork_land.h").write_text(

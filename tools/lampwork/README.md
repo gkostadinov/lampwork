@@ -15,7 +15,7 @@ bin\lampwork.cmd <command> [options]          # the same (Windows)
 
 | Command | What it does |
 |---|---|
-| `new DIR [--name TITLE] [--id ID]` | makes a game project from a template in a new folder (in one that exists) outside the checkout |
+| `new DIR [--name TITLE] [--id ID] [--template NAME]` | makes a game project from a template (below) in a new folder (in one that exists) outside the checkout |
 | `build [--sanitize] [--clean]` | compiles the game for the desktop; errors come back as `file:line: message`, with hints |
 | `run [SCENARIO] [--input STR] [--seconds S] [--seed N] [--capture SPEC]` | plays a scenario headless: a report, PNGs and a contact sheet in `runs/<name>/` |
 | `check [--full] [--only NAMES]` | the checks a finished game passes (`--full` adds the slow ones) |
@@ -39,6 +39,33 @@ lampwork run smoke                     # then look at runs/smoke/sheet.png
 lampwork run --input "y=1@0s-4s; action@5s" --seconds 6 --capture every=0.5s
 lampwork check && lampwork check --full
 ```
+
+`lampwork new` starts a game from one of these templates (`--template`, `lampwork_new`'s `template`), each a small
+game that works, its scenarios, a README.md and an AGENTS.md that says what to change first:
+
+| Template | The game | What of the engine it shows |
+|---|---|---|
+| `minimal` (the default) | a boat on a lake gathering lanterns before dark | water drawn row by row, meshes, glows, the sky, a meter, a save |
+| `drive` | a buggy racing the clock over rolling hills, from flag to flag | `Vehicle` and its effects on a `Heightfield`, a body built as a `Model`, a chase camera, a timer |
+| `roll` | a marble rolled by tilting, gathering gems on an island over the sea | `draw_ball`, tilt input, the island's cells in a `Scene`, a fall that ends the run, a best score |
+| `explore` | a calm walk finding five landmarks in a valley, with no score | `Model` landmarks with outlines, a `Menu` (a journal), toasts, a status line, `Hud::no_score`, a cinematic title |
+
+Each comes with `smoke` and `idle` scenarios and one or two of its own (`flags` and `out_of_time`, `gems` and `fall`,
+`landmarks` and `every_landmark`), and passes `lampwork check --full` within the board's estimated budget.
+
+A game can say what its HUD doesn't show through `Game::inspect()`, a line of `key=value` pairs (`x=12.5 speed=4.1
+mode=climb`): a run records it with each capture and at the end, prints it under each picture on the contact sheet and
+in its summary, and a scenario's expectations test it (`{"at": "2s", "inspect": "speed", "op": ">", "value": 3}`).
+
+A run also counts what each frame drew (the engine's draw counters, `lampwork::Stats`: polygons, pixels and rows by
+how they were filled) and estimates from them each frame's time on a board: report.json's `draw` has each counter's
+p50, p95 and max, `board_ms` and what weighs most, the summary its p95, and `lampwork check`'s `board_budget` warns
+(never fails) when a run's p95 is over the board's 33 ms, naming the frames and what to draw less of. A scenario can
+hold a game to it: `{"report": "draw.board_ms.p95", "op": "<", "value": 30}`. The estimate is about 18.3 us for each
+polygon, line, glow or puff and 0.041 us a pixel, fitted to five of Ridgeback's scenes against rough times from an
+ESP32-S31 board (the ESP-Mosaico). It is a rough guide, not a measurement: on a scene left out of the fit it is about
+9 ms off, and it puts Ridgeback's slowest views (38 ms on the board) at 25 to 30 ms, so a frame under the budget here
+can still be over it on a chip. To measure, run a game on a chip: `examples/esp32/bench` times its scenes there.
 
 A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands
 as `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the
@@ -120,13 +147,14 @@ docs as resources: `lampwork://docs/<page>` for each page and `lampwork://header
 
 ```sh
 python3 -m unittest discover -s tools/lampwork/tests -t tools   # unit tests: no build, under a second
-python3 tools/lampwork/tests/end_to_end.py                      # the command line, end to end
+python3 tools/lampwork/tests/end_to_end.py                      # the command line, end to end, every template
 python3 tools/lampwork/tests/mcp_end_to_end.py                  # the MCP server over stdio, both protocol eras
 ```
 
 From a CMake build of the checkout, `ctest` runs them as `lampwork_cli_unit`, `lampwork_cli_end_to_end` and
 `lampwork_mcp_end_to_end`. The end-to-end tests make projects in a temporary folder; `--work DIR` and `--keep` keep
-them to look at.
+them to look at. The command line's makes a project from each template, builds it once, runs its smoke scenario and
+checks it (`--template NAME` for fewer); the MCP server's makes one from each, and builds only the default.
 
 ## The code
 

@@ -232,7 +232,7 @@ def _hud_line(hud: Dict[str, Any]) -> str:
 def summary_run(r: Result, shown: Optional[str]) -> str:
     if "build" in r:
         return "Nothing ran: the build failed.\n" + summary_build(r["build"])
-    dropped = [f"Dropped (after the run's end): {d}." for d in r.get("dropped", [])]
+    dropped = [f"Dropped (the run is cut short): {d}." for d in r.get("dropped", [])]
     if "crash" in r:
         error = _for_tools(r["error"])
         lines = [error[:1].upper() + error[1:] + "."] + dropped
@@ -259,8 +259,18 @@ def summary_run(r: Result, shown: Optional[str]) -> str:
     hud = _hud_line(r["hud"])
     if hud:
         lines.append("HUD at the end: " + hud + ".")
+    if r.get("inspect"):
+        cut = " (cut at 256 bytes: the keys after it are lost)" if r.get("inspect_cut") else ""
+        lines.append(f"inspect() at the end{cut}: {r['inspect']}")
     if r.get("menu"):
         lines.append(f"A menu is open at the end: {json.dumps(r['menu'].get('title', ''), ensure_ascii=False)}.")
+    b = r.get("board")
+    if b:
+        over = f"; {b['over']} frames over" if b["over"] else ""
+        lines.append(
+            f"Board estimate (a rough guide, about 9 ms off on scenes it wasn't fitted to; not a measurement): p95 "
+            f"{b['ms_p95']:.1f} ms of the {b['budget_ms']:g} ms budget, most from {b['dominant']}{over}."
+        )
     if r["expect"] and not failed:
         lines.append(f"Expectations: all {len(r['expect'])} held.")
     elif not r["expect"]:
@@ -289,6 +299,11 @@ def summary_check(r: Result, shown: Optional[str]) -> str:
         lines = [f"Check passed: all {len(passed)} checks{which} in {r['seconds']:.1f} s: " + ", ".join(passed) + "."]
         if not r["full"]:
             lines.append("Before calling the game done, run lampwork_check with full: true too.")
+    for c in r["checks"]:
+        if c.get("warning"):
+            lines.append(f"Warning from {c['name']}: {_for_tools(c['detail'])}")
+        elif c["name"] == "board_budget" and c["ok"] and not c.get("skipped"):
+            lines.append(f"board_budget: {_for_tools(c['detail'])}")
     if shown:
         lines.append(f"Contact sheet shown below: {shown}.")
     return "\n".join(lines)
@@ -399,7 +414,8 @@ RUN_OUT = _output(
         "dropped": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "inputs, captures and expectations a shorter run (seconds) left out, after its end",
+            "description": "inputs, captures and expectations a shorter run (seconds) left out: those after its end, "
+            "and, when it is shorter than the scenario, the expectations about the whole run (not judged)",
         },
         "game": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}},
         "frames_run": {"type": "integer"},
@@ -409,6 +425,11 @@ RUN_OUT = _output(
         "score": {"type": "number"},
         "progress": {"type": "number"},
         "hud": {"type": "object", "description": "the HUD at the end: the fields the game set"},
+        "inspect": {
+            "type": "string",
+            "description": "the game's inspect() readout at the end (key=value pairs; report.json has it per capture)",
+        },
+        "inspect_cut": {"type": "boolean", "description": "true: the readout filled its 256 bytes and was cut there"},
         "menu": {"type": "object"},
         "events": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "EV_*: count"},
         "taps": {"type": "array"},
@@ -433,6 +454,13 @@ RUN_OUT = _output(
         "sheet": {"type": "string", "description": "the contact sheet: every capture, labelled"},
         "report": {"type": "string", "description": "report.json: everything the run recorded"},
         "timing": {"type": "object"},
+        "board": {
+            "type": "object",
+            "description": "{ms_p50, ms_p95, ms_max, budget_ms, over, dominant, note}: each frame's time on a board "
+            "estimated from what it drew (a rough guide fitted to five of Ridgeback's scenes, about 9 ms off on "
+            "others; not a measurement); "
+            "report.json's draw has the counters",
+        },
         "allocations": {"type": "object"},
         "stack": {"type": "object"},
         "sanitizer": {"type": "array", "items": {"type": "string"}},
@@ -454,6 +482,7 @@ CHECK_OUT = _output(
         "full": {"type": "boolean"},
         "passed": {"type": "integer"},
         "failed": {"type": "integer"},
+        "warnings": {"type": "integer", "description": "checks that passed with a warning (board_budget)"},
         "seconds": {"type": "number"},
         "checks": {
             "type": "array",
@@ -466,6 +495,7 @@ CHECK_OUT = _output(
                     "evidence": {"type": "array", "items": {"type": "string"}},
                     "repro": {"type": "string", "description": "a command that shows it again"},
                     "skipped": {"type": "boolean"},
+                    "warning": {"type": "boolean", "description": "passed, but worth a look (board_budget)"},
                 },
                 "required": ["name", "ok", "detail", "evidence", "repro"],
             },
@@ -503,6 +533,10 @@ DOCS_OUT = _output(
                     "line": {"type": "integer"},
                     "snippet": {"type": "string"},
                     "about": {"type": "string", "description": "the header's overview (its first result only)"},
+                    "partial": {
+                        "type": "boolean",
+                        "description": "true: it has only some of the words (after the few that have all of them)",
+                    },
                 },
                 "required": ["kind", "symbol", "signature", "file", "line", "snippet"],
             },
@@ -520,10 +554,12 @@ TOOLS: Tuple[Tool, ...] = (
         name="lampwork_new",
         title="Make a game project",
         description=(
-            "Make a Lampwork game project in a new or empty folder, outside the Lampwork checkout, from a template: "
-            "a small working game (game/<id>.cpp), CMakeLists.txt, lampwork.json, scenarios/smoke.json and idle.json, "
-            "AGENTS.md (the rules a game follows) and .mcp.json. Nothing is overwritten. Then read game/<id>.cpp and "
-            "AGENTS.md, and change the game toward the idea."
+            "Make a Lampwork game project in a new or empty folder, outside the Lampwork checkout, from a template ("
+            + ", ".join(sorted(new.templates()))
+            + ": pick the one nearest the idea; the template argument says what each is): a small working game "
+            "(game/<id>.cpp), CMakeLists.txt, lampwork.json, scenarios (smoke.json, idle.json and the template's own), "
+            "README.md, AGENTS.md (the rules a game follows, and what to change first) and .mcp.json. Nothing is "
+            "overwritten. Then read game/<id>.cpp and AGENTS.md, and change the game toward the idea."
         ),
         input_schema=_input(
             {
@@ -613,7 +649,8 @@ TOOLS: Tuple[Tool, ...] = (
                     "type": "number",
                     "exclusiveMinimum": 0,
                     "maximum": 1800,
-                    "description": "how long to play (overrides the scenario's)",
+                    "description": "how long to play (overrides the scenario's; shorter, it leaves out what comes after "
+                    "its end and doesn't judge the expectations about the whole run)",
                 },
                 "seed": {"type": "integer", "description": "the seed (overrides the scenario's)"},
                 "view": {
@@ -646,10 +683,11 @@ TOOLS: Tuple[Tool, ...] = (
         title="Check the game",
         description=(
             "Run the checks every finished game passes: build_strict, deterministic, not_blank, input_matters, "
-            "moves, demo_never_ends, reset_after_demo, no_play_alloc, hud_limits, save_roundtrip and expectations "
-            "(every scenario's). full adds sanitize, dt_robust, stack_24k and frame_320x240. Each failed check says "
-            "what to fix and gives a command that shows it again; isError is true while any fails. A game is done "
-            "when this passes, with full too."
+            "moves, demo_never_ends, reset_after_demo, no_play_alloc, hud_limits, save_roundtrip, expectations "
+            "(every scenario's) and board_budget (only warns: frames whose board estimate is over 33 ms). full adds "
+            "sanitize, dt_robust, stack_24k and frame_320x240. Each failed check says what to fix and gives a "
+            "command that shows it again; isError is true while any fails. A game is done when this passes, with "
+            "full too."
         ),
         input_schema=_input(
             {

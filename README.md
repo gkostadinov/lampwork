@@ -18,10 +18,17 @@ lampwork run                                   # then look at runs/smoke/sheet.p
 lampwork check                                 # the checks a finished game passes
 ```
 
+The template is a small game that works, to change into yours: `minimal` (the default, a boat gathering lanterns),
+`drive` (a buggy on hills), `roll` (a marble rolled by tilting) or `explore` (a walk with no score); pick one with
+`--template`, and `lampwork new --help` says what each shows of the engine.
+
 Coding agents can use the same commands as MCP tools: configure an MCP client with
 `{"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}` (each new project
 gets one as `.mcp.json`). [tools/lampwork/README.md](tools/lampwork/README.md) describes the command line and the MCP
 server; `lampwork docs` lists the docs pages and the engine's headers, and `lampwork docs --query WORDS` searches them.
+
+To put a game on an ESP32 board, give it an ESP-IDF app made from `examples/esp32/games`:
+[docs/board.md](docs/board.md) says how.
 
 ## Start here
 

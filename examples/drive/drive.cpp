@@ -140,9 +140,9 @@ public:
         land_.init(seed);
         looks_.forget();
         fx_.clear(), tracks_.clear();
-        wear_ = VehicleFx{};  // (as new: clear() keeps the colours the dust and dirt took on)
+        wear_ = VehicleFx{};  // (as new, its body's size too)
         fx_.rng = Rng(seed);
-        frame_.order.n = 0;  // (the model drawer's kept order: made afresh for a new run)
+        frame_.forget_order();  // (the model drawer's kept order: made afresh for a new run)
         car_.ctl = VehicleControls{};
         car_.place({0, land_.ground(0, 0) + 1.1f, 0}, 0);
         for (int k = 0; k < 120; ++k) {  // settled on its springs before the first frame
@@ -203,15 +203,7 @@ public:
         sky_.draw(fb, cam_, light_, style_, time_);
         // the land's cells, the vehicle and the dust, sorted far to near (the painter's algorithm)
         scene_.clear();
-        const int ci = int(floorf(cam_.pos.x / CELL)), cj = int(floorf(cam_.pos.z / CELL)), r = int(REACH / CELL) + 1;
-        for (int j = cj - r; j <= cj + r; ++j) {
-            for (int i = ci - r; i <= ci + r; ++i) {
-                float depth;
-                if (in_view(cam_, land_.hf.vertex(i, j) + V3{CELL / 2, 0, CELL / 2}, CELL, REACH, &depth)) {
-                    scene_.add(depth, K_CELL, i, j);
-                }
-            }
-        }
+        add_cells(scene_, land_.hf, cam_, REACH, K_CELL);
         // the vehicle keyed a little nearer than its middle, so the ground it stands on goes first; the puffs of
         // dust nearer than it go after it
         const float car_d = cam_.to_cam(car_.p).z, car_key = car_d - 2.6f;
@@ -251,7 +243,7 @@ public:
         }
         out->engine_slip = slip / 4;
         out->crunch = std::min(1.f, speed / 12);
-        out->ground = land_.surface(car_.p.x, car_.p.z) == GRASS ? 7 : 2;  // under the tyres (AudioState::ground): grass, dirt
+        out->ground = land_.surface(car_.p.x, car_.p.z) == GRASS ? GROUND_GRASS : GROUND_DIRT;  // under the tyres
         out->thud = thud_;
         out->reversing = car_.speed() < -0.3f;
         out->ambient_wind = 0.3f, out->ambient_birds = 0.4f;
@@ -297,13 +289,12 @@ private:
     // A cell's two triangles: lit once and kept (CellCache), fogged each frame by how far they are.
     void draw_cell(uint16_t *fb, int i, int j, float depth)
     {
-        Heightfield &hf = land_.hf;
-        const V3 a = hf.vertex(i, j), b = hf.vertex(i + 1, j), c = hf.vertex(i + 1, j + 1), d = hf.vertex(i, j + 1);
-        const V3 tris[2][3] = {{a, b, c}, {a, c, d}};
+        V3 tris[2][3];
+        cell_tris(land_.hf, i, j, tris);
         const CellLook &look = looks_.get(i, j, [&](int, int, CellLook * out) {
             for (int k = 0; k < 2; ++k) {
-                const V3 *t = tris[k];
-                const V3 n = norm(cross(t[2] - t[0], t[1] - t[0])), mid = (t[0] + t[1] + t[2]) * (1.f / 3);
+                V3 n, mid;
+                tri_shape(tris[k], &n, &mid);
                 const float v = hash2(i, j, 7);  // (a cell's two triangles alike: they differ by their light)
                 const bool grass = land_.surface(mid.x, mid.z) == GRASS;
                 out->lit[k] = to565(light_.lit(grass ? mixhex(0x5E8236, 0x749644, v) : mixhex(0xA07E52, 0xB08E60, v), n, mid, mid));

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from lampwork import checks, run
+from lampwork import checks, mcp_tools, run
 from lampwork.util import UsageError
 
 
@@ -116,6 +116,139 @@ class NotSeeded(unittest.TestCase):
             "void step(float dt) { time_ += dt; }",
         ):
             self.assertIsNone(self.scan(fine), fine)
+
+
+def drawn(p50: float, p95: float, worst: float, over: int = 0, ranges=(), kind: str = "fill_poly") -> dict:
+    """A report's draw section, as the runner writes it."""
+    return {
+        "counted": True,
+        "counters": {"polys": {"p50": 900, "p95": 1200, "max": 1300}},
+        "board_ms": {"p50": p50, "p95": p95, "max": worst, "mean": p50},
+        "board": {
+            "budget_ms": 33,
+            "us_per_draw": 18.3,
+            "us_per_pixel": 0.041,
+            "over": over,
+            "over_ranges": [list(r) for r in ranges],
+            "worst_frame": 40,
+            "dominant": {"kind": kind, "counters": "polys, poly_px", "ms": 30.5, "share": 0.8},
+        },
+    }
+
+
+class BoardBudget(unittest.TestCase):
+    """lampwork check's board_budget: a warning, never a failure, naming what weighs most and the frames."""
+
+    def check(self, **draws):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scenarios").mkdir()
+
+            class P:
+                pass
+
+            p = P()
+            p.root, p.scenarios_dir = root, root / "scenarios"
+            c = checks.Checker.__new__(checks.Checker)
+            c.project, c.root, c.plans, c.played = p, root, {}, {}
+            for name, draw in draws.items():
+                report = {"draw": draw}
+                c.played[name] = run.Played(root / name, root / "s.txt", report, 0, "", ["run", name])
+                if name.startswith("scenario-"):
+                    c.plans[name] = type("Plan", (), {"source": f"scenarios/{name[9:]}.json"})()
+            return c.board_budget()
+
+    def test_under_the_budget(self):
+        r = self.check(smoke=drawn(20, 24.4, 25), demo=drawn(18, 21, 22))
+        self.assertTrue(r["ok"])
+        self.assertFalse(r.get("warning"))
+        self.assertIn("the smoke scenario 24.4 ms, the title demo 21.0 ms", r["detail"])
+        self.assertIn("examples/esp32/bench", r["detail"])
+
+    def test_over_it_warns(self):
+        r = self.check(
+            smoke=drawn(20, 24, 25),
+            demo=drawn(30, 36.5, 41, over=70, ranges=((30, 95), (120, 120)), kind="puffs"),
+            **{"scenario-climb": drawn(31, 34, 35, over=12, ranges=((10, 21),))},
+        )
+        self.assertTrue(r["ok"])
+        self.assertTrue(r["warning"])
+        self.assertIn("the title demo: p95 36.5 ms (max 41.0 at frame 40) against 33 ms, most from puffs", r["detail"])
+        self.assertIn("frames 30-95 and 120 (70 over, 3 more after)", r["detail"])
+        self.assertIn("scenarios/climb.json: p95 34.0 ms", r["detail"])
+        self.assertIn("frames 10-21 (12 over)", r["detail"])
+        self.assertIn("fewer or smaller puffs", r["detail"])  # (the worst run's)
+        self.assertEqual(r["repro"], "run demo")
+        self.assertNotIn("the smoke scenario", r["detail"])
+
+    def test_not_counted(self):
+        r = self.check(smoke={"counted": False})
+        self.assertTrue(r["ok"] and r["skipped"])
+        self.assertIn("LAMPWORK_STATS", r["detail"])
+
+    def test_shown_with_a_run(self):
+        r = {
+            "board": {"ms_p50": 20.0, "ms_p95": 34.25, "ms_max": 40.0, "budget_ms": 33, "over": 9, "dominant": "sky"},
+            "over": {"over": False},
+            "run_id": "smoke",
+            "frames_run": 300,
+            "seconds_run": 10,
+            "score": 0,
+            "hud": {},
+            "events": {},
+            "expect": [],
+            "warnings": [],
+            "sheet": "s.png",
+            "report": "r.json",
+        }
+        text = run.format_result(r)
+        self.assertIn("board estimate: p95 34.2 ms of 33 (p50 20.0, max 40.0, 9 frames over), most from sky", text)
+        warned = dict(self.check(demo=drawn(30, 36, 41, 3, ((1, 3),))), name="board_budget")
+        result = {"checks": [warned], "ok": True, "passed": 1, "failed": 0, "warnings": 1, "seconds": 1.0}
+        lines = checks.format_result(result).splitlines()
+        self.assertTrue(lines[0].startswith("warn board_budget  frames estimated over a board's budget"))
+        self.assertEqual(lines[1].strip(), "again: run demo")
+        self.assertEqual(lines[-1], "check: 1 of 1 passed, all passed, 1 warning (1.0 s)")
+
+    def test_the_mcp_summary_gives_the_numbers(self):
+        under = dict(self.check(smoke=drawn(20, 24.4, 25)), name="board_budget")
+        result = {"checks": [under], "ok": True, "full": False, "seconds": 1.0}
+        text = mcp_tools.summary_check(result, None)
+        self.assertIn("board_budget: p95 estimates under a board's 33 ms: the smoke scenario 24.4 ms", text)
+
+    def test_less_sky_means_set_cover(self):
+        r = self.check(smoke=drawn(30, 36, 41, 3, ((1, 3),), kind="sky"))
+        self.assertIn("Sky::set_cover()", r["detail"])
+        self.assertNotIn("draw the land first", r["detail"])
+
+
+class NoPlayAlloc(unittest.TestCase):
+    """lampwork check's no_play_alloc: allocations after the first second fail late in the run, warn early in it."""
+
+    def check(self, rest: dict) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            c = checks.Checker.__new__(checks.Checker)
+            c.root, c.plans = root, {}
+            none = {"first_second": {"count": 0}, "rest": {"count": 0}}
+            report = {
+                "frames_run": 1800,
+                "allocations": {"counted": True, "step": {**none, "rest": rest}, "render": none},
+            }
+            c.played = {"long": run.Played(root / "long", root / "s.txt", report, 0, "", ["run", "long"])}
+            return c.no_play_alloc()
+
+    def test_early_ones_warn(self):
+        r = self.check({"count": 20, "bytes": 640, "frames": [30, 60, 90, 120, 150], "last": 870})
+        self.assertTrue(r["ok"])
+        self.assertTrue(r["warning"])
+        self.assertIn("allowed, but better without", r["detail"])
+        self.assertIn("step() allocated 20 times between 1 s and 30 s", r["detail"])
+
+    def test_none_is_a_clean_pass(self):
+        r = self.check({"count": 0, "frames": [], "last": None})
+        self.assertTrue(r["ok"])
+        self.assertNotIn("warning", r)
 
 
 if __name__ == "__main__":

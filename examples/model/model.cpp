@@ -9,8 +9,6 @@
 
 #include <stdio.h>
 
-#include <algorithm>
-
 #include "lampwork_model.h"
 #include "lampwork_sky.h"
 
@@ -78,10 +76,7 @@ public:
         light_.fog0 = 30, light_.fog1 = 150;
         light_.sun_k = 0.7f, light_.amb_k = 0.62f;  // a bright afternoon
         shader_.light = &light_;
-        // A new run starts afresh: the drawer's kept order (made again when the eye moves), and the outline's
-        // scratch (the drawer clears it only round the model).
-        frame_.order.n = 0;
-        std::fill_n(mask_, W * H, uint16_t(0));
+        frame_.forget_order();  // (a new run starts afresh: the drawer keeps its order of the parts while the eye stays put)
     }
 
     void step(float dt, const Input &in) override

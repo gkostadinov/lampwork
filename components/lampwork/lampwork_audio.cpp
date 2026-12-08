@@ -12,7 +12,7 @@
 namespace lampwork {
 
 namespace {
-constexpr int RATE = 48000, CHUNK = 512, TUNE_LEN = 16, NTUNES = 4;
+constexpr int RATE = Mixer::RATE, CHUNK = 512, TUNE_LEN = 16, NTUNES = 4;
 constexpr uint32_t HZ = 89478u;  // phase a sample for 1 Hz
 inline int32_t lvl(float v)      // 0..1 as 0..255
 {
@@ -125,33 +125,6 @@ const Mixer::Effect Mixer::CALLS[CALL_ELK] = {FX(CALL_DEER_N), FX(CALL_FOX_N), F
                                               FX(CALL_PATTER_N), FX(CALL_HAWK_N), FX(CALL_CREAK_N)
                                              };
 #undef FX
-// Each effect's weight: what tells the player most about the run comes first (the run over, damage, a big step, a
-// hard landing), then what the vehicle does (a splash, the hook), then the world (thunder), then news and chimes.
-// A weightier one cuts a lighter one short; a lighter one never takes a weightier one's turn.
-constexpr uint8_t RANK[] = {
-    2,   // pickup
-    13,  // hit
-    7,   // level
-    15,  // over
-    3,   // power
-    6,   // warn
-    4,   // start
-    9,   // splash
-    9,   // clunk
-    11,  // thud
-    7,   // discover
-    12,  // fanfare
-    10,  // shimmer
-    8,   // thunder
-    5,   // rumble
-    5,   // star
-    6,   // radio
-    14,  // wreck
-    10,  // crank
-    3,   // ahead
-    3,   // behind
-};
-static_assert(sizeof(RANK) == SND_COUNT, "each effect its weight");
 constexpr int CUT = RATE * 4 / 1000;  // (a voice cut short: its fade, samples)
 
 void Mixer::init(int amp)

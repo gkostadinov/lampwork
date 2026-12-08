@@ -45,21 +45,11 @@ public:
     void render(uint16_t *fb) override
     {
         sky_.draw(fb, cam_, light_, style_, time_);  // every pixel: the land goes over it
-        // The land's cells in view, far ones first: the painter's algorithm, with no depth buffer.
-        scene_.clear();
-        const int ci = int(floorf(eye_.x / CELL)), cj = int(floorf(eye_.z / CELL)), r = int(REACH / CELL) + 1;
-        for (int j = cj - r; j <= cj + r; ++j) {
-            for (int i = ci - r; i <= ci + r; ++i) {
-                float depth;
-                if (in_view(cam_, land_.vertex(i, j) + V3{CELL / 2, 0, CELL / 2}, CELL, REACH, &depth)) {
-                    scene_.add(depth, 0, i, j);
-                }
-            }
-        }
-        scene_.sort();
-        for (int k = 0; k < scene_.size(); ++k) {
-            draw_cell(fb, scene_[k].a, scene_[k].b);
-        }
+        // The land's cells in view, far ones first: the painter's algorithm, with no depth buffer. Each triangle lit
+        // by the sun and fogged by distance.
+        draw_land(fb, cam_, land_, scene_, REACH, [&](int i, int j, int, const V3 & n, const V3 & mid) {
+            return light_.px(GRASS.at(i, j, n, mid, seed_), n, mid, cam_.pos);
+        });
     }
 
     void hud(Hud *out) const override
@@ -81,6 +71,9 @@ private:
     Sky sky_;
     Heightfield land_;
     Scene scene_;
+    // grass, darker in the hollows and lighter on the tops, a little different from cell to cell; rock where steep
+    // (LandColours' own; constant, so a board's compiler folds it into the loop)
+    static constexpr LandColours GRASS{};
 
     // The land: broad hills with smaller ones on them.
     static float height(void *ctx, float x, float z)
@@ -101,19 +94,6 @@ private:
     void aim()
     {
         cam_.look_at(eye_, eye_ + V3{sinf(yaw_), -0.2f, cosf(yaw_)});
-    }
-    // A cell's two triangles (split as Heightfield::ground() has them), each lit by the sun and fogged by distance.
-    void draw_cell(uint16_t *fb, int i, int j)
-    {
-        const V3 a = land_.vertex(i, j), b = land_.vertex(i + 1, j), c = land_.vertex(i + 1, j + 1), d = land_.vertex(i, j + 1);
-        const V3 tris[2][3] = {{a, b, c}, {a, c, d}};
-        for (const auto &t : tris) {
-            const V3 n = norm(cross(t[2] - t[0], t[1] - t[0])), mid = (t[0] + t[1] + t[2]) * (1.f / 3);
-            // grass, darker in the hollows and lighter on the tops, a little different from cell to cell; rock where steep
-            const float k = smoothstep(-10, 12, mid.y) * 0.8f + 0.2f * hash2(i, j, seed_);
-            const uint32_t col = n.y < 0.78f ? 0x9A9282 : mixhex(0x5C8C3A, 0xA2BC5C, k);
-            cam_.poly_world(fb, t, 3, light_.px(col, n, mid, cam_.pos));
-        }
     }
 };
 }  // namespace

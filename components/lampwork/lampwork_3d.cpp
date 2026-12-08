@@ -69,6 +69,7 @@ void Camera::tint_world(uint16_t *fb, const V3 *world, int n, uint16_t color, in
 {
     V3 c[16];
     n = std::min(n, 16);
+    LAMPWORK_COUNT(stats.verts += uint32_t(n));
     for (int i = 0; i < n; ++i) {
         c[i] = to_cam(world[i]);
     }
@@ -80,6 +81,7 @@ void Camera::poly_world(uint16_t *fb, const V3 *world, int n, uint16_t color) co
 {
     V3 c[16];
     n = std::min(n, 16);
+    LAMPWORK_COUNT(stats.verts += uint32_t(n));
     for (int i = 0; i < n; ++i) {
         c[i] = to_cam(world[i]);
     }
@@ -90,6 +92,7 @@ void Camera::poly_world_mask(uint16_t *fb, uint16_t *mask, const V3 *world, int 
 {
     V3 c[16];
     n = std::min(n, 16);
+    LAMPWORK_COUNT(stats.verts += uint32_t(n));
     for (int i = 0; i < n; ++i) {
         c[i] = to_cam(world[i]);
     }
@@ -138,6 +141,7 @@ void draw_mesh(uint16_t *fb, const Camera &cam, const Mesh &mesh, const Pose &po
 {
     V3 c[32];
     const int nv = std::min(mesh.nverts, 32);
+    LAMPWORK_COUNT((++stats.meshes, stats.verts += uint32_t(std::max(nv, 0))));
     V3 middle{0, 0, 0};
     for (int i = 0; i < nv; ++i) {
         c[i] = cam.to_cam(pose_point(pose, mesh.verts[i]));
@@ -186,6 +190,7 @@ void draw_faces(uint16_t *fb, const Camera &cam, const FaceMesh &mesh, const Pos
 {
     V3 c[32];
     const int nv = std::min(mesh.nverts, 32);
+    LAMPWORK_COUNT((++stats.meshes, stats.verts += uint32_t(std::max(nv, 0))));
     V3 middle{0, 0, 0};
     for (int i = 0; i < nv; ++i) {
         c[i] = cam.to_cam(pose_point(pose, mesh.verts[i]));
@@ -241,6 +246,7 @@ void draw_faces(uint16_t *fb, const Camera &cam, const FaceMesh &mesh, const Pos
 
 void draw_box(uint16_t *fb, const Camera &cam, V3 lo, V3 hi, uint32_t color, float ambient, uint32_t fog, float f, V3 light)
 {
+    LAMPWORK_COUNT(++stats.meshes);
     light = norm(light);
     const auto face = [&](V3 a, V3 b, V3 c, V3 d, V3 n) {
         const V3 nc{dot(n, cam.right), dot(n, cam.up), dot(n, cam.fwd)};

@@ -15,10 +15,12 @@ REPORT = {
         "frame": 299,
         "hud": {"score": 3, "meter": 0.25, "line": "Lanterns 3", "buttons": [{"label": "Map"}]},
         "menu": {"open": True, "title": "Paused", "rows": [{"row": "Resume"}]},
+        "inspect_text": "x=12.5 speed=4.1 mode=climb",
+        "inspect": {"x": 12.5, "speed": 4.1, "mode": "climb"},
     },
     "captures": [
-        {"frame": 0, "hud": {"score": 0, "meter": 1.0}},
-        {"frame": 90, "hud": {"score": 1, "meter": 0.75}},
+        {"frame": 0, "hud": {"score": 0, "meter": 1.0}, "inspect_text": "", "inspect": {}},
+        {"frame": 90, "hud": {"score": 1, "meter": 0.75}, "inspect_text": "speed=2", "inspect": {"speed": 2}},
     ],
     "events": {"EV_PICKUP": {"count": 7, "first": [40, 80, 120, 160, 200]}, "EV_POWER": {"count": 1, "first": [210]}},
     "allocations": {"step": {"rest": {"count": 0}}},
@@ -95,6 +97,40 @@ class Evaluate(unittest.TestCase):
         r = check([{"at": "5s", "hud": "score", "value": 1}], report=report)[0]
         self.assertFalse(r["ok"])
         self.assertIn("the run ended after 300 frames (over at 8s (frame 240))", r["detail"])
+
+    def test_inspect(self):
+        r = check(
+            [
+                {"inspect": "speed", "op": ">", "value": 3},
+                {"at": "3s", "inspect": "speed", "op": "<", "value": 3},
+                {"inspect": "mode", "value": "climb"},
+                {"inspect": "x", "op": ">=", "value": 12},
+            ]
+        )
+        self.assertEqual([x["ok"] for x in r], [True] * 4, r)
+        self.assertEqual(r[0]["expect"], "inspect.speed at end > 3")
+        self.assertEqual(r[1]["frame"], 90)
+        nothing = check([{"at": 0, "inspect": "speed", "value": 1}])[0]
+        self.assertFalse(nothing["ok"])
+        self.assertIn("inspect() wrote nothing", nothing["detail"])
+        missing = check([{"inspect": "sped", "value": 1}])[0]
+        self.assertIn("did you mean 'speed'", missing["detail"])
+        old = {**REPORT, "end": {"frame": 299, "hud": {}}}
+        self.assertIn("build the game again", check([{"inspect": "speed", "value": 1}], report=old)[0]["detail"])
+        with self.assertRaises(UsageError) as e:
+            expect.parse([{"inspect": "", "value": 1}], "t", 300)
+        self.assertIn('e.g. "speed"', str(e.exception))
+
+    def test_inspect_keys_with_dots_and_a_cut_readout(self):
+        end = {"frame": 299, "hud": {}, "inspect_text": "pos.x=1.5 k=1", "inspect": {"pos.x": 1.5, "k": 1}}
+        dotted = check([{"inspect": "pos.x", "value": 1.5}], report={**REPORT, "end": end})[0]
+        self.assertTrue(dotted["ok"], dotted)
+        cut = {**end, "inspect_cut": True}
+        lost = check([{"inspect": "tail", "value": 9}], report={**REPORT, "end": cut})[0]
+        self.assertFalse(lost["ok"])
+        self.assertIn("cut there (inspect_cut)", lost["detail"])
+        whole = check([{"inspect": "tail", "value": 9}], report={**REPORT, "end": end})[0]
+        self.assertNotIn("inspect_cut", whole["detail"])
 
     def test_menu(self):
         r = check([{"menu": "title", "value": "Paused"}, {"menu": "rows.0.row", "value": "Resume"}])

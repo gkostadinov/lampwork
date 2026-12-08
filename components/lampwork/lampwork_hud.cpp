@@ -71,23 +71,10 @@ void dim_frame(uint16_t *frame)
     }
 }
 
-// Not a NaN or an infinity, judged by its bits: the component builds with -ffast-math, under which a comparison may
-// let a NaN through (the ESP32's fmin and fmax make one 1), so a desktop and a board would draw it differently. The
-// bits pass through an empty asm, which clang can't see into: under -ffast-math it would take the test for true.
-inline bool number(float v)
-{
-    uint32_t b;
-    memcpy(&b, &v, sizeof b);
-#if defined(__GNUC__)
-    __asm__("" : "+r"(b));
-#endif
-    return (b & 0x7F800000u) != 0x7F800000u;
-}
-
-// v within 0..1 (a NaN or an infinity: 0, on every build).
+// v within 0..1 (a NaN or an infinity: 0, on every build: is_finite() in lampwork_common.h).
 inline float unit(float v)
 {
-    return number(v) ? (v > 0 ? (v < 1 ? v : 1) : 0) : 0;
+    return is_finite(v) ? (v > 0 ? (v < 1 ? v : 1) : 0) : 0;
 }
 
 // An alpha 0..32 from a strength 0..1.
@@ -285,7 +272,7 @@ void HudPainter::draw(uint16_t *frame, bool transposed, const Hud &hud, const Me
 {
     if (hud.toast_seq != toast_seq_) {
         toast_seq_ = hud.toast_seq, toast_age_ = 0;
-    } else if (number(dt) && dt > 0 && toast_age_ < 1e6f) {
+    } else if (is_finite(dt) && dt > 0 && toast_age_ < 1e6f) {
         toast_age_ += dt;
     }
     for (int i = 0; i < HUD_BUTTONS; ++i) {
@@ -383,6 +370,9 @@ int HudPainter::draw_top(const Canvas &c, const Hud &hud, const Look &k)
         fill_round(c, stage_x, stage_y, stage_w, CHIP_H, CHIP_R, k.panel, k.panels);
         draw_numbered(c, TEXT_SMALL, stage_x + PAD, stage_y + 4, stage, k.ink(k.text));
         bottom = std::max(bottom, stage_y + CHIP_H);
+    }
+    if (hud.no_score) {  // (a game that keeps no score: no 0 and no Best)
+        return bottom;
     }
     // the score, large in the middle (moved aside as little as the panels need; under them if they leave no room)
     const Numbered score("%d", hud.score);
@@ -509,7 +499,7 @@ void HudPainter::draw_map(const Canvas &c, const Hud &hud, const Look &k)
     if (hud.map_truck_x >= 0) {
         // an arrow pointing along the vehicle's heading (0 up the map, clockwise), dark-edged
         const float x = float(hud.map_truck_x) / 2, y = float(hud.map_truck_y) / 2;
-        const float turn = hud.map_truck_yaw, yaw = number(turn) && fabsf(turn) < 100 ? turn : 0, s = sinf(yaw), co = cosf(yaw);
+        const float turn = hud.map_truck_yaw, yaw = is_finite(turn) && fabsf(turn) < 100 ? turn : 0, s = sinf(yaw), co = cosf(yaw);
         static const float SHAPE[4][2] = {{0, -7}, {-5, 5}, {0, 2.5f}, {5, 5}};
         P2 p[4];
         for (int i = 0; i < 4; ++i) {

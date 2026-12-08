@@ -12,6 +12,7 @@ import argparse
 import json
 import subprocess
 import sys
+import textwrap
 import traceback
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -30,6 +31,7 @@ EXAMPLES = """commands:
 
 examples:
   lampwork new ../marble --name "Marble Hill"
+  lampwork new ../hill-run --template drive
   lampwork build --project ../marble
   lampwork run smoke --input "x=-0.5@2s-3s; action@4s" --json
   lampwork check --only deterministic,not_blank
@@ -63,6 +65,17 @@ def helps() -> List[str]:
     return [top.format_help()] + [p.format_help() for p in commands.values()]
 
 
+def _templates_help(found: Dict[str, str]) -> str:
+    """new's list of templates, one to a paragraph (the default first): its name, then what it is."""
+    lines = ["templates:"]
+    width = max((len(k) for k in found), default=0) + 4
+    for k in sorted(found, key=lambda k: (k != "minimal", k)):
+        text = textwrap.wrap(found[k], 76 - width) or [""]
+        lines.append(f"  {k:<{width - 2}}{text[0]}")
+        lines += [" " * width + t for t in text[1:]]
+    return "\n".join(lines)
+
+
 def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentParser]]:
     common = _common()
     top = _Parser(
@@ -76,29 +89,48 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
     top.add_argument("--json", action="store_true", default=False, help="print the result as JSON")
     sub = top.add_subparsers(dest="command", metavar="COMMAND", parser_class=_Parser)
 
-    p = sub.add_parser("new", parents=[common], help="make a game project in a new folder")
+    found = new.templates()
+    p = sub.add_parser(
+        "new",
+        parents=[common],
+        help="make a game project in a new folder",
+        description=textwrap.fill(
+            "Makes a game project in a new or empty folder, outside the Lampwork checkout, from a template: a small "
+            "game that works (game/<id>.cpp), its scenarios, README.md and AGENTS.md. Pick the template nearest your "
+            "idea and change it into your game.",
+            78,
+        ),
+        epilog=_templates_help(found),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.add_argument("dir", help="the new project's folder (new or empty, outside the Lampwork checkout)")
     p.add_argument("--name", help='the title players see (default: from the folder\'s name), e.g. "Marble Hill"')
     p.add_argument("--id", dest="game_id", help="the game's id: 2-24 of a-z, 0-9 and _ (default: from the folder)")
-    found = new.templates()
     p.add_argument(
         "--template",
         default="minimal",
         choices=sorted(found) or None,
-        help="the template to start from (default: minimal): "
-        + "; ".join(f"{k} = {v}" for k, v in sorted(found.items())),
+        metavar="NAME",
+        help="the template to start from: " + ", ".join(sorted(found)) + " (default: minimal; below)",
     )
 
     p = sub.add_parser("build", parents=[common], help="build the game for the desktop")
     p.add_argument("--sanitize", action="store_true", help="the AddressSanitizer and UBSan build (build/sanitize)")
     p.add_argument("--clean", action="store_true", help="start the build folder afresh")
-    p.add_argument("--board", action="store_true", help="build for an ESP32 board (not in this version)")
+    p.add_argument(
+        "--board", action="store_true", help="build for an ESP32 board (not in this version: docs/board.md says how)"
+    )
     p.add_argument("--target", help="the board's chip, with --board (not in this version)")
 
     p = sub.add_parser("run", parents=[common], help="play a scenario headless")
     p.add_argument("scenario", nargs="?", help="a scenario file, or a name in scenarios/ (default: smoke)")
     p.add_argument("--input", help='compact input, e.g. "y=1@0s-4s; tap=120,200@5s; action@6s"')
-    p.add_argument("--seconds", type=float, help="how long to play (overrides the scenario)")
+    p.add_argument(
+        "--seconds",
+        type=float,
+        help="how long to play (overrides the scenario; shorter, it leaves out what comes after its end and doesn't "
+        "judge the expectations about the whole run)",
+    )
     p.add_argument("--seed", type=int, help="the seed (overrides the scenario)")
     p.add_argument("--view", choices=("panel", "frame", "both"), help="the pictures: panel (with the HUD), frame, both")
     p.add_argument(
@@ -173,7 +205,11 @@ def _dispatch(args: argparse.Namespace) -> Dict[str, Any]:
         return new.new(args.dir, name=args.name, game_id=args.game_id, template=args.template)
     if c == "build":
         if args.board or args.target:
-            raise UsageError("build --board: board builds come with the ESP32 layer; not available in this version")
+            raise UsageError(
+                "build --board: not in this version, which builds for the desktop only. To put a game on a board, "
+                "give it an ESP-IDF app made from examples/esp32/games: docs/board.md says how "
+                "(lampwork docs --page board)"
+            )
         kind = "sanitize" if args.sanitize else "desktop"
         return build.build(_project(args), kind, clean=args.clean)
     if c == "run":

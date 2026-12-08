@@ -1,0 +1,11 @@
+{
+  "description": "No input: the walker stands looking up the valley at the ring of stones, the world still",
+  "seed": 1,
+  "seconds": 10,
+  "capture": [0, "5s", "end"],
+  "expect": [
+    {"at": "end", "inspect": "found", "value": 0},
+    {"at": "end", "hud": "line", "value": "0 of 5 landmarks found"},
+    {"over": false}
+  ]
+}

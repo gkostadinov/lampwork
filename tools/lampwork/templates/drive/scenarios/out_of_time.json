@@ -1,0 +1,16 @@
+{
+  "description": "The clock set to 5 s (the debug shortcut 1): the warning, then the run is over",
+  "seed": 1,
+  "seconds": 10,
+  "inputs": [
+    {"at": "1s", "debug": [1, 5]},
+    {"from": "0s", "to": "end", "hold": {"y": 0.5}}
+  ],
+  "capture": ["2s", "5.9s", "end"],
+  "expect": [
+    {"event": "EV_WARN", "count": 1, "by": "2s", "note": "under 8 s left: hurry"},
+    {"over": true, "by": "6.5s"},
+    {"at": "end", "inspect": "time", "value": 0},
+    {"report": "ending", "value": "The clock ran out"}
+  ]
+}

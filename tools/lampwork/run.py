@@ -35,6 +35,7 @@ _NOT_THE_GAME = re.compile(
 DEFAULT_HUD: Dict[str, Any] = {
     "score": 0,
     "lifetime": 0,
+    "no_score": False,
     "meter": 1,
     "meter_color": "#FFFFFF",
     "meter_name": "",
@@ -348,6 +349,10 @@ def summary(project: Project, played: Played, plan: scenario.Plan) -> Dict[str, 
     out["over"], out["ending"] = r["over"], r["ending"]
     out["score"], out["progress"] = r["score"], r["progress"]
     out["hud"] = hud_shown(r["end"]["hud"])
+    if r["end"].get("inspect_text"):
+        out["inspect"] = r["end"]["inspect_text"]
+        if r["end"].get("inspect_cut"):
+            out["inspect_cut"] = True
     menu = r["end"].get("menu")
     if menu and menu.get("open"):
         out["menu"] = menu
@@ -371,6 +376,19 @@ def summary(project: Project, played: Played, plan: scenario.Plan) -> Dict[str, 
         "render_us_p95": round(r["timing"]["render_us"].get("p95", 0), 1),
         "note": "desktop microseconds: compare runs with each other, not with a board",
     }
+    draw = r.get("draw", {})
+    if draw.get("counted") and draw.get("board_ms"):
+        b, ms = draw["board"], draw["board_ms"]
+        out["board"] = {
+            "ms_p50": ms["p50"],
+            "ms_p95": ms["p95"],
+            "ms_max": ms["max"],
+            "budget_ms": b["budget_ms"],
+            "over": b["over"],
+            "dominant": b.get("dominant", {}).get("kind"),
+            "note": "an estimate from what each frame drew, fitted to five of Ridgeback's scenes: a rough guide, about "
+            "9 ms off on others, not a measurement (examples/esp32/bench measures a chip)",
+        }
     alloc = r["allocations"]
     out["allocations"] = {p: {k: alloc[p][k]["count"] for k in ("first_second", "rest")} for p in ("step", "render")}
     if r.get("stack", {}).get("measured"):
@@ -460,17 +478,19 @@ def format_result(r: Dict[str, Any]) -> str:
         return "run: " + r["error"] + "\n" + build.format_result(r["build"])
     if "crash" in r:
         lines = [f"{r['run_id']}: {r['error']}"]
-        lines += [f"  dropped (after the run's end): {d}" for d in r.get("dropped", [])]
+        lines += [f"  dropped (the run is cut short): {d}" for d in r.get("dropped", [])]
         lines += ["  " + s for s in r.get("sanitizer", [])[:6] or r["crash"]["stderr"][-6:]]
         lines.append(f"  again: {r['repro']}")
         return "\n".join(lines)
     over = r["over"]
     ended = f"over at {over['seconds']:g} s ({r['ending']})" if over["over"] else "not over"
     lines = [f"{r['run_id']}: {r['frames_run']} frames ({r['seconds_run']:g} s), score {r['score']}, {ended}"]
-    lines += [f"  dropped (after the run's end): {d}" for d in r.get("dropped", [])]
+    lines += [f"  dropped (the run is cut short): {d}" for d in r.get("dropped", [])]
     hud = {k: v for k, v in r["hud"].items() if k not in ("score", "buttons")}
     if hud:
         lines.append("  hud: " + ", ".join(f"{k} {json.dumps(v, ensure_ascii=False)}" for k, v in hud.items()))
+    if r.get("inspect"):
+        lines.append(f"  inspect: {r['inspect']}")
     if r["events"]:
         lines.append("  events: " + ", ".join(f"{k} x{v}" for k, v in r["events"].items()))
     if r["expect"]:
@@ -480,6 +500,13 @@ def format_result(r: Dict[str, Any]) -> str:
             lines.append(f"    {'ok  ' if x['ok'] else 'FAIL'} {x['detail']}")
     for w in r["warnings"]:
         lines.append(f"  warning: {w['kind']} at frame {w['frame']}: {w['detail']}")
+    b = r.get("board")
+    if b:
+        over = f", {b['over']} frames over" if b["over"] else ""
+        lines.append(
+            f"  board estimate: p95 {b['ms_p95']:.1f} ms of {b['budget_ms']:g} (p50 {b['ms_p50']:.1f}, max "
+            f"{b['ms_max']:.1f}{over}), most from {b['dominant']}: a rough guide, not a measurement"
+        )
     for s in r.get("sanitizer", [])[:4]:
         lines.append(f"  sanitizer: {s}")
     lines.append(f"  sheet: {r['sheet']}")

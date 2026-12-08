@@ -616,6 +616,7 @@ int64_t model_us[3] = {};
 void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model &m, const Xf &xf, const ModelFrame &fr, const ModelShader &shader,
                 const ModelDrawOpts &opts, void (*special)(void *, int, uint16_t *, const Camera &), void *ctx, uint16_t *mask)
 {
+    LAMPWORK_COUNT(++stats.meshes);
     int64_t tm = clock_us ? clock_us() : 0;
     auto lap = [&](int k) {
         if (clock_us) {
@@ -633,9 +634,10 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
     }
     {
         const V3 eye = xf.local(cam.pos), d = eye - order.eye;
-        if (n != order.n || dot(d, d) > 0.15f * 0.15f) {  // the eye moved on (or the parts changed): order again
+        // the eye moved on, or another model or other parts: order again
+        if (n != order.n || &m != order.model || dot(d, d) > 0.15f * 0.15f) {
             order_parts(order, n, eye);
-            order.eye = eye, order.n = n;
+            order.eye = eye, order.n = n, order.model = &m;
         }
     }
     lap(0);
@@ -654,8 +656,11 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
             }
         }
         bx0 = std::max(0, bx0), by0 = std::max(0, by0), bx1 = std::min(W - 1, bx1), by1 = std::min(H - 1, by1);
-        for (int y = by0; y <= by1; ++y) {
-            std::fill_n(mask + y * W + bx0, std::max(0, bx1 - bx0 + 1), uint16_t(0));
+        // (and a pixel round it: the line reads each pixel's neighbours, which must be this model's, not what an
+        // earlier model, frame or run left there)
+        const int cx0 = std::max(0, bx0 - 1), cx1 = std::min(W - 1, bx1 + 1);
+        for (int y = std::max(0, by0 - 1); y <= std::min(H - 1, by1 + 1); ++y) {
+            std::fill_n(mask + y * W + cx0, std::max(0, cx1 - cx0 + 1), uint16_t(0));
         }
     }
     const uint16_t haze = to565(c3(light.haze));
@@ -752,6 +757,8 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
     // a dark line round the silhouette
     if (mask && opts.outline > 0 && bx1 > bx0) {
         const int k = int(float(opts.outline) * (1 - light.fog(length(xf.o - cam.pos))));
+        LAMPWORK_COUNT(stats.outline_px += uint32_t(std::max(0, std::min(W - 2, bx1) - std::max(1, bx0) + 1) *
+                                                    std::max(0, std::min(H - 2, by1) - std::max(1, by0) + 1)));
         for (int y = std::max(1, by0); y <= std::min(H - 2, by1); ++y) {
             for (int x = std::max(1, bx0); x <= std::min(W - 2, bx1); ++x) {
                 const int i = y * W + x;

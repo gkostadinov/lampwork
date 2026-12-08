@@ -23,7 +23,10 @@ constexpr int W = LAMPWORK_FRAME_W, H = LAMPWORK_FRAME_H;
 static_assert(W >= 16 && W <= 1024 && H >= 16 && H <= 1024, "LAMPWORK_FRAME_W and LAMPWORK_FRAME_H: 16 to 1024 pixels");
 static_assert(W % 2 == 0, "the frame's width (LAMPWORK_FRAME_W) must be even: the sky stores two pixels at a time");
 
-// What happened during a step, for sounds and haptics (take_events()).
+// What happened during a step, for sounds and haptics (take_events()). Each sounds as its SND_X says (lampwork_audio.h).
+// For a game's own moments: a checkpoint, a gate or a small goal EV_PICKUP (a bright blip); a level, a lap or a big
+// goal EV_LEVEL (four notes rising); a penalty, a miss or damage EV_HIT (a knock); the game's own action, something
+// lit or switched on, a refill EV_POWER (a long rising sweep); running low EV_WARN (two beeps).
 enum : uint32_t {
     EV_PICKUP = 1u << 0,  // something picked up: a shard, an orb, a ring
     EV_HIT = 1u << 1,     // damage
@@ -31,7 +34,9 @@ enum : uint32_t {
     EV_OVER = 1u << 3,    // the game ended
     EV_POWER = 1u << 4,   // the game's action (a flare), a refill
     EV_WARN = 1u << 5,    // running low (oil, time, height)
-    EV_SAVE = 1u << 6,    // progress worth keeping now: the host saves the game's blob (save())
+    // Progress worth keeping now: the host saves the game's blob (save()). The one event that is not a sound: every
+    // other EV_X is 1 << SND_X (lampwork_audio.h), and bit 6 is SND_START, which a host plays itself as a run starts.
+    EV_SAVE = 1u << 6,
     EV_SPLASH = 1u << 7,  // into water
     EV_CLUNK = 1u << 8,   // metal on metal: a hook on, a winch let go, a stake driven
     EV_THUD = 1u << 9,    // a hard landing
@@ -100,7 +105,10 @@ enum Icon : uint8_t {
 // A game's own buttons, in a row along the bottom (toggles light up when on).
 constexpr int HUD_BUTTONS = 4;
 struct HudButton {
-    char label[12] = "";  // empty: not shown
+    // Empty: not shown. Up to 11 bytes, but the row is the frame's width: with the default HUD about 6 small
+    // characters fit on each of four buttons on a 240-pixel frame, 9 on each of three (a longer label is cut short
+    // with an ellipsis).
+    char label[12] = "";
     bool on = false;
     uint8_t icon = ICON_NONE;
 };
@@ -111,6 +119,8 @@ struct HudButton {
 // way out. The game changes seq whenever its words change. A row may also have
 // a picture, a second line saying what it is for, a paint chip (swatch: 0xRRGGBB
 // with the top byte set) and pips (tiers: low nibble how many, high how many there are).
+// A toast (Hud::toast) shown while the card is open takes the body's place for its
+// moment (the title's, when there is no body), so the rows never move under a finger.
 constexpr int MENU_ROWS = 6;
 struct Menu {
     uint32_t seq = 0;
@@ -137,17 +147,28 @@ struct MapMark {
 };
 constexpr int MAP_MARKS = 40;
 
+// Hud::ground: what the tyres (or feet) are on, for their crunch.
+enum : uint8_t { GROUND_NONE, GROUND_ROCK, GROUND_DIRT, GROUND_MUD, GROUND_SAND, GROUND_SNOW, GROUND_ICE, GROUND_GRASS };
+// Hud::music: the music's mood. MUSIC_MOMENT: a summit's view, a goal reached; MUSIC_SWELL: a lesser moment on the
+// way; MUSIC_TITLE: the title's, its tunes round the keys (a host's own, for its title screen).
+enum : uint8_t { MUSIC_NONE, MUSIC_LAND, MUSIC_CAMP, MUSIC_NIGHT, MUSIC_MOMENT, MUSIC_SWELL, MUSIC_TITLE };
+// Hud::ambient_land: whose sound bed: the woods' birds, the desert's insects (and a hawk), the snow's cold wind.
+enum : uint8_t { BED_WOODS, BED_DESERT, BED_SNOW };
+
 // The game's HUD, which the host draws over the frame.
 struct Hud {
     int score = 0;
     int lifetime = 0;              // a game that never ends: all it has earned (its Best, as spending lowers the score); else 0
+    bool no_score = false;         // the game keeps no score: the default HUD shows neither it nor its Best
     float meter = 1;               // 0..1
     uint32_t meter_color = 0xFFFFFF;
-    const char *meter_name = "";   // "Oil", "Shield", "Time"
+    // "Oil", "Shield", "Time"; empty or null: no meter. A pointer, not a copy: the host may draw the Hud after the
+    // next step, from another thread, so point at text that stays (a string literal, a game's own constant).
+    const char *meter_name = "";
     // A second meter under the first, shown when named.
     float meter2 = 1;
     uint32_t meter2_color = 0xFFFFFF;
-    const char *meter2_name = "";
+    const char *meter2_name = "";  // (as meter_name)
     int stage = 0;                 // how far into its difficulty a run is (0: the game has no stages)
     char line[64] = "";            // a short status: "Depth 2 · 3 of 6 shards"
     HudButton button[HUD_BUTTONS];  // the game's own buttons (Input::button)
@@ -169,7 +190,9 @@ struct Hud {
     // Its firings missed, 0..1: the fuel all but gone (a stumble), the engine coughing as it stalls (below its idle,
     // engine falling to 0 before it is -1).
     float engine_miss = 0;
-    uint8_t engine_kind = 0;  // its voice (lampwork_audio.h's AudioState::engine_kind): which engine the vehicle has
+    // Which engine the vehicle has, packed: bits 0-2 its voice (lampwork_audio.h's AudioState::engine_kind, 0..5;
+    // 6 and 7 sound as 5), bits 3-4 its upgrades (AudioState::engine_tier, 0..3): kind | tier << 3.
+    uint8_t engine_kind = 0;
     // How near the vehicle is to rolling over, 0..1 (say, its worst lean, roll or pitch from 24 degrees to 38, or its
     // weight shifting off one side's wheels before they lift), for the host's warning lights; 0 for a game without one.
     float tip = 0;
@@ -179,8 +202,8 @@ struct Hud {
     float thud = 0;          // this step's landing (EV_THUD), how hard, 0..1 (by its air time or its blow): a rumble motor's strength
     // The world's sound bed while the game is played, 0..1 each: wind (with its
     // gusts), rain, birds (the day's small life: the woods' birds, the desert's
-    // insects), crickets (night); and whose bed (0 the woods, 1 the desert, 2 the
-    // snow: lampwork_audio.h's AudioState::land); a falls roaring, by how near it is.
+    // insects), crickets (night); and whose bed (BED_WOODS, BED_DESERT, BED_SNOW:
+    // lampwork_audio.h's AudioState::land); a falls roaring, by how near it is.
     float ambient_wind = 0, ambient_rain = 0, ambient_birds = 0, ambient_crickets = 0;
     uint8_t ambient_land = 0;
     float ambient_falls = 0;
@@ -188,10 +211,9 @@ struct Hud {
     // 18 m, about 0.18 at 100 m).
     uint8_t call = 0;
     float call_level = 0;
-    // Round the vehicle, 0..1: its tyres rolling (crunch) and on what (ground: lampwork_audio.h's AudioState),
-    // water at the wheels, a winch reeling and its cable's strain; the music's mood (0 none, 1 the open land,
-    // 2 a camp, 3 night, 4 a moment: a summit's view, a goal reached; 5 a swell, a lesser moment on the way;
-    // 6 the title's, its tunes round the keys) and key (whose tunes, 0..3).
+    // Round the vehicle, 0..1: its tyres rolling (crunch) and on what (ground: GROUND_ROCK ... GROUND_GRASS),
+    // water at the wheels, a winch reeling and its cable's strain; the music's mood (MUSIC_NONE, MUSIC_LAND the
+    // open land, MUSIC_CAMP, MUSIC_NIGHT, MUSIC_MOMENT, MUSIC_SWELL, MUSIC_TITLE) and key (whose tunes, 0..3).
     float crunch = 0, wade = 0, reel = 0, strain = 0;
     uint8_t ground = 0, music = 0, key = 0;
     // A run under way (a timed course, say): the music's soft bass pulse, its pace by the vehicle's speed (0 none;
@@ -278,6 +300,18 @@ public:
     virtual void scanned(int32_t) {}
     // Where drawing time went since the last call, when a clock is set (tuning).
     virtual void profile(char *out, int capacity)
+    {
+        if (capacity > 0) {
+            out[0] = 0;
+        }
+    }
+    // A developer's readout of state the HUD doesn't show, for tools: space-separated key=value pairs, each value a
+    // number or a word, e.g. "x=12.5 z=-3.0 speed=4.1 stars=2 mode=climb" (at most capacity bytes with its end). The
+    // runner records it with each capture and at the end of a run, prints it under the contact sheet's tiles, and a
+    // scenario's expectations can test it ({"inspect": "speed", "op": ">", "value": 3, "at": "2s"}). Called between
+    // frames; a host need not call it. The runner gives it 256 bytes and cuts a longer readout there, and the sheet
+    // shows about three lines of it (some 160 characters): put the keys that matter most first.
+    virtual void inspect(char *out, int capacity) const
     {
         if (capacity > 0) {
             out[0] = 0;

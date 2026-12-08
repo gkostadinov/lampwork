@@ -11,11 +11,34 @@
 
 #include "lampwork.h"
 
+// Per-frame draw counters (lampwork::stats, below): on by default in a desktop build (the CMake option LAMPWORK_STATS),
+// off by default on ESP-IDF (menuconfig: Lampwork 3D Engine), where the fillers then compile as if they weren't there.
+#ifndef LAMPWORK_STATS
+#ifdef ESP_PLATFORM
+#define LAMPWORK_STATS 0
+#else
+#define LAMPWORK_STATS 1
+#endif
+#endif
+// A counter's update, in the engine's code: nothing at all without LAMPWORK_STATS.
+#if LAMPWORK_STATS
+#define LAMPWORK_COUNT(what) ((void)(what))
+#else
+#define LAMPWORK_COUNT(what) ((void)0)
+#endif
+
 // A function never inlined, such as a rare path called from a hot loop. MSVC spells it its own way.
 #if defined(_MSC_VER) && !defined(__clang__)
 #define LAMPWORK_NOINLINE __declspec(noinline)
 #else
 #define LAMPWORK_NOINLINE __attribute__((noinline))
+#endif
+// A small function always inlined, such as a helper in a game's loop over its land's cells: on a board running code
+// from flash or PSRAM a call can cost more than the work.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define LAMPWORK_INLINE __forceinline
+#else
+#define LAMPWORK_INLINE inline __attribute__((always_inline))
 #endif
 
 namespace lampwork {
@@ -25,6 +48,19 @@ constexpr float PI = 3.14159265358979f, TAU = 2 * PI;
 inline float clampf(float v, float a, float b)
 {
     return v < a ? a : v > b ? b : v;
+}
+// Not a NaN or an infinity, judged by its bits. The engine builds with -ffast-math, under which isfinite() and a
+// comparison may let a NaN through (and the ESP32's fminf and fmaxf make one 1), so a desktop and a board would differ.
+// The bits pass through an empty asm, which the compiler can't see into: under -ffast-math it would take the test for
+// true. For values from outside (a game's Hud, a host's settings) before they become integers, indexes or pixels.
+inline bool is_finite(float v)
+{
+    uint32_t b;
+    memcpy(&b, &v, sizeof b);
+#if defined(__GNUC__)
+    __asm__("" : "+r"(b));
+#endif
+    return (b & 0x7F800000u) != 0x7F800000u;
 }
 inline float mixf(float a, float b, float k)
 {
@@ -209,5 +245,31 @@ void tint_poly(uint16_t *fb, const P2 *pts, int n, uint16_t color, int k, bool t
 void line(uint16_t *fb, float x0, float y0, float x1, float y1, uint16_t color, bool transposed = false);
 // A glowing dot: colour added with a soft falloff over radius r, solid core.
 void glow(uint16_t *fb, float cx, float cy, float r, uint16_t color, float core = 0.35f, bool transposed = false);
+
+// ---- draw counters ----------------------------------------------------------------------------
+// What was drawn, by how, since the counters were last cleared (lampwork::stats = {}): the cheap measures that predict
+// a frame's time on a board, where per-call and per-row costs weigh as much as pixels. The runner (tools/runner)
+// clears them before each render(), reports each counter's p50, p95 and max and estimates from them a board's
+// milliseconds a frame, which lampwork check's board_budget holds to 33 ms. That estimate is fitted to Ridgeback's
+// frames as a board drew them, a guide only; examples/esp32/bench measures a chip. Counted with LAMPWORK_STATS only
+// (the top of this file).
+struct Stats {
+    uint32_t polys = 0, poly_px = 0;  // filled polygons (fill_poly, fill_poly_mask: Camera::poly_world, meshes, models)
+    uint32_t tints = 0, tint_px = 0;  // see-through ones (tint_poly: shadows, glass, water)
+    uint32_t rows = 0;                // the rows those two scanned (a row costs a setup of its own)
+    uint32_t glows = 0, glow_px = 0;  // glowing dots (glow: lamps, sparks; the pixels looked at)
+    uint32_t lines = 0, line_px = 0;  // lines
+    uint32_t dots = 0, dot_px = 0;    // single dots: snow motes, the effects' drops and grit (the pixels written)
+    uint32_t puffs = 0, puff_px = 0;  // the effects' puffs (dust, smoke, spray, the sky's clouds: the pixels on their rows)
+    uint32_t sky_px = 0;              // the sky's gradient and ridges (Sky::draw, in 2 x 2 blocks)
+    uint32_t outline_px = 0;          // the pixels a model's outline looked at (draw_model with a mask)
+    uint32_t meshes = 0;              // shapes drawn whole (draw_mesh, draw_faces, draw_box, draw_model)
+    uint32_t verts = 0;               // corners moved into the camera's space (poly_world, tint_world, draw_mesh, ...)
+    uint32_t views = 0;               // in_view() tests (the cells and things a game looked at)
+    uint32_t items = 0;               // things put in order to be drawn (Scene::sort)
+};
+#if LAMPWORK_STATS
+extern Stats stats;
+#endif
 
 }  // namespace lampwork

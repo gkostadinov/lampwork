@@ -31,4 +31,14 @@ menu "Lampwork 3D Engine"
             longer (about 46 KB of code in an earlier build measured on the ESP32-C2). On the ESP32-S3,
             ESP32-S31 and ESP32-P4 that memory is shared with the heap. Turn it off when internal RAM is short.
 
+    config LAMPWORK_STATS
+        bool "Count what each frame draws (lampwork::stats), for measuring"
+        default n
+        help
+            Counts polygons, rows and pixels by how they were filled, in lampwork::stats (lampwork_common.h).
+            On a desktop the tools read them to estimate a frame's time on a board. Off, the counting code is
+            not compiled at all, so the drawing is exactly as fast as without it; on, every filled row and
+            polygon adds to a counter. Turn it on only to compare a game's counters on the board with its
+            measured times.
+
 endmenu

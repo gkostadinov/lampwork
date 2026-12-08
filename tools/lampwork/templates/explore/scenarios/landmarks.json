@@ -1,0 +1,14 @@
+{
+  "description": "The bot walks the valley for a minute, from landmark to landmark: each found is a toast and a line",
+  "seed": 1,
+  "mode": "bot",
+  "seconds": 60,
+  "capture": {"every": "6s"},
+  "expect": [
+    {"event": "EV_DISCOVER", "count": 3, "note": "the ring, the tower and the cabin are on its way"},
+    {"at": "30s", "inspect": "found", "op": ">=", "value": 2, "note": "the game's inspect() readout"},
+    {"at": "end", "inspect": "found", "op": ">=", "value": 3},
+    {"at": "end", "hud": "line", "op": "contains", "value": "of 5"},
+    {"over": false}
+  ]
+}

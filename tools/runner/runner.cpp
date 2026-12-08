@@ -5,7 +5,8 @@
 //   - report.json: the game, the script's settings, how the run went (frames, over() and when, ending(), score), HUD
 //     samples at each capture and at the end, events (and their tallies), taps and calls, step and render times,
 //     allocations in step() and render() (and where the first one after the first second came from), each capture's
-//     colours, and warnings;
+//     colours, what render() drew (the engine's draw counters) and from it an estimate of a board's time, and
+//     warnings;
 //   - frame-<f>.png (the frame as drawn) and panel-<f>.png (doubled, with the HUD) per capture, as the script's view
 //     asks;
 //   - sheet.png: the captures side by side, each labelled with its time in the engine's own font;
@@ -15,9 +16,11 @@
 // dies as it would have, so the command line can say where without a debugger.
 #include "runner.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(__unix__) || defined(__APPLE__)
@@ -35,6 +38,27 @@
 #endif
 #ifndef LAMPWORK_CALL_STACK
 #define LAMPWORK_CALL_STACK 0
+#endif
+// Under AddressSanitizer a function's locals may live in its fake stack, not the thread's: dead_stack() asks it whether
+// an address is poisoned too.
+#if defined(__SANITIZE_ADDRESS__)
+#define LAMPWORK_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define LAMPWORK_ASAN 1
+#endif
+#endif
+#ifndef LAMPWORK_ASAN
+#define LAMPWORK_ASAN 0
+#endif
+#if LAMPWORK_ASAN
+#include <sanitizer/asan_interface.h>
+#endif
+// The frame of the function it is written in (GCC, Clang), for dead_stack(); else none, and no such check.
+#if defined(__GNUC__) || defined(__clang__)
+#define LAMPWORK_FRAME() __builtin_frame_address(0)
+#else
+#define LAMPWORK_FRAME() static_cast<void *>(nullptr)
 #endif
 
 #include <algorithm>
@@ -72,11 +96,15 @@ namespace {
 constexpr float DT = 1.0f / FPS;
 constexpr size_t PROBE_STACK = 256 * 1024;  // the stack step() and render() get when it is measured
 constexpr int SAVE_CAPACITY = 64 * 1024;  // the most a save() may write
-constexpr size_t FIRST_FRAMES = 5;        // frames listed for each event and allocation
+constexpr size_t FIRST_FRAMES = 5;        // frames listed for each allocation
+constexpr size_t EVENT_FRAMES = 1000;     // frames listed for each event (its first ones: half a minute's, every frame)
 constexpr int HASH_FLUSH = 30;            // frames.txt is flushed this often (a crash loses at most this many)
 constexpr int SHEET_TILES = 24;           // the most captures on the contact sheet
 constexpr int SHEET_LABEL = 13;           // the height of a line of words on it
+constexpr int SHEET_INSPECT = 3;          // the most lines of a game's inspect() under a tile
 constexpr uint16_t SHEET_BG = 0x18E4;     // its background
+constexpr int INSPECT_CAP = 256;          // the capacity Game::inspect() is given
+constexpr uintptr_t DEAD_STACK = 64 * 1024;  // how far below its caller a returned call's frame is looked for
 
 const char *const EVENT_NAMES[] = {
     "EV_PICKUP", "EV_HIT", "EV_LEVEL", "EV_OVER", "EV_POWER", "EV_WARN", "EV_SAVE", "EV_SPLASH",
@@ -91,6 +119,97 @@ std::string event_name(int bit)
 }
 
 const char *const WANT_NAMES[] = {"WANT_PEDALS", "WANT_DRAG_LOOK", "WANT_TWO_THUMBS", "WANT_NO_SHAKE"};
+
+// Whether p points at memory a call that has returned had: the stack just under caller's frame (a buffer local to
+// hud(), once it has returned to caller), or, under AddressSanitizer, anything it has poisoned (such a buffer in its
+// fake stack).
+bool dead_stack(const void *p, const void *caller)
+{
+    const uintptr_t a = reinterpret_cast<uintptr_t>(p), top = reinterpret_cast<uintptr_t>(caller);
+    if (caller && a < top && top - a < DEAD_STACK) {
+        return true;
+    }
+#if LAMPWORK_ASAN
+    return __asan_region_is_poisoned(const_cast<void *>(p), 1) != nullptr;
+#else
+    return false;
+#endif
+}
+
+// Hud's names that point at a returned call's stack (dead_stack()) made "?", before anything reads them: which were
+// (bit 0 meter_name, bit 1 meter2_name).
+int dead_names(Hud *h, const void *caller)
+{
+    int dead = 0;
+    const char **names[2] = {&h->meter_name, &h->meter2_name};
+    for (int i = 0; i < 2; ++i) {
+        if (*names[i] && dead_stack(*names[i], caller)) {
+            *names[i] = "?", dead |= 1 << i;
+        }
+    }
+    return dead;
+}
+
+#if LAMPWORK_STATS
+// The board estimate: a frame's milliseconds on an ESP32-S31 board guessed from what render() drew (lampwork::stats),
+// BOARD_US_PER_DRAW for each polygon, line, glow and puff and BOARD_US_PER_PIXEL for each pixel they, the sky and the
+// dots wrote (a dot's own call is not weighed: no board measurement prices it yet). Fitted by least squares through
+// zero (no weight below zero) to five of Ridgeback 0.4.0's scenes: rough board times from its notes (22.5 to 38 ms,
+// the highest peaks) against the desktop's counts. 5.6 ms RMS on those five, but about 8.7 ms on a scene left out of
+// the fit, no closer than their mean (7.5 ms), and it puts Ridgeback's 38 ms summit views at 25 to 30 ms. A draw
+// weighs as much as 450 pixels because the board runs a game's code from PSRAM, where every call is slow. A rough
+// guide to what a frame costs, not a measurement, until it is fitted again to times measured on a chip:
+// examples/esp32/bench measures one.
+constexpr double BOARD_US_PER_DRAW = 18.3, BOARD_US_PER_PIXEL = 0.041, BOARD_BUDGET_MS = 33;
+constexpr size_t BOARD_RANGES = 10;  // the most runs of frames over the budget listed
+
+struct DrawKind {
+    const char *name;                 // what drew them
+    const char *counters;             // the counters it adds to
+    uint32_t Stats::*draws, Stats::*pixels;  // (draws: nullptr where only pixels are counted)
+};
+const DrawKind DRAW_KINDS[] = {
+    {"fill_poly", "polys, poly_px", &Stats::polys, &Stats::poly_px},
+    {"tint_poly", "tints, tint_px", &Stats::tints, &Stats::tint_px},
+    {"line", "lines, line_px", &Stats::lines, &Stats::line_px},
+    {"glow", "glows, glow_px", &Stats::glows, &Stats::glow_px},
+    {"dot", "dot_px", nullptr, &Stats::dot_px},
+    {"puffs", "puffs, puff_px", &Stats::puffs, &Stats::puff_px},
+    {"sky", "sky_px", nullptr, &Stats::sky_px},
+    {"outline", "outline_px", nullptr, &Stats::outline_px},
+};
+constexpr int DRAW_KIND_COUNT = int(sizeof(DRAW_KINDS) / sizeof(DRAW_KINDS[0]));
+
+struct Counter {
+    const char *name;
+    uint32_t Stats::*field;
+};
+const Counter COUNTERS[] = {
+    {"polys", &Stats::polys}, {"poly_px", &Stats::poly_px}, {"tints", &Stats::tints},
+    {"tint_px", &Stats::tint_px}, {"rows", &Stats::rows}, {"glows", &Stats::glows},
+    {"glow_px", &Stats::glow_px}, {"lines", &Stats::lines}, {"line_px", &Stats::line_px},
+    {"dots", &Stats::dots}, {"dot_px", &Stats::dot_px},
+    {"puffs", &Stats::puffs}, {"puff_px", &Stats::puff_px}, {"sky_px", &Stats::sky_px},
+    {"outline_px", &Stats::outline_px}, {"meshes", &Stats::meshes}, {"verts", &Stats::verts},
+    {"views", &Stats::views}, {"items", &Stats::items},
+};
+static_assert(sizeof(COUNTERS) / sizeof(COUNTERS[0]) * sizeof(uint32_t) == sizeof(Stats), "every counter reported");
+
+double kind_ms(const Stats &s, const DrawKind &k)
+{
+    const double draws = k.draws ? double(s.*k.draws) : 0;
+    return (draws * BOARD_US_PER_DRAW + double(s.*k.pixels) * BOARD_US_PER_PIXEL) * 1e-3;
+}
+
+double board_ms(const Stats &s)
+{
+    double ms = 0;
+    for (const DrawKind &k : DRAW_KINDS) {
+        ms += kind_ms(s, k);
+    }
+    return ms;
+}
+#endif
 
 // Hud's numbers kept within a range: 0..1 (or -1 for none, where the field allows it).
 struct Range {
@@ -362,6 +481,8 @@ struct Sample {
     bool name_null[2] = {false, false};
     bool has_menu = false, toast_shown = false;
     Menu menu;
+    std::string inspect;  // Game::inspect()'s readout
+    bool inspect_cut = false;  // it filled INSPECT_CAP: what came after was cut off
 };
 
 struct Capture : Sample {
@@ -473,7 +594,7 @@ private:
     bool after_frame(Game &g, int f);
     void step_fresh(const Input &in, float dt, uint64_t hash);
     void traced(AllocPhase &a);
-    void check_hud(int f);
+    void check_hud(int f, const void *caller);
     void check_menu(const Menu *m, int f);
     void sample(Game &g, int f, Sample *out) const;
     bool capture(Game &g, int f, bool end);
@@ -523,6 +644,9 @@ private:
     std::vector<Roundtrip> roundtrips_;
     std::unique_ptr<Game> fresh_;  // a roundtrip's game, a frame behind its check
     std::vector<float> step_us_, render_us_, hud_us_;
+#if LAMPWORK_STATS
+    std::vector<Stats> drawn_;  // each frame's draw counters
+#endif
     AllocPhase alloc_[2][2];  // [step, render][first second, the rest]
     std::map<std::string, Warning> warnings_;
     StackProbe probe_;
@@ -706,8 +830,9 @@ void Run::warn(const std::string &key, const char *kind, int f, const std::strin
     }
 }
 
-void Run::check_hud(int f)
+void Run::check_hud(int f, const void *caller)
 {
+    const int dead = dead_names(&hud_, caller);
     const Hud &h = hud_;
     // the meters, when shown (named), and the other numbers in 0..1
     const char *names[2] = {h.meter_name, h.meter2_name};
@@ -752,6 +877,14 @@ void Run::check_hud(int f)
     for (int i = 0; i < 2; ++i) {
         const char *p = names[i];
         const std::string field = name_fields[i];
+        if (dead >> i & 1) {
+            if (!warned("dead." + field)) {
+                warn("dead." + field, "hud_name_dangling", f, "Hud::" + field + " points at hud()'s own stack (a "
+                     "local buffer), which is gone once hud() returns: a host draws whatever is there by then "
+                     "(shown here as \"?\")");
+            }
+            continue;
+        }
         if (!p) {
             if (!warned("null." + field)) {
                 warn("null." + field, "hud_name_null", f, "Hud::" + field + " is nullptr: \"\" when there is none");
@@ -815,6 +948,12 @@ void Run::sample(Game &g, int f, Sample *out) const
         out->menu = *m;
     }
     out->toast_shown = painter_.toast_shown();
+    char text[INSPECT_CAP];
+    text[0] = 0;
+    g.inspect(text, INSPECT_CAP);
+    text[INSPECT_CAP - 1] = 0;  // (one that left no end is cut there)
+    out->inspect = text;
+    out->inspect_cut = out->inspect.size() >= size_t(INSPECT_CAP - 1);
 }
 
 bool Run::write_file(const std::string &name, const void *data, size_t n)
@@ -890,6 +1029,7 @@ bool Run::play()
             hud_ = Hud();
             doing(PHASE_HUD, f);
             game->hud(&hud_);
+            dead_names(&hud_, LAMPWORK_FRAME());  // (check_hud() says so in the run itself)
             painted_ = frame_;
             painter_.draw(painted_.data(), transposed_, hud_, game->menu(), DT);
         }
@@ -936,6 +1076,9 @@ bool Run::play()
         }
     }
     step_us_.reserve(size_t(s_.frames)), render_us_.reserve(size_t(s_.frames)), hud_us_.reserve(size_t(s_.frames));
+#if LAMPWORK_STATS
+    drawn_.reserve(size_t(s_.frames));
+#endif
     probed_ = s_.measure_stack && probe_.start(PROBE_STACK);
     uint64_t last_hash = 0;
     bool ok = true;
@@ -967,7 +1110,7 @@ bool Run::play()
         for (int b = 0; b < 32; ++b) {
             if (ev >> b & 1) {
                 ++events_[b];
-                if (event_first_[b].size() < FIRST_FRAMES) {
+                if (event_first_[b].size() < EVENT_FRAMES) {
                     event_first_[b].push_back(f);
                 }
             }
@@ -982,6 +1125,9 @@ bool Run::play()
         allocs.trace = alloc_[1][second].where.empty();
         allocs.on = true;
         doing(PHASE_RENDER, f);
+#if LAMPWORK_STATS
+        lampwork::stats = Stats();
+#endif
         const Clock::time_point t2 = Clock::now();
         if (probed_) {
             RenderCall call{game.get(), frame_.data()};
@@ -991,6 +1137,9 @@ bool Run::play()
         }
         const Clock::time_point t3 = Clock::now();
         allocs.on = false;
+#if LAMPWORK_STATS
+        drawn_.push_back(lampwork::stats);
+#endif
         doing(PHASE_RUNNER, f);
         alloc_[1][second].add(allocs.count.load() - c0, allocs.bytes.load() - b0, f);
         traced(alloc_[1][second]);
@@ -1009,7 +1158,7 @@ bool Run::play()
         hud_ = Hud();
         doing(PHASE_HUD, f);
         game->hud(&hud_);
-        check_hud(f);
+        check_hud(f, LAMPWORK_FRAME());
         doing(PHASE_OTHER, f);
         const Menu *menu = game->menu();
         doing(PHASE_RUNNER, f);
@@ -1106,8 +1255,9 @@ void Run::words_at(std::vector<uint16_t> *sheet, int sw, int x, int y, const std
     }
 }
 
-// The captures side by side (at most SHEET_TILES, spread over the run), each with its time under it, and a line
-// saying what was run on top. Words are drawn in the engine's font into a frame-sized scratch canvas and copied over.
+// The captures side by side (at most SHEET_TILES, spread over the run), each with its time under it and the game's
+// inspect() readout under that (wrapped, as many lines as the longest needs, up to SHEET_INSPECT), and a line saying
+// what was run on top. Words are drawn in the engine's font into a frame-sized scratch canvas and copied over.
 bool Run::write_sheet()
 {
     std::vector<const Capture *> tiles;
@@ -1117,10 +1267,17 @@ bool Run::write_sheet()
         tiles.push_back(&captures_[size_t(shown > 1 ? i * (n - 1) / (shown - 1) : 0)]);
     }
     constexpr int GAP = 4, HEAD = 14 + 10;  // (the head: two lines, wrapped)
-    constexpr uint16_t INK = 0xE71C, FAINT = 0x9CD3;
+    constexpr uint16_t INK = 0xE71C, FAINT = 0x9CD3, INSPECT_INK = 0x96FF;
+    int lines = 0;  // (the readout's lines under every tile)
+    for (const Capture *c : tiles) {
+        if (!c->inspect.empty()) {
+            lines = std::max(lines, text_lines(TEXT_SMALL, c->inspect.c_str(), W - 2, SHEET_INSPECT));
+        }
+    }
+    const int under = SHEET_LABEL + (lines ? SHEET_LABEL + (lines - 1) * text_pitch(TEXT_SMALL) : 0);
     const int cols = std::max(1, std::min(shown, int(ceil(sqrt(double(std::max(shown, 1)))))));
     const int rows = std::max(1, (shown + cols - 1) / cols);
-    const int sw = GAP + cols * (W + GAP), sh = GAP + HEAD + rows * (H + SHEET_LABEL + GAP);
+    const int sw = GAP + cols * (W + GAP), sh = GAP + HEAD + rows * (H + under + GAP);
     std::vector<uint16_t> sheet(size_t(sw) * size_t(sh), SHEET_BG);
 
     std::string head = std::string(info_.shown_title()) + " \xC2\xB7 seed " + std::to_string(s_.seed) + " \xC2\xB7 " +
@@ -1131,7 +1288,7 @@ bool Run::write_sheet()
     words_at(&sheet, sw, GAP, GAP, head, INK, 2);
     for (int i = 0; i < shown; ++i) {
         const Capture &c = *tiles[size_t(i)];
-        const int x = GAP + (i % cols) * (W + GAP), y = GAP + HEAD + (i / cols) * (H + SHEET_LABEL + GAP);
+        const int x = GAP + (i % cols) * (W + GAP), y = GAP + HEAD + (i / cols) * (H + under + GAP);
         for (int py = 0; py < H; ++py) {
             uint16_t *row = &sheet[size_t(y + py) * size_t(sw) + size_t(x)];
             for (int px = 0; px < W; ++px) {
@@ -1146,12 +1303,62 @@ bool Run::write_sheet()
             label += " \xC2\xB7 over";
         }
         words_at(&sheet, sw, x, y + H, label, c.over ? FAINT : INK);
+        if (lines && !c.inspect.empty()) {
+            words_at(&sheet, sw, x, y + H + SHEET_LABEL, c.inspect, INSPECT_INK, lines);
+        }
     }
     std::vector<uint8_t> rgb(size_t(sw) * size_t(sh) * 3);
     for (size_t i = 0; i < sheet.size(); ++i) {
         rgb888(sheet[i], &rgb[i * 3]);
     }
     return png_write(path("sheet.png"), rgb.data(), sw, sh, &error_);
+}
+
+// Game::inspect()'s readout as key=value pairs, in its order (a key given again: the last value, in the first's place;
+// words without "=" are left out). cut: the readout filled its capacity, so its last word, which runs to the end, may
+// have been cut short: it is left out too.
+std::vector<std::pair<std::string, std::string>> inspected(const std::string &text, bool cut)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    size_t i = 0;
+    while (i < text.size()) {
+        while (i < text.size() && isspace(static_cast<unsigned char>(text[i]))) {
+            ++i;
+        }
+        size_t end = i;
+        while (end < text.size() && !isspace(static_cast<unsigned char>(text[end]))) {
+            ++end;
+        }
+        const size_t eq = text.find('=', i);
+        if (eq != std::string::npos && eq > i && eq < end && !(cut && end == text.size())) {
+            std::string key = text.substr(i, eq - i), value = text.substr(eq + 1, end - eq - 1);
+            auto same = std::find_if(out.begin(), out.end(), [&](const auto & kv) {
+                return kv.first == key;
+            });
+            if (same != out.end()) {
+                same->second = std::move(value);
+            } else {
+                out.emplace_back(std::move(key), std::move(value));
+            }
+        }
+        i = end;
+    }
+    return out;
+}
+
+// A readout's value: a number when it is one written in decimal ("4.1", "-3", "2e3"), else its words.
+void inspect_value(Json &j, const std::string &key, const std::string &v)
+{
+    char *end = nullptr;
+    const double d = v.empty() ? 0 : strtod(v.c_str(), &end);
+    const bool decimal = !v.empty() && end == v.c_str() + v.size() && isfinite(d) &&
+                         v.find_first_not_of("+-.0123456789eE") == std::string::npos;
+    if (decimal) {
+        j.key(key.c_str());
+        j.number(d, 10);
+    } else {
+        j.field(key.c_str(), v);
+    }
 }
 
 // A meter's name: its words, or null when the game gave nullptr.
@@ -1174,6 +1381,7 @@ void Run::write_sample(Json &j, const Sample &s) const
     j.begin_object("hud");
     j.field("score", h.score);
     j.field("lifetime", h.lifetime);
+    j.field("no_score", h.no_score);
     j.field("meter", h.meter);
     j.field("meter_color", hex_color(h.meter_color));
     name_field(j, "meter_name", s, 0);
@@ -1250,6 +1458,13 @@ void Run::write_sample(Json &j, const Sample &s) const
     j.field("subtitle", words(h.subtitle));
     j.end_object();
     j.field("toast_shown", s.toast_shown);
+    j.field("inspect_text", s.inspect);
+    j.field("inspect_cut", s.inspect_cut);
+    j.begin_object("inspect");
+    for (const auto &kv : inspected(s.inspect, s.inspect_cut)) {
+        inspect_value(j, kv.first, kv.second);
+    }
+    j.end_object();
     if (s.has_menu) {
         const Menu &m = s.menu;
         j.begin_object("menu");
@@ -1275,7 +1490,8 @@ void Run::write_sample(Json &j, const Sample &s) const
     }
 }
 
-void write_times(Json &j, const char *key, std::vector<float> v)
+// p50, p95, max and mean, each with this many significant digits.
+void write_times(Json &j, const char *key, std::vector<float> v, int digits = 10)
 {
     j.begin_object(key);
     if (v.empty()) {
@@ -1288,12 +1504,93 @@ void write_times(Json &j, const char *key, std::vector<float> v)
         sum += double(x);
     }
     const size_t n = v.size();
-    j.field("p50", double(v[n / 2]));
-    j.field("p95", double(v[std::min(n - 1, size_t(ceil(0.95 * double(n))) - 1)]));
-    j.field("max", double(v.back()));
-    j.field("mean", sum / double(n));
+    j.key("p50"), j.number(double(v[n / 2]), digits);
+    j.key("p95"), j.number(double(v[std::min(n - 1, size_t(ceil(0.95 * double(n))) - 1)]), digits);
+    j.key("max"), j.number(double(v.back()), digits);
+    j.key("mean"), j.number(sum / double(n), digits);
     j.end_object();
 }
+
+#if LAMPWORK_STATS
+// A counter's p50, p95 and max over the frames (as write_times picks them).
+void write_counts(Json &j, const char *key, std::vector<uint32_t> v)
+{
+    j.begin_object(key);
+    if (!v.empty()) {
+        std::sort(v.begin(), v.end());
+        const size_t n = v.size();
+        j.field("p50", v[n / 2]);
+        j.field("p95", v[std::min(n - 1, size_t(ceil(0.95 * double(n))) - 1)]);
+        j.field("max", v.back());
+    }
+    j.end_object();
+}
+
+// The board estimate's verdict: the frames over the budget, the slowest, and what weighs most in the slowest 5%.
+void write_board(Json &j, const std::vector<Stats> &drawn, const std::vector<float> &ms)
+{
+    j.begin_object("board");
+    j.field("budget_ms", BOARD_BUDGET_MS);
+    j.field("us_per_draw", BOARD_US_PER_DRAW), j.field("us_per_pixel", BOARD_US_PER_PIXEL);
+    j.field("note", "an estimate of each frame's time on an ESP32-S31 board from the counters: a draw (polygon, line, "
+            "glow, puff) 18.3 us, a pixel 0.041 us, fitted to five of Ridgeback's scenes against rough board times. "
+            "A rough guide, not a measurement: about 9 ms off on a scene left out of the fit, and it puts Ridgeback's "
+            "slowest (38 ms) at 25 to 30 ms; examples/esp32/bench measures a chip");
+    std::vector<std::pair<int, int>> ranges;
+    int over = 0, worst = -1;
+    for (size_t f = 0; f < ms.size(); ++f) {
+        if (worst < 0 || ms[f] > ms[size_t(worst)]) {
+            worst = int(f);
+        }
+        if (double(ms[f]) <= BOARD_BUDGET_MS) {
+            continue;
+        }
+        ++over;
+        if (!ranges.empty() && ranges.back().second == int(f) - 1) {
+            ranges.back().second = int(f);
+        } else if (ranges.size() < BOARD_RANGES) {
+            ranges.emplace_back(int(f), int(f));
+        }
+    }
+    j.field("over", over);
+    j.begin_array("over_ranges");  // (the first runs of frames over it, [first, last])
+    for (const auto &r : ranges) {
+        j.begin_array();
+        j.integer(r.first), j.integer(r.second);
+        j.end_array();
+    }
+    j.end_array();
+    if (worst >= 0) {
+        j.field("worst_frame", worst);
+        std::vector<float> sorted = ms;
+        std::sort(sorted.begin(), sorted.end());
+        const size_t n = sorted.size();
+        const float slow = sorted[std::min(n - 1, size_t(ceil(0.95 * double(n))) - 1)];
+        double by_kind[DRAW_KIND_COUNT] = {}, all = 0;
+        int frames = 0;
+        for (size_t f = 0; f < ms.size(); ++f) {
+            if (ms[f] < slow) {
+                continue;
+            }
+            ++frames;
+            for (int k = 0; k < DRAW_KIND_COUNT; ++k) {
+                by_kind[k] += kind_ms(drawn[f], DRAW_KINDS[k]);
+            }
+        }
+        int top = 0;
+        for (int k = 0; k < DRAW_KIND_COUNT; ++k) {
+            all += by_kind[k];
+            top = by_kind[k] > by_kind[top] ? k : top;
+        }
+        j.begin_object("dominant");  // (over the slowest 5% of frames: at or over the p95)
+        j.field("kind", DRAW_KINDS[top].name), j.field("counters", DRAW_KINDS[top].counters);
+        j.key("ms"), j.number(by_kind[top] / double(frames), 4);
+        j.key("share"), j.number(all > 0 ? by_kind[top] / all : 0.0, 3);
+        j.end_object();
+    }
+    j.end_object();
+}
+#endif
 
 bool Run::write_report()
 {
@@ -1459,6 +1756,32 @@ bool Run::write_report()
     write_times(j, "hud_us", hud_us_);
     j.end_object();
 
+    j.begin_object("draw");
+#if LAMPWORK_STATS
+    j.field("counted", true);
+    j.field("note", "what render() drew each frame, as the engine counted it (lampwork::Stats, lampwork_common.h): "
+            "each counter's p50, p95 and max over the frames, and from them an estimate of a board's milliseconds");
+    j.begin_object("counters");
+    std::vector<uint32_t> values(drawn_.size());
+    for (const Counter &c : COUNTERS) {
+        for (size_t f = 0; f < drawn_.size(); ++f) {
+            values[f] = drawn_[f].*c.field;
+        }
+        write_counts(j, c.name, values);
+    }
+    j.end_object();
+    std::vector<float> ms(drawn_.size());
+    for (size_t f = 0; f < drawn_.size(); ++f) {
+        ms[f] = float(board_ms(drawn_[f]));
+    }
+    write_times(j, "board_ms", ms, 4);
+    write_board(j, drawn_, ms);
+#else
+    j.field("counted", false);
+    j.field("note", "not counted: the engine was built without its draw counters (the CMake option LAMPWORK_STATS)");
+#endif
+    j.end_object();
+
     j.begin_object("allocations");
     j.field("counted", allocs.hooked);
     j.field("note", "operator new calls during step() and render(), in the first second and after it; a board's "
@@ -1551,7 +1874,19 @@ void Run::summary(FILE *out) const
         fprintf(out, "not over, ");
     }
     size_t n = warnings_.size() + (info_.target_id[0] && strcmp(info_.target_id, info_.id) != 0 ? 1 : 0);
-    fprintf(out, "%zu warning%s; %s\n", n, n == 1 ? "" : "s", path("report.json").c_str());
+    fprintf(out, "%zu warning%s; ", n, n == 1 ? "" : "s");
+#if LAMPWORK_STATS
+    if (!drawn_.empty()) {
+        std::vector<float> ms(drawn_.size());
+        for (size_t f = 0; f < drawn_.size(); ++f) {
+            ms[f] = float(board_ms(drawn_[f]));
+        }
+        std::sort(ms.begin(), ms.end());
+        const double p95 = double(ms[std::min(ms.size() - 1, size_t(ceil(0.95 * double(ms.size()))) - 1)]);
+        fprintf(out, "board estimate p95 %.1f ms of %.0f; ", p95, BOARD_BUDGET_MS);
+    }
+#endif
+    fprintf(out, "%s\n", path("report.json").c_str());
 }
 
 const char *const USAGE =

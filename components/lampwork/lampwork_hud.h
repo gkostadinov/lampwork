@@ -154,8 +154,8 @@ struct HudStyle {
 
 // Draws the HUD into the frame and keeps where its buttons and the menu's rows were, for taps (the top of this file).
 // Its layout follows W and H, inside HudStyle's inset and corners:
-//   - the score large at the top middle, always (a game with no score shows 0), its digits grouped in threes, with
-//     Hud::lifetime under it as "Best" when set; the meters at the top left (a bar in its colour after its name; a
+//   - the score large at the top middle (0 too), its digits grouped in threes, with Hud::lifetime under it as "Best"
+//     when set; neither when Hud::no_score is set (a game that keeps no score); the meters at the top left (a bar in its colour after its name; a
 //     meter is shown only when named, its name cut to a quarter of the frame); the stage at the top right (when not
 //     0; under the meters when they leave it no room);
 //   - a message (Hud::toast) for about 2.5 s after Hud::toast_seq changes (longer ones a little longer), on a panel

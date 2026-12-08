@@ -11,6 +11,7 @@
 //   step()         moves the world on by dt seconds from the input and raises EV_* events (sounds, saves);
 //   render()       draws every pixel of the W x H RGB565 frame (nothing clears it for you);
 //   hud()          says what the HUD shows: the score, a meter, a status line, a message;
+//   inspect()      says what the HUD doesn't, for you and the tools (each capture's, under it on the contact sheet);
 //   save(), load() keep the best score between runs.
 // Nothing is allocated once it runs: everything lives in fixed members of the class.
 #include <math.h>
@@ -196,6 +197,14 @@ public:
     const char *ending() const override
     {
         return over_ ? "Night fell on the lake" : "";
+    }
+
+    // A readout for you and the tools (key=value, numbers or words): lampwork run records it with each capture and
+    // prints it under the contact sheet's pictures, and a scenario can test it: {"inspect": "speed", "op": ">", ...}.
+    void inspect(char *out, int capacity) const override
+    {
+        snprintf(out, size_t(capacity), "x=%.1f z=%.1f speed=%.1f daylight=%.1f burst=%s", double(x_), double(z_), double(speed_),
+                 double(daylight_), burst_ > 0 ? "on" : "off");
     }
 
     // The best score, kept between runs: a tag and a number.

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// The runner's test game, small but real: a red box driven over rolling grass under the engine's sky, picking up gems.
+// The runner's test game, small but real: a red box driven over rolling grass under the engine's sky, past a blue ball
+// (lampwork_ball.h), picking up gems.
 // It uses every part of the HUD the runner reports: a score that rises with each gem (EV_PICKUP), a fuel meter, a
 // status line, a message per gem, a Menu button whose card has two rows (Resume, Reset score), and a save of the
-// score. The title demo and the bot drive themselves to the gems; a played run ends when the fuel runs out.
+// score; and inspect() says where the box is, how fast it goes and whether it is in the air. The title demo and the
+// bot drive themselves to the gems; a played run ends when the fuel runs out.
 //
 // Controls: x steers, y drives forward and back, the action hops. Debug ops: 1 sets the score to arg, 2 the fuel to
-// arg percent, 3 turns on faults (arg, FAULT_* bits) for the runner's warnings to catch.
+// arg percent, 3 turns on faults (arg, FAULT_* bits) for the runner's warnings to catch, 4 draws the ground arg times
+// more each frame (too much for a board, for the runner's board estimate to catch).
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +17,7 @@
 #include <vector>
 
 #include "lampwork_3d.h"
+#include "lampwork_ball.h"
 #include "lampwork_game.h"
 #include "lampwork_light.h"
 #include "lampwork_sky.h"
@@ -31,6 +35,7 @@ constexpr float FUEL_USE = 0.04f;   // a second: 25 s from full
 constexpr float GEM_FUEL = 0.35f;
 constexpr float GEM_GAP = 7;        // m between gems along the way
 constexpr float HOP = 5, GRAVITY = 15;
+constexpr float BALL_X = 2.6f, BALL_Z = 9, BALL_R = 0.7f;  // the ball, resting on the ground
 
 // Faults a test turns on (debug op 3), each a mistake the runner reports.
 enum : uint32_t {
@@ -40,6 +45,8 @@ enum : uint32_t {
     FAULT_ALLOC = 8,        // step() allocates
     FAULT_STILL = 16,       // still() says so while the frame moves
     FAULT_CRASH = 32,       // step() writes through a bad pointer
+    FAULT_LOCAL_NAME = 64,  // Hud::meter_name in a buffer local to hud(), gone when it returns
+    FAULT_LONG_INSPECT = 128,  // inspect() writes more than it has room for
 };
 
 float height(void *, float x, float z)
@@ -55,8 +62,8 @@ public:
         demo_ = demo, over_ = false, score_ = 0, events_ = 0;
         ground_.init(CELL, height, nullptr);
         sky_.make_clouds(seed, 6);
-        x_ = 0, z_ = 0, hop_ = 0, vy_ = 0, fuel_ = 1, time_ = 0;
-        picked_ = 0, low_said_ = false, faults_ = 0, steps_ = 0;
+        x_ = 0, z_ = 0, hop_ = 0, vy_ = 0, fuel_ = 1, time_ = 0, speed_ = 0;
+        picked_ = 0, low_said_ = false, faults_ = 0, steps_ = 0, heavy_ = 0;
         toast_[0] = 0, toast_seq_ = 0;
         menu_ = Menu();
         menu_.rows = 2;
@@ -110,6 +117,7 @@ public:
         }
         x_ += sx * SPEED * dt;
         z_ += sz * SPEED * dt;
+        speed_ = sqrtf(sx * sx + sz * sz) * SPEED;
         // a hop on the action
         if (in.action && hop_ <= 0) {
             vy_ = HOP;
@@ -160,13 +168,18 @@ public:
         sky_.draw(fb, cam, light_, style_, time_);
         // the ground, far rows first (the camera looks along +z)
         const int ci = int(floorf(x_ / CELL)), cj = int(floorf(z_ / CELL));
-        for (int j = cj + 26; j >= cj - 4; --j) {
-            for (int i = ci - 14; i <= ci + 14; ++i) {
-                cell(fb, cam, i, j);
+        for (int k = 0; k <= heavy_; ++k) {
+            for (int j = cj + 26; j >= cj - 4; --j) {
+                for (int i = ci - 14; i <= ci + 14; ++i) {
+                    cell(fb, cam, i, j);
+                }
             }
         }
-        // the gems beyond the box, the box and its shadow, the gems nearer than it
+        // the ball and the gems beyond the box, the box and its shadow, the ball and the gems nearer than it
         for (int pass = 0; pass < 2; ++pass) {
+            if ((BALL_Z > z_) == (pass == 0)) {
+                draw_ball(fb, cam, light_, V3{BALL_X, ground_.ground(BALL_X, BALL_Z).h + BALL_R, BALL_Z}, BALL_R, 0x3A7BD5, 0.5f);
+            }
             for (int i = 0; i < GEMS; ++i) {
                 if ((gem_z_[i] > z_) == (pass == 0)) {
                     gem(fb, cam, i);
@@ -197,6 +210,12 @@ public:
         }
         if (faults_ & FAULT_NAME) {
             out->meter_name = names_[steps_ & 1];
+        }
+        if (faults_ & FAULT_LOCAL_NAME) {
+            char name[8];
+            snprintf(name, sizeof name, "Fuel %d", int(fuel_ * 9));
+            char *volatile at = name;  // (through a volatile, so that no compiler warns of the mistake made on purpose)
+            out->meter_name = at;
         }
     }
 
@@ -232,6 +251,19 @@ public:
         score_ = score;
         return true;
     }
+    // What the HUD doesn't show, for the tools: key=value pairs, numbers or words.
+    void inspect(char *out, int capacity) const override
+    {
+        if (faults_ & FAULT_LONG_INSPECT) {  // k0=1234 to k59=1234: 530 characters, so 256 bytes end it at "k29="
+            int n = 0;
+            for (int k = 0; k < 60 && n < capacity; ++k) {
+                n += snprintf(out + n, size_t(capacity - n), "k%d=1234 ", k);
+            }
+            return;
+        }
+        snprintf(out, size_t(capacity), "x=%.1f z=%.1f speed=%.1f gems=%d state=%s", double(x_), double(z_), double(speed_), picked_,
+                 hop_ > 0 ? "hop" : "ground");
+    }
     int progress() const override
     {
         return picked_ * 100 < 1000 ? picked_ * 100 : 1000;
@@ -248,6 +280,10 @@ public:
         }
         if (op == 3) {
             faults_ = uint32_t(arg);
+            return true;
+        }
+        if (op == 4) {
+            heavy_ = arg;
             return true;
         }
         return false;
@@ -331,6 +367,7 @@ private:
     SkyStyle style_;
     Light light_;
     float x_ = 0, z_ = 0, hop_ = 0, vy_ = 0, fuel_ = 1, time_ = 0;
+    float speed_ = 0;  // m/s, this step's
     float gem_x_[GEMS] = {}, gem_z_[GEMS] = {};
     int picked_ = 0;
     bool low_said_ = false;
@@ -338,6 +375,7 @@ private:
     uint32_t toast_seq_ = 0;
     Menu menu_;
     uint32_t faults_ = 0, steps_ = 0;
+    int heavy_ = 0;  // the ground drawn this many times more
     std::vector<int> junk_;
     const char names_[2][8] = {"Fuel", "Fuel"};
 };

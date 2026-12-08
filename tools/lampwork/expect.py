@@ -3,6 +3,7 @@
 
     {"at": "end", "hud": "score", "op": ">", "value": 0}   a HUD field at a time ("end", the default, or a time)
     {"at": "3s", "menu": "open", "value": true}             the game's menu card (open, title, rows.0.row, ...)
+    {"at": "2s", "inspect": "speed", "op": ">", "value": 3}  a value of the game's inspect() readout at a time
     {"event": "EV_PICKUP", "op": ">=", "count": 1}          how often an event happened ("pickup" works too)
     {"event": "pickup", "count": 10, "by": "55s"}           ... from the start up to a time
     {"over": false}                                         whether the game ended ({"over": true, "by": "30s"})
@@ -11,7 +12,14 @@
 Fields are dotted paths ("buttons.0.label"); report.json names them all. ops: ==, !=, <, <=, >, >= and contains (text
 in text, or an item in a list). The op is == by default, and >= for an event's count (so {"event": "pickup", "count":
 3} means at least 3). A list compared with a number is compared by its length. "note" is shown with the result: say
-why it matters.
+why it matters. {"report": "draw.board_ms.p95", "op": "<", "value": 30} holds a game to its frames' board estimate
+(lampwork check's board_budget explains it).
+
+inspect is the game's own readout of what the HUD doesn't show (lampwork.h's Game::inspect): key=value pairs such as
+"x=12.5 speed=4.1 mode=climb", each value a number when written as one, else its words. report.json keeps it with each
+capture and at the end ("inspect", and the line as written in "inspect_text"), and the contact sheet prints it under
+each picture. A key may have dots in it ("pos.x"): the whole key is looked for first. The runner gives inspect() 256
+bytes: a longer readout is cut there ("inspect_cut": true), and the pairs after the cut are lost.
 """
 
 from __future__ import annotations
@@ -25,7 +33,7 @@ from .scenario import END, FPS, parse_time
 from .util import UsageError
 
 OPS = ("==", "!=", "<", "<=", ">", ">=", "contains")
-KINDS = ("hud", "menu", "event", "over", "report")
+KINDS = ("hud", "menu", "inspect", "event", "over", "report")
 EVENTS = (
     "EV_PICKUP",
     "EV_HIT",
@@ -69,9 +77,14 @@ def event_name(name: Any, where: str) -> str:
     return full
 
 
-def parse(entries: Any, where: str, frames: int, dropped: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+def parse(
+    entries: Any, where: str, frames: int, dropped: Optional[List[str]] = None, cut: str = ""
+) -> List[Dict[str, Any]]:
     """A scenario's expect list, checked; each entry gets kind, path, frame, op, value, by, note and label. dropped:
-    expectations about a time after the run's end are listed there (a run cut short) instead of refused."""
+    expectations about a time after the run's end are listed there (a run cut short) instead of refused. cut: the run
+    is shorter than the scenario, and how long that runs ("the scenario runs 40 s"): the expectations about the whole
+    run (at its end, counted over all of it, whether it ends, a report's field) are listed in dropped too, not
+    judged."""
     if not isinstance(entries, list):
         raise UsageError(f"{where}: a list of expectations")
     out = []
@@ -96,9 +109,9 @@ def parse(entries: Any, where: str, frames: int, dropped: Optional[List[str]] = 
         if not isinstance(note, str):
             raise UsageError(f"{w}.note: text")
         x: Dict[str, Any] = {"kind": kind, "op": op, "note": note, "frame": None, "by": None}
-        if kind in ("hud", "menu", "report"):
+        if kind in ("hud", "menu", "inspect", "report"):
             if not isinstance(e[kind], str) or not e[kind]:
-                raise UsageError(f'{w}.{kind}: a field\'s name, e.g. "score"')
+                raise UsageError(f'{w}.{kind}: a field\'s name, e.g. "{"speed" if kind == "inspect" else "score"}"')
             if "value" not in e:
                 raise UsageError(f"{w}: give the value to compare with")
             x["path"], x["value"] = e[kind], e["value"]
@@ -132,6 +145,10 @@ def parse(entries: Any, where: str, frames: int, dropped: Optional[List[str]] = 
                 dropped.append(f"{w}: {x['path']} by {when(x['by'])}")
                 continue
         x["label"] = label(x)
+        whole = x["kind"] == "report" or x["frame"] == END or (x["kind"] in ("event", "over") and x["by"] is None)
+        if cut and whole and dropped is not None:
+            dropped.append(f"{w}: {x['label']} (about the whole run, not judged: {cut})")
+            continue
         out.append(x)
     return out
 
@@ -261,8 +278,9 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
         if x["note"]:
             r["note"] = x["note"]
         kind = x["kind"]
+        sample: Optional[dict] = None
         try:
-            if kind in ("hud", "menu"):
+            if kind in ("hud", "menu", "inspect"):
                 sample = _sample(report, x["frame"])
                 if sample is None:
                     ran = report.get("frames_run", 0)
@@ -272,7 +290,15 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
                 r["frame"] = sample.get("frame")
                 if kind == "menu" and "menu" not in sample:
                     raise LookupError("the game has no menu (Game::menu() returns nullptr)")
-                r["actual"] = dig(sample.get(kind, {}), x["path"])
+                if kind == "inspect" and "inspect" not in sample:
+                    raise LookupError("the run's report has no inspect() readout: build the game again, then run it")
+                if kind == "inspect" and not sample.get("inspect_text"):
+                    raise LookupError("the game's inspect() wrote nothing then (lampwork.h: Game::inspect)")
+                fields = sample.get(kind, {})
+                if kind == "inspect" and x["path"] in fields:  # (a key with dots in it: "pos.x")
+                    r["actual"] = fields[x["path"]]
+                else:
+                    r["actual"] = dig(fields, x["path"])
             elif kind == "report":
                 r["actual"] = dig(report, x["path"])
             elif kind == "event":
@@ -297,6 +323,11 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
         except Missing as e:
             e.where = f"{kind}.{e.where}" if e.where else kind
             r["detail"] = f"{x['label']}: {e}"
+            if kind == "inspect" and sample and sample.get("inspect_cut"):
+                r["detail"] += (
+                    "; the readout filled inspect()'s 256 bytes and was cut there (inspect_cut): put the keys that "
+                    "matter first, or shorten it"
+                )
         except KeyError as e:
             r["detail"] = f"{x['label']}: no field {e.args[0]!r} in {kind} (see report.json for the names)"
         except LookupError as e:

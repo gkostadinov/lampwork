@@ -164,7 +164,27 @@ class Smoke(unittest.TestCase):
                     self.assertEqual(pixel(panel, 2 * W, 2 * x, 2 * y), p)
                     self.assertEqual(pixel(panel, 2 * W, 2 * x + 1, 2 * y + 1), p)
         w, h, _ = read_png(self.out / self.report["sheet"])
-        self.assertEqual((w, h), (4 + 3 * (W + 4), 4 + 24 + 3 * (H + 13 + 4)))  # (a two-line header)
+        # (a two-line header, then each row of tiles with its time and the game's inspect() on one to three lines)
+        self.assertEqual(w, 4 + 3 * (W + 4))
+        self.assertIn(h, [4 + 24 + 3 * (H + 13 + 13 + 10 * k + 4) for k in range(3)])
+
+    def test_inspect(self) -> None:
+        r = self.report
+        end = r["end"]
+        self.assertRegex(end["inspect_text"], r"^x=-?\d+\.\d z=\d+\.\d speed=\d+\.\d gems=1 state=(ground|hop)$")
+        self.assertEqual(end["inspect"]["gems"], 1)
+        self.assertIsInstance(end["inspect"]["z"], (int, float))
+        self.assertGreater(end["inspect"]["z"], 10)
+        self.assertIn(end["inspect"]["state"], ("ground", "hop"))  # (a word stays words)
+        by_frame = {c["frame"]: c for c in r["captures"]}
+        self.assertEqual(by_frame[0]["inspect"]["speed"], 6)  # (full ahead)
+        self.assertEqual(by_frame[90]["inspect"]["speed"], 0)  # (let go at 3 s, and the hop)
+        self.assertEqual(by_frame[90]["inspect"]["state"], "hop")
+        self.assertEqual(list(by_frame[30]["inspect"]), ["x", "z", "speed", "gems", "state"])  # (in its order)
+        # printed under the first tile, in its own colour
+        w, h, rgb = read_png(self.out / r["sheet"])
+        under = [pixel(rgb, w, x, y) for y in range(4 + 24 + H + 13, 4 + 24 + H + 26) for x in range(4, 4 + W)]
+        self.assertIn((148, 223, 255), under)  # (0x96FF)
 
     def test_panel_differs_from_frame_by_the_hud(self) -> None:
         c = self.report["captures"][0]
@@ -192,6 +212,43 @@ class Smoke(unittest.TestCase):
             for part in ("first_second", "rest"):
                 self.assertEqual(a[phase][part]["count"], 0, (phase, part))
         self.assertEqual(r["warnings"], [])
+
+    def test_draw_counters_and_board_estimate(self) -> None:
+        d = self.report["draw"]
+        if not d["counted"]:  # (built with -DLAMPWORK_STATS=OFF: no counters, so no estimate)
+            self.assertIn("LAMPWORK_STATS", d["note"])
+            self.assertEqual(set(d), {"counted", "note"})
+            return
+        names = [
+            "polys", "poly_px", "tints", "tint_px", "rows", "glows", "glow_px", "lines", "line_px", "dots",
+            "dot_px", "puffs", "puff_px", "sky_px", "outline_px", "meshes", "verts", "views", "items",
+        ]
+        self.assertEqual(list(d["counters"]), names)
+        c = {k: v for k, v in d["counters"].items()}
+        for k, v in c.items():
+            self.assertLessEqual(v["p50"], v["p95"], k)
+            self.assertLessEqual(v["p95"], v["max"], k)
+        self.assertEqual(c["sky_px"]["max"], W * H)  # (the sky fills the frame, then the ground goes over it)
+        self.assertGreater(c["polys"]["p50"], 300)  # (the ground's triangles, two a cell)
+        self.assertEqual(c["tints"]["max"], 1)  # (the box's shadow)
+        self.assertGreater(c["glows"]["max"], 0)  # (the gems')
+        self.assertGreater(c["puffs"]["max"], 0)  # (the sky's clouds)
+        self.assertGreaterEqual(c["rows"]["p50"], H // 2)
+        self.assertEqual((c["lines"]["max"], c["dots"]["max"], c["outline_px"]["max"], c["items"]["max"]), (0, 0, 0, 0))
+        self.assertGreater(c["views"]["p50"], 0)
+        ms, b = d["board_ms"], d["board"]
+        self.assertLessEqual(ms["p50"], ms["p95"])
+        self.assertLessEqual(ms["p95"], ms["max"])
+        self.assertEqual((b["budget_ms"], b["us_per_draw"], b["us_per_pixel"]), (33, 18.3, 0.041))
+        # (a frame's estimate is its counters weighed: the typical frame's near the typical counters')
+        draws = sum(c[k]["p50"] for k in ("polys", "tints", "lines", "glows", "puffs"))
+        pixels = sum(c[k]["p50"] for k in ("poly_px", "tint_px", "line_px", "glow_px", "dot_px", "puff_px", "sky_px"))
+        self.assertAlmostEqual(ms["p50"], (draws * 18.3 + pixels * 0.041) / 1000, delta=1.0)
+        self.assertEqual((b["over"], b["over_ranges"]), (0, []))
+        self.assertTrue(0 <= b["worst_frame"] < 180)
+        self.assertEqual((b["dominant"]["kind"], b["dominant"]["counters"]), ("fill_poly", "polys, poly_px"))
+        self.assertGreater(b["dominant"]["share"], 0.5)
+        self.assertIn("examples/esp32/bench", b["note"])
 
     def test_save_and_roundtrip(self) -> None:
         r = self.report
@@ -235,7 +292,10 @@ class Runs(unittest.TestCase):
         r, _ = played(self, "demo", "mode demo\nframes 40s\ncapture every 10s\n")
         self.assertEqual(r["frames_run"], 1200)
         self.assertFalse(r["over"]["over"])
-        self.assertGreaterEqual(r["events"]["EV_PICKUP"]["count"], 3)
+        pickup = r["events"]["EV_PICKUP"]
+        self.assertGreaterEqual(pickup["count"], 3)
+        self.assertEqual(len(pickup["first"]), pickup["count"])  # (every frame it happened in, up to 1000)
+        self.assertEqual(pickup["first"], sorted(set(pickup["first"])))
         self.assertEqual(len(r["captures"]), 4)
 
     def test_over_stops_the_run(self) -> None:
@@ -251,6 +311,22 @@ class Runs(unittest.TestCase):
         self.assertEqual(r["captures"][-1]["frame"], 10)
         self.assertTrue(r["captures"][-1]["end"])
         self.assertTrue(r["captures"][-1]["over"])
+
+    def test_frames_over_the_board_budget(self) -> None:
+        proc, out = play("heavy", "frames 3s\ndebug 30 4 2\ndebug 60 4 0\ndebug 80 4 3\n")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        d = json.loads((out / "report.json").read_text(encoding="utf-8"))["draw"]
+        if not d["counted"]:  # (built without the counters: no estimate, and the summary says none)
+            self.assertNotIn("board estimate", proc.stdout)
+            self.assertNotIn("board", d)
+            return
+        self.assertRegex(proc.stdout, r"board estimate p95 \d+\.\d ms of 33")
+        b = d["board"]
+        self.assertEqual(b["over"], 40)  # (the ground drawn three times from frame 30, four times from 80)
+        self.assertEqual(b["over_ranges"], [[30, 59], [80, 89]])
+        self.assertTrue(80 <= b["worst_frame"] <= 89)
+        self.assertEqual(b["dominant"]["kind"], "fill_poly")
+        self.assertGreater(b["dominant"]["ms"], 33)
 
     def test_stop_never_plays_on(self) -> None:
         r, _ = played(self, "never", "frames 2s\nstop never\ndebug 10 2 0\n")
@@ -297,6 +373,25 @@ class Runs(unittest.TestCase):
         self.assertEqual(step["rest"]["last"], 59)
         self.assertEqual(r["allocations"]["render"]["rest"]["count"], 0)
         self.assertIsNone(r["allocations"]["render"]["rest"]["last"])
+
+    def test_a_meter_name_on_hud_s_own_stack(self) -> None:
+        r, out = played(self, "local_name", "frames 1s\nhold 0 end y=1\ndebug 0 3 64\ncapture 0.5s\n")
+        (w,) = [w for w in r["warnings"] if w["kind"] == "hud_name_dangling"]
+        self.assertEqual(w["frame"], 0)
+        self.assertIn("Hud::meter_name", w["detail"])
+        self.assertEqual(r["captures"][0]["hud"]["meter_name"], "?")  # (put right before anything read it)
+        self.assertEqual(r["end"]["hud"]["meter_name"], "?")
+
+    def test_a_long_inspect_is_said_to_be_cut(self) -> None:
+        r, _ = played(self, "long_inspect", "frames 1s\ndebug 0 3 128\n")
+        end = r["end"]
+        self.assertTrue(end["inspect_cut"])
+        self.assertEqual(len(end["inspect_text"]), 255)
+        self.assertTrue(end["inspect_text"].endswith(" k28=1234 k29="))
+        self.assertEqual(end["inspect"]["k28"], 1234)
+        self.assertNotIn("k29", end["inspect"])  # (the word the cut ran into, which may be short, is left out)
+        short, _ = played(self, "short_inspect", "frames 2\n")
+        self.assertFalse(short["end"]["inspect_cut"])
 
     def test_where_the_first_late_allocation_came_from(self) -> None:
         r, _ = played(self, "alloc_where", "frames 2s\ndebug 0 3 8\n")
