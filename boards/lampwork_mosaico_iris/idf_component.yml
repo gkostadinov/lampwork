@@ -1,0 +1,32 @@
+# Not for the ESP Component Registry: the registry takes no git dependencies, and ESP-Iris is published only in the
+# board's utilities repository. Apps take this component from the Lampwork repository by git (README.md).
+version: "0.1.0"
+description: >-
+  Lampwork glue for installing an app on Espressif's ESP-Mosaico (ESP32-S31) through the board's own installer,
+  ESP-Iris, over USB or Wi-Fi: the board's contract for an app (accepting the install, the installer's inventory,
+  the way back to Vibe Mode), and Vibe Mode's Wi-Fi network for the app. Optional, for apps built on lampwork_esp32,
+  the ESP32 runtime of the Lampwork 3D game engine.
+url: https://github.com/gkostadinov/lampwork
+repository: https://github.com/gkostadinov/lampwork.git
+repository_info:
+  path: boards/lampwork_mosaico_iris
+issues: https://github.com/gkostadinov/lampwork/issues
+license: Apache-2.0
+targets:
+  - esp32s31
+tags:
+  - game-engine
+  - esp-mosaico
+  - ota
+dependencies:
+  idf: ">=6.2"
+  gkostadinov/lampwork_esp32:
+    version: "0.1.*"
+    require: private
+  # ESP-Iris from the board's utilities repository (its own licence: README.md), pinned to a tested commit. It brings
+  # espressif/esp_tinyusb for its USB link.
+  esp_iris:
+    git: https://github.com/esp-mosaico/esp-mosaico-utils.git
+    path: ESP-Iris/components/esp_iris
+    version: f58f4f9e5363f908b17a8e1ea8fdf4dd77561ef1  # pragma: allowlist secret (a git commit)
+    require: private

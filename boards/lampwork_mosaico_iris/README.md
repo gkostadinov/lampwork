@@ -1,0 +1,192 @@
+# lampwork_mosaico_iris
+
+Optional glue that lets the ESP-Mosaico's own installer put a Lampwork app on the board. The installer is ESP-Iris,
+the link Vibe Mode uses to install apps over USB or Wi-Fi (`mosaico.py iris app-update` in the board's workspace).
+Without this component an app builds and runs as before, but the only way onto the board is flashing it.
+
+With it, an app:
+
+- **is reachable by the installer** (`start()`). ESP-Iris runs over the USB-C port, and over Wi-Fi once the board is
+  on a network. The app reports what the installer checks before it installs: the hashes of the bootloader and the
+  partition table, and the result of the last system update.
+- **accepts its own install** (`confirm()`) once the game is drawing and settled. An install that is never accepted
+  is rolled back.
+- **joins the Wi-Fi network** named in Vibe Mode's settings (`join_wifi()`).
+- **goes back to Vibe Mode** when the app asks (`leave()`), when the installer asks, or after a crash loop.
+
+It follows the board's contract for an app: Recovery ABI 2, partition layout `mosaico-retained-test-2m-v2`, product
+contract `esp-mosaico/v2`. The contract's values (partition names, NVS namespaces and keys, the boot intent's
+values, the layout of the update record) come from the board's utilities
+(`mosaico-tools/include/mosaico_recovery_contract.h` in esp-mosaico-utils). The code that keeps it is Lampwork's,
+written against ESP-Iris's public API.
+
+ESP32-S31 only, with ESP-IDF 6.2 or later, like the board's glue.
+
+## ESP-Iris is not part of Lampwork
+
+ESP-Iris (`esp_iris`) is fetched by the component manager from the board's utilities repository,
+[esp-mosaico/esp-mosaico-utils](https://github.com/esp-mosaico/esp-mosaico-utils), at the commit pinned in
+`idf_component.yml`. It comes under its own terms, not Lampwork's: that repository's `LICENSES.md` puts the ESP-Iris
+component under Apache-2.0, with its licence text in `ESP-Iris/components/esp_iris/LICENSE`. It brings
+`espressif/esp_tinyusb` and `espressif/tinyusb` from the ESP Component Registry for its USB link, each under its own
+licence too. Nothing of ESP-Iris is copied into this repository.
+
+For the same reason, this component isn't in the ESP Component Registry: the registry takes no git dependencies. An
+app takes it from this repository by git, as it takes the board's glue (`boards/README.md`).
+
+## Use
+
+In the app's `main/idf_component.yml`, beside the board's glue:
+
+```yaml
+dependencies:
+  gkostadinov/lampwork_mosaico_iris:   # brings ESP-Iris with it, from the board's utilities repository
+    git: https://github.com/gkostadinov/lampwork.git
+    path: boards/lampwork_mosaico_iris
+    version: v0.1.0                    # a release's tag or a commit: pin one
+```
+
+List this component's `sdkconfig.defaults` in the app's `SDKCONFIG_DEFAULTS`, after the board glue's. If you
+configured the project before adding it, delete the build's `sdkconfig` (or run `idf.py set-target` again): defaults
+never change an `sdkconfig` that already exists. The build stops with a message if a setting of the board's contract
+is off.
+
+In `app_main`:
+
+```cpp
+#include "lampwork_board_esp_mosaico.h"
+#include "lampwork_esp32.h"
+#include "lampwork_mosaico_iris.h"
+
+namespace iris = lampwork::esp32::mosaico_iris;
+
+extern "C" void app_main(void)
+{
+    iris::start();                                   // 1. first: a build that fails further on stays reachable
+    lampwork::esp32::Board board;
+    lampwork::esp32::esp_mosaico::init(&board);      // 2. the board
+    lampwork::esp32::start_audio(board, 30);         // 3. the speaker, while internal RAM is free
+    iris::join_wifi();                               // 4. Vibe Mode's network (none named: over USB only)
+    static MyGame game;
+    game.reset(1, false);
+    lampwork::esp32::Config config;
+    ESP_ERROR_CHECK(lampwork::esp32::start(game, board, config));  // 5. the game
+    iris::confirm();                                 // 6. the install accepted once the game is drawing
+}
+```
+
+Call `iris::leave()` from the app's own "back to Vibe Mode" control, from any task. The examples
+(`examples/esp32/games` and `bench`) show all of this behind a Kconfig option (`LAMPWORK_EXAMPLE_MOSAICO_IRIS`), off
+unless an overlay turns it on.
+
+## What the installer needs from the project
+
+`mosaico.py iris app-update --project <dir>` reads the project's build and checks it before it installs anything:
+
+- **`<dir>/build`**, the default build directory, with the app's `.bin`, `.elf` and `.map`, `project_description.json`
+  and `config/sdkconfig.json`. Build in the project with `idf.py build` (not `-B` elsewhere), then install with
+  `--skip-build`. Without `--skip-build` the installer runs `idf.py build` there itself.
+- **The board's partition table**, byte for byte: `build/partition_table/partition-table.bin` must hash to what the
+  board has. Use `boards/lampwork_board_esp_mosaico/partitions.csv`, which is the board's own table. The app goes
+  into `main_app`.
+- **The contract in `sdkconfig.json`**: `ESP_IRIS_FIRMWARE_ROLE` 1, `ESP_IRIS_PRODUCT_CONTRACT` `esp-mosaico/v2`,
+  `ESP_IRIS_BOARD_ID` `esp-mosaico`, `ESP_IRIS_LAYOUT_ID` `mosaico-retained-test-2m-v2`, `ESP_IRIS_RECOVERY_ABI` 2,
+  `ESP_IRIS_OTA_DEFAULT_VIA_RECOVERY` on, `ESP_IRIS_OTA` off, `ESP_IRIS_SYSTEM_INVENTORY` on, QIO flash, target
+  `esp32s31`. This component's `sdkconfig.defaults` sets all of them, and its `CMakeLists.txt` checks them.
+- **The ELF's SHA-256 in the image** (`CONFIG_APP_RETRIEVE_LEN_ELF_SHA=64`): after the install the installer checks
+  that the board runs the image it sent.
+
+It needs nothing else: no project file of the board's workspace, no product id. A `mosaico-ideas.json` is only for
+publishing an app to the board's Ideas store, which is not covered here. The installer keeps its own state in
+`<dir>/.gateway/`, which ignores itself in git.
+
+The installer recognises the board on USB by "ESP-Iris" in its product name (`CONFIG_ESP_IRIS_USB_PRODUCT`). This
+component sets "ESP-Iris Mosaico Lampwork", and the examples put their own name in its place, still after
+"ESP-Iris". Over Wi-Fi the installer reaches the board at an address it has seen before (or one given with
+`--endpoint`). ESP-Iris on the network takes only a paired installer: pair once over USB (`mosaico.py iris pair`).
+
+Before it installs, the installer asks the running app to go back to Vibe Mode (ESP-Iris's enter-recovery call,
+which this component answers: "Back to Vibe Mode" below) and checks the board's partition table from there. The app's
+part is that call, and accepting the new build once it runs.
+
+## When the install is accepted
+
+A newly installed build runs on trial until it accepts the install. The installer waits up to 45 s for that
+(ESP-Iris's health timeout) and reports the install as failed without it, and a restart before the acceptance rolls
+the install back (the bootloader's app rollback). The rules are Ridgeback's, the board's own game:
+
+- **Only once the game has drawn.** A frame has gone to the panel (`lampwork::esp32::frames_shown()`), or to nowhere on
+  a null board. A build that never draws is never accepted.
+- **With a network** (`join_wifi()` found one): when the network has been up for 1.5 s, so that the installer can
+  reach the new build over Wi-Fi too. If it isn't up 21.5 s after `confirm()`, the install is accepted anyway.
+- **Without one:** 1.5 s after the first frame.
+- **At once when leaving for Vibe Mode**, by `leave()` or the installer's call, if the game has drawn. Otherwise the
+  restart would roll the install back.
+
+`Options` changes the 1.5 s (`settle_ms`) and the 21.5 s (`at_most_ms`). The log says when and why the install was
+accepted (`lw_iris: install accepted (...)`), with the free internal RAM, and how much of the worker's stack was left.
+The same rules run at every boot, because ESP-Iris reports each boot's health to an installer that is listening.
+
+## Back to Vibe Mode
+
+- **`leave()`**, from the app. Saves asked for before it are written first. Then the worker accepts the install (if the
+  game has drawn), checks Vibe Mode's image, records the boot intent in the board's `sysmeta` partition and has
+  ESP-Iris restart the board in 0.5 s. If a step fails, the game goes on and the log says why.
+- **The installer's call**: `mosaico.py iris test enter-recovery`, and before each install. The same steps, on
+  ESP-Iris's own task.
+- **A crash loop**: three crashes in a row, each within 30 s of start (ESP-Iris's defaults). ESP-Iris's boot probe in
+  `start()` then restarts into Vibe Mode.
+- **By hand**: hold the board's AI button while switching it on.
+
+Vibe Mode can start the app again with `mosaico.py iris run-app`.
+
+## Wi-Fi
+
+`join_wifi()` reads `wifi_ssid` and `wifi_password` from Vibe Mode's shared settings (Settings > Shared information,
+in the board's `sysmeta` partition). It reads them, never writes or logs them, and wipes its copies once Wi-Fi has
+them. Wi-Fi keeps them in RAM only. The station runs with power save off, because the ESP32-S31 drops connections
+with it on, and joins again 2 s after each drop. With `clock` set, the clock comes from `pool.ntp.org` once the
+board is on the network. Without a network named there, `join_wifi()` returns `ESP_ERR_NOT_FOUND` and ESP-Iris is
+reachable over USB only.
+
+Call it after `start_audio()`, because Wi-Fi takes a lot of internal RAM, and before `lampwork::esp32::start()`, so
+that Wi-Fi has its internal RAM before the runtime looks for room for its internal frame. An app that brings up its own Wi-Fi doesn't need
+it: ESP-Iris listens on any network interface the app creates. The install then doesn't wait for that network.
+
+## Threads and memory
+
+| What | Runs on | Stack |
+|---|---|---|
+| `start()`, `join_wifi()` | `app_main`. `start()` may wait up to 1.5 s for a console host on USB (ESP-Iris's `CONFIG_ESP_IRIS_USB_CONSOLE_HOST_WAIT_MS`) | its own (internal) |
+| the acceptance and `leave()`'s steps | `lw_iris`, started by `confirm()`, on either core at priority 2 (under the game task's 3) | 4 KB, internal |
+| the installer's calls and its inventory | ESP-Iris's service task | 4 KB, internal (this component's settings) |
+| the crash-loop recovery | `app_main`, in `start()` | its own |
+| Wi-Fi's events, the rejoin | the default event loop, the esp_timer task | theirs |
+
+Every flash write (the board's NVS records, the otadata write that accepts the install) is made on one of these
+internal stacks, never on the game task or the input reader, whose stacks are in PSRAM. NVS is never erased: a
+damaged or newer NVS is logged and saves then fail, but ESP-Iris still starts so that a build that copes can be
+installed.
+
+ESP-Iris takes internal RAM for its three tasks (3.3 KB, 2 KB for USB, 4 KB for the service worker) and its USB
+endpoint buffers. Its wire frames, log ring (4 KB), service state and media buffers go to PSRAM with this component's
+settings. Wi-Fi takes more internal RAM once it is up. This component's own state is a few dozen bytes. The
+inventory reads flash through a 1 KB internal buffer, only while the installer asks for it.
+
+Built into the games example (`examples/esp32/games`), ESP-Iris, TinyUSB and Wi-Fi add 48,244 bytes of static
+internal RAM (DIRAM) and 780,528 bytes of image. Most of that internal RAM is Wi-Fi's: libpp about 16 KB, libphy and
+libnet80211 about 4 KB each, much of it code that ESP-IDF keeps in IRAM for speed (`ESP_WIFI_IRAM_OPT` and
+`ESP_WIFI_RX_IRAM_OPT`, on by default and in Ridgeback). TinyUSB and ESP-Iris take about 3 KB each.
+
+## Not covered
+
+- Screenshots and mirroring of the display through ESP-Iris (the Gateway's screen view).
+- mDNS discovery: the installer finds a Wi-Fi board at an address it has seen before.
+- Publishing to the board's Ideas store: the `mosaico-ideas.json` package, system-update bundles and the project
+  identity record the board's own templates embed.
+- ESP-Iris's OTA state and accept calls (service 0x1200), which the installer doesn't use with Recovery ABI 2.
+
+## Licence
+
+This component is Apache-2.0, as the rest of Lampwork. ESP-Iris and its dependencies come under their own licences
+(see above).

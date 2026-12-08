@@ -13,6 +13,15 @@ few extras. An app calls the glue's `init()` once, first thing in `app_main`.
 Each glue also has a `sdkconfig.defaults` with the settings an app on that board needs, each line commented. Copy it
 into your app's `sdkconfig.defaults`, or list it first in the app's `SDKCONFIG_DEFAULTS`.
 
+One more component here isn't a glue but goes with one:
+
+| Component | Board | What it is | State |
+|---|---|---|---|
+| `lampwork_mosaico_iris` | ESP-Mosaico | Optional: the app installed by the board's own installer (Vibe Mode's ESP-Iris, over USB or Wi-Fi), with the board's contract for an app, Vibe Mode's Wi-Fi network and the way back to Vibe Mode. ESP-Iris comes from the board's utilities repository, under its own licence | built with ESP-IDF 6.2; not yet run; by git only |
+
+See `lampwork_mosaico_iris/README.md`. The examples (`examples/esp32`) build with it behind a Kconfig option, off by
+default.
+
 ## ESP-Mosaico
 
 `lampwork::esp32::esp_mosaico::init(&board)` (`lampwork_board_esp_mosaico.h`) brings up and describes:
@@ -59,6 +68,9 @@ The BSP is ESP-IDF 6.2 or later. The ESP32-S31 is a preview target there: `idf.p
 
 `test_apps/smoke` is the on-board check: the runtime's build-check game on the board through this glue. The
 examples run on it too (`examples/esp32`).
+
+To have the board's own installer put an app there (over USB or Wi-Fi, through Vibe Mode), add
+`lampwork_mosaico_iris` too (its README).
 
 ## ESP32-S3-BOX-3
 
