@@ -31,7 +31,9 @@ enum : uint32_t {
     EV_OVER = 1u << 3,    // the game ended
     EV_POWER = 1u << 4,   // the game's action (a flare), a refill
     EV_WARN = 1u << 5,    // running low (oil, time, height)
-    EV_SAVE = 1u << 6,    // progress worth keeping now: the host saves the game's blob (save())
+    // Progress worth keeping now: the host saves the game's blob (save()). The one event that is not a sound: every
+    // other EV_X is 1 << SND_X (lampwork_audio.h), and bit 6 is SND_START, which a host plays itself as a run starts.
+    EV_SAVE = 1u << 6,
     EV_SPLASH = 1u << 7,  // into water
     EV_CLUNK = 1u << 8,   // metal on metal: a hook on, a winch let go, a stake driven
     EV_THUD = 1u << 9,    // a hard landing
@@ -100,7 +102,10 @@ enum Icon : uint8_t {
 // A game's own buttons, in a row along the bottom (toggles light up when on).
 constexpr int HUD_BUTTONS = 4;
 struct HudButton {
-    char label[12] = "";  // empty: not shown
+    // Empty: not shown. Up to 11 bytes, but the row is the frame's width: with the default HUD about 6 small
+    // characters fit on each of four buttons on a 240-pixel frame, 9 on each of three (a longer label is cut short
+    // with an ellipsis).
+    char label[12] = "";
     bool on = false;
     uint8_t icon = ICON_NONE;
 };
@@ -141,13 +146,16 @@ constexpr int MAP_MARKS = 40;
 struct Hud {
     int score = 0;
     int lifetime = 0;              // a game that never ends: all it has earned (its Best, as spending lowers the score); else 0
+    bool no_score = false;         // the game keeps no score: the default HUD shows neither it nor its Best
     float meter = 1;               // 0..1
     uint32_t meter_color = 0xFFFFFF;
-    const char *meter_name = "";   // "Oil", "Shield", "Time"
+    // "Oil", "Shield", "Time"; empty or null: no meter. A pointer, not a copy: the host may draw the Hud after the
+    // next step, from another thread, so point at text that stays (a string literal, a game's own constant).
+    const char *meter_name = "";
     // A second meter under the first, shown when named.
     float meter2 = 1;
     uint32_t meter2_color = 0xFFFFFF;
-    const char *meter2_name = "";
+    const char *meter2_name = "";  // (as meter_name)
     int stage = 0;                 // how far into its difficulty a run is (0: the game has no stages)
     char line[64] = "";            // a short status: "Depth 2 · 3 of 6 shards"
     HudButton button[HUD_BUTTONS];  // the game's own buttons (Input::button)
@@ -169,7 +177,9 @@ struct Hud {
     // Its firings missed, 0..1: the fuel all but gone (a stumble), the engine coughing as it stalls (below its idle,
     // engine falling to 0 before it is -1).
     float engine_miss = 0;
-    uint8_t engine_kind = 0;  // its voice (lampwork_audio.h's AudioState::engine_kind): which engine the vehicle has
+    // Which engine the vehicle has, packed: bits 0-2 its voice (lampwork_audio.h's AudioState::engine_kind, 0..5;
+    // 6 and 7 sound as 5), bits 3-4 its upgrades (AudioState::engine_tier, 0..3): kind | tier << 3.
+    uint8_t engine_kind = 0;
     // How near the vehicle is to rolling over, 0..1 (say, its worst lean, roll or pitch from 24 degrees to 38, or its
     // weight shifting off one side's wheels before they lift), for the host's warning lights; 0 for a game without one.
     float tip = 0;

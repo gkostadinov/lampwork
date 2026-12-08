@@ -26,6 +26,19 @@ inline float clampf(float v, float a, float b)
 {
     return v < a ? a : v > b ? b : v;
 }
+// Not a NaN or an infinity, judged by its bits. The engine builds with -ffast-math, under which isfinite() and a
+// comparison may let a NaN through (and the ESP32's fminf and fmaxf make one 1), so a desktop and a board would differ.
+// The bits pass through an empty asm, which the compiler can't see into: under -ffast-math it would take the test for
+// true. For values from outside (a game's Hud, a host's settings) before they become integers, indexes or pixels.
+inline bool is_finite(float v)
+{
+    uint32_t b;
+    memcpy(&b, &v, sizeof b);
+#if defined(__GNUC__)
+    __asm__("" : "+r"(b));
+#endif
+    return (b & 0x7F800000u) != 0x7F800000u;
+}
 inline float mixf(float a, float b, float k)
 {
     return a + (b - a) * k;

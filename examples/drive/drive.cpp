@@ -140,9 +140,9 @@ public:
         land_.init(seed);
         looks_.forget();
         fx_.clear(), tracks_.clear();
-        wear_ = VehicleFx{};  // (as new: clear() keeps the colours the dust and dirt took on)
+        wear_ = VehicleFx{};  // (as new, its body's size too)
         fx_.rng = Rng(seed);
-        frame_.order.n = 0;  // (the model drawer's kept order: made afresh for a new run)
+        frame_.forget_order();  // (the model drawer's kept order: made afresh for a new run)
         car_.ctl = VehicleControls{};
         car_.place({0, land_.ground(0, 0) + 1.1f, 0}, 0);
         for (int k = 0; k < 120; ++k) {  // settled on its springs before the first frame

@@ -202,11 +202,19 @@ public:
         float depth[MAX_ORDER];
         V3 lo[MAX_ORDER], hi[MAX_ORDER];
         bool done[MAX_ORDER];
-        // the last order and where the eye was (model space): kept while the eye stays near
+        // the last order, for which model, and where the eye was (model space): kept while the eye stays within
+        // 0.15 m, for the same model and as many parts (forget_order())
         V3 eye{1e9f, 0, 0};
         int n = 0;
+        const Model *model = nullptr;
     };
     mutable Order order;
+    // The next draw orders the parts afresh: at a new run (a fresh ModelFrame would), or after changing the parts of
+    // the model drawn with this frame. (A different model drawn with it is ordered afresh by itself.)
+    void forget_order()
+    {
+        order.n = -1;
+    }
 };
 
 // A wheel: a tyre (lugs notching its outline, darker sidewalls, a lighter
@@ -239,7 +247,9 @@ struct ModelDrawOpts {
 };
 
 // Draws the model (its parts in order, the frame's parts with them). mask: a
-// W x H scratch for the silhouette (the game's; nullptr: no outline).
+// W x H scratch for the silhouette (the game's; nullptr: no outline): the
+// drawer clears what it reads (the model's box on the screen and a pixel
+// round it), so it need not be cleared between models, frames or runs.
 // special(ctx, id, fb, cam) draws the game's own parts where they come up.
 void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model &m, const Xf &xf, const ModelFrame &frame, const ModelShader &shader,
                 const ModelDrawOpts &opts, void (*special)(void *, int, uint16_t *, const Camera &), void *ctx, uint16_t *mask);

@@ -22,6 +22,11 @@ struct SkyStyle {
     // warms near the horizon, the sun's disc swells.
     C3 dusk_glow{255, 138, 82};
     float dusk_k = 0;
+    // The sun's glow is worked out only within 120 pixels of the sun on the screen. Off (as before): the sky there is
+    // made afresh under the glow, without a low sun's warmth or the dither, and the glow ends at that circle, which
+    // shows as an arc at golden hour and when the sun is just off the frame's edge (where the glow at 120 pixels is
+    // brighter). On: the glow is added over the sky as drawn there and fades out over the circle's last 30 pixels.
+    bool sun_glow_over = false;
     // The night sky: stars (0..1, a band of the faint ones across it) and the moon (0..1) the way moon_dir points.
     float stars = 0, moon = 0;
     V3 moon_dir{0, 1, 0};

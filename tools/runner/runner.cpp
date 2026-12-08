@@ -1174,6 +1174,7 @@ void Run::write_sample(Json &j, const Sample &s) const
     j.begin_object("hud");
     j.field("score", h.score);
     j.field("lifetime", h.lifetime);
+    j.field("no_score", h.no_score);
     j.field("meter", h.meter);
     j.field("meter_color", hex_color(h.meter_color));
     name_field(j, "meter_name", s, 0);

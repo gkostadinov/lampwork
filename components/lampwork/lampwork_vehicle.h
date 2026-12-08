@@ -187,7 +187,9 @@ class VehicleFx {
 public:
     static constexpr int MAX_SPOTS = 24;
     float dirt = 0, dust = 0, snow = 0, wet = 0, tide = 0;  // tide: how high it waded (model y)
-    C3 dirt_col{90, 70, 50}, dust_col{200, 170, 120};
+    // the colours the dirt and dust on it took on from the ground, from these on a clean vehicle (clear())
+    static constexpr C3 CLEAN_DIRT{90, 70, 50}, CLEAN_DUST{200, 170, 120};
+    C3 dirt_col = CLEAN_DIRT, dust_col = CLEAN_DUST;
     BodySpot spots[MAX_SPOTS];
     int n_spots = 0;
     float ant_x = 0, ant_z = 0;  // the antenna tip's whip
@@ -202,6 +204,8 @@ public:
         float cold = 0;  // the air: 0 mild, 1 freezing (its breath shows white)
     } breath;
 
+    // Clean and still, as new (a new run): no dirt, dust, snow, wet or scrapes, their colours the clean ones, the
+    // antenna at rest. What the game sets keeps: the body's size, the exhaust and the breath.
     void clear();
     // snowing: snow settles on the body; water_y: the water's level where it
     // wades (when a wheel is in water).

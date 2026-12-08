@@ -35,6 +35,7 @@ _NOT_THE_GAME = re.compile(
 DEFAULT_HUD: Dict[str, Any] = {
     "score": 0,
     "lifetime": 0,
+    "no_score": False,
     "meter": 1,
     "meter_color": "#FFFFFF",
     "meter_name": "",
