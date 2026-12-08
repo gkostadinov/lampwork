@@ -1,0 +1,10 @@
+# model as the bench plays it (examples/esp32/bench/main/scenes.h): seed 1, 8 s of its demo, which turns the cottage,
+# every frame played. A frame is captured every 2 s, as drawn. The runner's script is described at the top of
+# tools/runner/script.cpp. From the checkout, after a build:
+#   build/examples/model_run examples/model/bench.script --out build/runs/model
+seed 1
+mode demo
+frames 8s
+stop never
+view frame
+capture every 2s

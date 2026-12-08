@@ -1,0 +1,10 @@
+# drive as the bench plays it (examples/esp32/bench/main/scenes.h): seed 1, 12 s of its time, ahead and steering from
+# side to side, every frame played. A frame is captured every 2 s, as drawn. The runner's script is described at the
+# top of tools/runner/script.cpp. From the checkout, after a build:
+#   build/examples/drive_run examples/drive/bench.script --out build/runs/drive
+seed 1
+frames 12s
+stop never
+hold 0 end y=1 weave=1.2
+view frame
+capture every 2s
