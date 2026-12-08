@@ -277,6 +277,13 @@ class Runs(unittest.TestCase):
         _, idle = played(self, "matters_idle", "seed 7\nframes 6s\n")
         self.assertNotEqual(hashes(smoke)[60], hashes(idle)[60])
 
+    def test_weave_steers_from_side_to_side(self) -> None:
+        # x = sin(1.2 t) at 6 m/s: the box goes 5 (1 - cos 1.2 t) m right, 10 m at 2.6 s (half a sway), and back
+        r, _ = played(self, "weave", "frames 6s\nhold 0 end y=1 weave=1.2\ncapture 2.6s 5.2s\n")
+        right, back = (c["inspect"]["x"] for c in r["captures"])
+        self.assertGreater(right, 9.5)
+        self.assertLess(abs(back), 0.5)
+
     def test_seed_matters(self) -> None:
         _, a = played(self, "seed_1", "seed 1\nframes 2s\nhold 0 end y=1\n")
         _, b = played(self, "seed_2", "seed 2\nframes 2s\nhold 0 end y=1\n")
@@ -476,6 +483,8 @@ class Runs(unittest.TestCase):
         cases = (
             ("seed 1\nfly 3\n", "line 2: unknown instruction"),
             ("hold 0 10 x=2\n", "line 1: hold"),
+            ("hold 0 10 weave=11\n", "line 1: hold"),
+            ("hold 0 10 x=0.5 weave=1.2\n", "line 1: hold: x and weave both set x"),
             ("frames 10\ntap 20 5 5\n", "line 2: frame 20 is after the run"),
             ("tap 0 300 5\n", "line 1: expected tap"),
             ("frames 10\ncapture 12\n", "capture at frame 12"),

@@ -29,6 +29,7 @@ enum : uint32_t {
     HOLD_MODULE_LEFT = 1u << 6,
     HOLD_MODULE_RIGHT = 1u << 7,
     HOLD_LOOK = 1u << 8,
+    HOLD_WEAVE = 1u << 9,
 };
 
 // Input held over frames from up to, not including, to (END: to the run's end).
@@ -36,6 +37,7 @@ struct Hold {
     int from = 0, to = END;
     uint32_t fields = 0;
     float x = 0, y = 0, turn = 0, look_x = 0, look_y = 0;
+    float weave = 0;  // x steering from side to side: sin(weave * t), t the frame's time in seconds
     bool absolute = false, left = false, right = false, module_left = false, module_right = false;
     int line = 0;  // (the script's line, for messages)
 };

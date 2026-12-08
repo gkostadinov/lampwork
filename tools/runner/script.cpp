@@ -35,7 +35,10 @@
 //   hold <from> <to> <name>=<v> ...
 //                            held from frame <from> up to, not including, <to> ("end": to the run's end): x, y (-1..1),
 //                            turn (radians a step), absolute, left, right, module_left, module_right (0 or 1),
-//                            look=<lx>,<ly> (-1..1 each). Where holds overlap, the later line's fields win.
+//                            look=<lx>,<ly> (-1..1 each), or weave=<w> in place of x: steering from side to side,
+//                            x = sin(w t), t the frame's time in seconds (frame / 30) and w in radians a second
+//                            (-10..10; the bench's scenes weave at 1.2). Where holds overlap, the later line's fields
+//                            win.
 //   tap <t> <x> <y>          a quick tap at frame pixel x, y, through the HUD as last drawn, as a board takes it: a
 //                            menu's row or close button (Input::choice), else a HUD button (Input::button), else the
 //                            game's (Input::tap_x, tap_y and the action); with a menu open a tap elsewhere is nothing
@@ -148,6 +151,10 @@ bool parse_hold_field(const std::string &name, const std::string &v, Hold *h)
     if (name == "turn") {
         h->fields |= HOLD_TURN;
         return parse_float(v, -10, 10, &h->turn);
+    }
+    if (name == "weave") {
+        h->fields |= HOLD_WEAVE;
+        return parse_float(v, -10, 10, &h->weave);
     }
     if (name == "look") {
         const size_t comma = v.find(',');
@@ -362,8 +369,11 @@ bool parse_script(const std::string &text, Script *out, std::string *error)
                 const size_t eq = w[i].find('=');
                 if (eq == std::string::npos || !parse_hold_field(w[i].substr(0, eq), w[i].substr(eq + 1), &h)) {
                     return fail(error, n, "hold: \"" + w[i] + "\" isn't x, y (-1..1), turn, absolute, left, right, module_left, "
-                                "module_right (=0 or 1) or look=<lx>,<ly>");
+                                "module_right (=0 or 1), look=<lx>,<ly> or weave=<w> (-10..10)");
                 }
+            }
+            if ((h.fields & HOLD_X) && (h.fields & HOLD_WEAVE)) {
+                return fail(error, n, "hold: x and weave both set x: give one");
             }
             s.holds.push_back(h);
         } else {

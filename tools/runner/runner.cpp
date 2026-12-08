@@ -667,6 +667,10 @@ Input Run::input_for(int f)
         if (h.fields & HOLD_X) {
             in.x = h.x;
         }
+        if (h.fields & HOLD_WEAVE) {
+            const float t = float(f) * DT;  // (worked out as the bench's scenes work it out: the same x)
+            in.x = sinf(t * h.weave);
+        }
         if (h.fields & HOLD_Y) {
             in.y = h.y;
         }

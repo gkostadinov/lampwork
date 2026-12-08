@@ -30,16 +30,18 @@ says so. A string time without the "s" is a frame number too, so a hold's "from"
   quarters and the end. Each expect's time is captured too. At most 120 captures a run ("end" counts as one).
   lampwork run --capture says the same for one run: "every=0.5s", "0,1.8s,4.3s,end" or "every=1s,end".
 - inputs: held input {"from", "to" (default "end"), "hold": {x, y (-1..1), turn (radians a step), absolute, left,
-  right, module_left, module_right (true/false), look: [lx, ly]}} stays held up to, not including, "to"; one-frame
-  input {"at", and any of "tap": [x, y] (frame pixels, through the HUD as a board takes a tap), "action": true,
-  "shake": true, "button": 0..3, "choice": 0..5 or "close", "debug": [op, arg], "scanned": "#RRGGBB" or null,
-  "save": true, "roundtrip": true}.
+  right, module_left, module_right (true/false), look: [lx, ly], weave (in place of x: steering from side to side,
+  x = sin(weave * t), t the frame's time in seconds; -10..10, and the bench's scenes weave at 1.2)}} stays held up to,
+  not including, "to"; one-frame input {"at", and any of "tap": [x, y] (frame pixels, through the HUD as a board takes
+  a tap), "action": true, "shake": true, "button": 0..3, "choice": 0..5 or "close", "debug": [op, arg], "scanned":
+  "#RRGGBB" or null, "save": true, "roundtrip": true}.
 - expect: what the run must show; see Expectations below.
 
 The compact --input string: items split by ";", each "<what>@<when>". Held: "y=1@0s-4s", "x=-0.6 absolute=1@8s-9s",
-"y=1@2s" (from 2 s to the end), "y=1" (the whole run). One frame: "tap=120,200@5s", "action@6s", "shake@1s",
-"button=0@3s", "choice=1@4s", "choice=close@4s", "debug=1,50@0", "scanned=#FF8000@2s", "save@3s", "roundtrip@3s". A
-range's two ends are both seconds or both frames: "0s-4s" or "0-120", never "0s-4".
+"y=1@2s" (from 2 s to the end), "y=1" (the whole run), "y=1 weave=1.2" (ahead, steering from side to side). One
+frame: "tap=120,200@5s", "action@6s", "shake@1s", "button=0@3s", "choice=1@4s", "choice=close@4s", "debug=1,50@0",
+"scanned=#FF8000@2s", "save@3s", "roundtrip@3s". A range's two ends are both seconds or both frames: "0s-4s" or
+"0-120", never "0s-4".
 """
 
 from __future__ import annotations
@@ -80,7 +82,7 @@ SETTINGS = (
     "dt",
     "measure_stack",
 )
-HOLD_AXES = {"x": (-1.0, 1.0), "y": (-1.0, 1.0), "turn": (-10.0, 10.0)}
+HOLD_AXES = {"x": (-1.0, 1.0), "y": (-1.0, 1.0), "turn": (-10.0, 10.0), "weave": (-10.0, 10.0)}
 HOLD_FLAGS = ("absolute", "left", "right", "module_left", "module_right")
 CUES = ("tap", "action", "shake", "button", "choice", "debug", "scanned", "save", "roundtrip")
 DEVICE = ("pad", "camera", "show_speed", "module", "day")
@@ -221,9 +223,11 @@ def _hold_line(hold: Any, start: int, stop: int, where: str) -> str:
             words.append(f"look={_num(lx)},{_num(ly)}")
         else:
             raise UsageError(
-                f'{where}: "{name}" isn\'t a held field (x, y, turn, {", ".join(HOLD_FLAGS)}, look); one-frame input '
-                f'({", ".join(CUES)}) goes in an entry of its own with "at"'
+                f'{where}: "{name}" isn\'t a held field (x, y, turn, weave, {", ".join(HOLD_FLAGS)}, look); one-frame '
+                f'input ({", ".join(CUES)}) goes in an entry of its own with "at"'
             )
+    if "x" in hold and "weave" in hold:
+        raise UsageError(f"{where}: x and weave both set x: give one")
     to = "end" if stop == END else str(stop)
     return f"hold {start} {to} " + " ".join(words)
 
@@ -623,8 +627,8 @@ def parse_input(text: str, name: str = "--input") -> List[dict]:
                         raise UsageError(f"{where}: {key} takes {_CUE_TAKES[key]}, not {raw!r}") from None
             else:
                 raise UsageError(
-                    f'{where}: "{key}" isn\'t an input: held x, y, turn, {", ".join(HOLD_FLAGS)}, look; one-frame '
-                    f"{', '.join(CUES)}"
+                    f'{where}: "{key}" isn\'t an input: held x, y, turn, weave, {", ".join(HOLD_FLAGS)}, look; '
+                    f"one-frame {', '.join(CUES)}"
                 )
         if holds and cues:
             raise UsageError(f"{where}: held input and one-frame input in one item: split them with ';'")

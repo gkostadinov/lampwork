@@ -67,6 +67,7 @@ class ParseInput(unittest.TestCase):
             [{"from": "8s", "hold": {"x": -0.6, "absolute": True}, "to": "9s"}],
         )
         self.assertEqual(scenario.parse_input("look=0.5,-0.2@1s")[0]["hold"], {"look": [0.5, -0.2]})
+        self.assertEqual(scenario.parse_input("y=1 weave=1.2"), [{"from": "0", "hold": {"y": 1, "weave": 1.2}}])
 
     def test_one_frame_input(self):
         self.assertEqual(
@@ -125,7 +126,7 @@ class Plan(unittest.TestCase):
             "capture": {"every": "1s"},
             "inputs": scenario.parse_input(
                 "x=-0.6 absolute=1@1s-2s; scanned=#FF8000@2s; scanned=-1@3s; choice=close@1s; debug=1,50@0; "
-                "button=2@1s; look=0.5,-0.2@1s-2s"
+                "button=2@1s; look=0.5,-0.2@1s-2s; y=1 weave=1.2"
             ),
         }
         self.assertEqual(
@@ -146,6 +147,7 @@ class Plan(unittest.TestCase):
                 "debug 0 1 50",
                 "button 30 2",
                 "hold 30 60 look=0.5,-0.2",
+                "hold 0 end y=1 weave=1.2",
                 "capture every 30",
             ],
         )
@@ -186,6 +188,8 @@ class Plan(unittest.TestCase):
             ({"seconds": 2, "inputs": [{"at": "3s", "action": True}]}, "after the run's 60 frames"),
             ({"inputs": [{"from": "4s", "to": "2s", "hold": {"y": 1}}]}, "must come after"),
             ({"inputs": [{"from": "0s", "hold": {"y": 2}}]}, "outside -1..1"),
+            ({"inputs": [{"from": "0s", "hold": {"weave": 12}}]}, "outside -10..10"),
+            ({"inputs": [{"from": "0s", "hold": {"x": 0.5, "weave": 1.2}}]}, "x and weave both set x"),
             ({"inputs": [{"at": "1s", "tapp": [1, 2]}]}, 'unknown key "tapp"'),
             ({"capture": {"every": 2}, "seconds": 60}, "at most 120"),
             ({"capture": {"every": "0.01s"}}, "at least one frame"),
