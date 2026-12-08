@@ -6,6 +6,9 @@ Python 3.9 or later and its standard library only, and need nothing from the net
 or later and a C++17 compiler (Ninja is used when installed); `lampwork play` needs SDL2. Building it for a board needs
 ESP-IDF (6.2 or later for the ESP-Mosaico), which fetches the board's parts on the first build.
 
+This page is the reference. For the loop a coding agent works in, read [docs/agents.md](../../docs/agents.md); the
+same loop, short, is an Agent Skill in [skills/lampwork](../../skills/lampwork/SKILL.md).
+
 ## The command line
 
 ```sh

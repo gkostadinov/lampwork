@@ -1,0 +1,56 @@
+# Lampwork 3D Engine
+
+> Lampwork is a C++17 engine for 3D games on the ESP32. It draws each 240 x 240 RGB565 frame on the CPU as
+> flat-shaded polygons (land, sky and weather, light and fog, models, effects, a four-wheel vehicle), mixes sound at
+> 48 kHz, and allocates nothing while a game plays. An ESP32 runtime runs a game on a board; it has run on one
+> ESP-Mosaico (ESP32-S31). On a desktop, the `lampwork` command line and its MCP server make, build, run and check
+> games headless, for people and coding agents.
+
+A game is one class, a `lampwork::Game`, with `reset()`, `step()`, `render()` and `hud()`. Make it outside the
+checkout with `bin/lampwork new ../my_game --name "My Game"`, then loop on `lampwork build`, `lampwork run` (look at
+`runs/<scenario>/sheet.png`) and `lampwork check` until `lampwork check --full` passes. Look signatures up with
+`lampwork docs --query WORDS` instead of guessing. There are no textures and no depth buffer; things are drawn far to
+near. Never flash a board: `lampwork build --board` builds, and the owner installs.
+
+## Docs
+
+- [README](README.md): what Lampwork is, measured numbers on the ESP-Mosaico, what it does not do, where it stands
+- [Making games with a coding agent](docs/agents.md): the loop, MCP, scenarios and expectations, `inspect()`, contact sheets, the board's budget
+- [The game contract](docs/game-contract.md): the Game interface, a frame's budget, fixed pools, determinism, the HUD and menu, input, sound, saves, what the checks assume
+- [How it works](docs/how-it-works.md): a frame inside the engine, and the ESP32 runtime (panel sender, game task, sound, saves, IRAM)
+- [Putting a game on a board](docs/board.md): `lampwork build --board`, the ESP-Mosaico's installer, never `idf.py flash`
+- [The lampwork tools](tools/lampwork/README.md): every command and option, and the MCP server's tools
+- [Agent Skill](skills/lampwork/SKILL.md): the make-a-game loop as a skill, with the mistakes that come up
+
+## Headers
+
+- [lampwork.h](components/lampwork/lampwork.h): the Game interface, Input, Hud, Menu, events, the frame's size
+- [lampwork_3d.h](components/lampwork/lampwork_3d.h): vectors, the camera, flat-shaded meshes, particles
+- [lampwork_common.h](components/lampwork/lampwork_common.h): RGB565 colour, `Rng`, value noise, the polygon and line filler
+- [lampwork_terrain.h](components/lampwork/lampwork_terrain.h): the Heightfield, the Scene (painter's order), drawing the land
+- [lampwork_sky.h](components/lampwork/lampwork_sky.h): the sky, sun, clouds, weather
+- [lampwork_light.h](components/lampwork/lampwork_light.h): the light model, fog, shade ramps, glows
+- [lampwork_model.h](components/lampwork/lampwork_model.h): models from convex parts, with decals
+- [lampwork_fx.h](components/lampwork/lampwork_fx.h): dust, smoke, spray, splats, tracks, ripples, and motes (snow, leaves, rain)
+- [lampwork_vehicle.h](components/lampwork/lampwork_vehicle.h): a rigid body on four wheels, and what it throws up
+- [lampwork_ball.h](components/lampwork/lampwork_ball.h): a lit ball
+- [lampwork_hud.h](components/lampwork/lampwork_hud.h): the default HUD and menu every host draws
+- [lampwork_audio.h](components/lampwork/lampwork_audio.h): the 48 kHz mixer
+- [lampwork_sound.h](components/lampwork/lampwork_sound.h): the default sound, from a step's events and the Hud
+- [lampwork_game.h](tools/runner/lampwork_game.h): naming a game to the runner, the player and the checks
+- [lampwork_esp32.h](components/lampwork_esp32/include/lampwork_esp32.h): the ESP32 runtime
+
+## Examples
+
+- [hello](examples/hello/hello.cpp): the smallest complete scene: a sky, hills of value noise in the haze, a flying camera
+- [model](examples/model/model.cpp): a cottage built from parts, with decals and an outline
+- [drive](examples/drive/drive.cpp): a four-wheel vehicle on open land, with dust, tracks and engine sound
+- [Templates](tools/lampwork/templates): `minimal`, `drive`, `roll` and `explore`, the games `lampwork new` starts from
+- [examples/esp32](examples/esp32/README.md): the examples on a chip, as a game and as a bench
+
+## Optional
+
+- [Working on Lampwork itself](AGENTS.md): layout, gates, the engine's rules, Ridgeback's equivalence check
+- [The ESP32 runtime](components/lampwork_esp32/README.md): its tasks, settings and board interface
+- [Board glue](boards/README.md): the ESP-Mosaico, its installer, the ESP32-S3-BOX-3
+- [Licence](LICENSE): Apache License 2.0
