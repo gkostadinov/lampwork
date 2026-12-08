@@ -151,6 +151,10 @@ esp_err_t join_wifi(bool clock)
         err = esp_timer_create(&timer, &N.rejoin);
     }
     if (err == ESP_OK) {
+        // Wi-Fi's own warnings and errors only, as in Ridgeback: its driver says a few dozen lines as it starts and
+        // joins, which would crowd ESP-Iris's log ring before the installer reads it. (An app wanting them sets the
+        // "wifi" tag's level again after this call.)
+        esp_log_level_set("wifi", ESP_LOG_WARN);
         const wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
         err = esp_wifi_init(&init);
     }

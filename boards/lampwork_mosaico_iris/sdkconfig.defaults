@@ -56,7 +56,10 @@ CONFIG_ESP_IRIS_SERVICE_STATE_PSRAM=y
 CONFIG_ESP_IRIS_RPC_RESPONSE_PSRAM=y
 CONFIG_ESP_IRIS_WIRE_BUFFERS_PSRAM=y
 CONFIG_ESP_IRIS_MEDIA_BUFFER_PSRAM=y
-CONFIG_ESP_IRIS_LOG_RING_BYTES=4096
+# The log lines ESP-Iris keeps until the installer reads them, and for a core dump: 16 KB of PSRAM, ESP-Iris's most, as
+# in Ridgeback. The ring drops its oldest lines when full; at 4 KB the first run on the board lost 10 KB of start-up
+# lines (the acceptance's among them) before the installer's first read.
+CONFIG_ESP_IRIS_LOG_RING_BYTES=16384
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 CONFIG_ESP_IRIS_LOG_RING_STORAGE_PSRAM=y
 # Wi-Fi's static receive buffers (1.6 KB of internal RAM each) and its block-ack window, as Ridgeback has them. The

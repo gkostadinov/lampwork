@@ -45,7 +45,8 @@ esp_err_t start();
 
 // Joins the Wi-Fi network named in Vibe Mode's shared settings (wifi_ssid, wifi_password: read, never written or
 // logged), power save off (the ESP32-S31 drops connections with it on), and joins again 2 s after each drop. ESP-Iris
-// then listens on it too. clock: the clock set from pool.ntp.org (SNTP) once on the network, and kept.
+// then listens on it too. Wi-Fi's driver logs its warnings and errors only (the "wifi" tag at ESP_LOG_WARN; an app
+// may set it again after this call). clock: the clock set from pool.ntp.org (SNTP) once on the network, and kept.
 // After lampwork::esp32::start_audio() (Wi-Fi takes a lot of internal RAM) and before lampwork::esp32::start().
 // ESP_ERR_NOT_FOUND: no network named there, or one Wi-Fi couldn't take (ESP-Iris then over USB only); else Wi-Fi's
 // own error. Its timer and event handlers stay for good. Once, from app_main.

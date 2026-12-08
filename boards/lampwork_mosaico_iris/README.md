@@ -163,6 +163,10 @@ with it on, and joins again 2 s after each drop. With `clock` set, the clock com
 board is on the network. Without a network named there, `join_wifi()` returns `ESP_ERR_NOT_FOUND` and ESP-Iris is
 reachable over USB only.
 
+Wi-Fi's driver logs only its warnings and errors (`join_wifi()` sets the `wifi` tag to `ESP_LOG_WARN`, as Ridgeback
+does): the few dozen lines it says as it starts and joins would crowd ESP-Iris's log ring before the installer reads
+it. An app that wants them sets the tag's level again after `join_wifi()`.
+
 Call it after `start_audio()`, because Wi-Fi takes a lot of internal RAM, and before `lampwork::esp32::start()`, so
 that Wi-Fi has its internal RAM before the runtime looks for room for its internal frame. An app that brings up its own Wi-Fi doesn't need
 it: ESP-Iris listens on any network interface the app creates. The install then doesn't wait for that network.
@@ -183,9 +187,9 @@ damaged or newer NVS is logged and saves then fail, but ESP-Iris still starts so
 installed.
 
 ESP-Iris takes internal RAM for its three tasks (3.3 KB, 2 KB for USB, 4 KB for the service worker) and its USB
-endpoint buffers. Its wire frames, log ring (4 KB), service state and media buffers go to PSRAM with this component's
-settings. Wi-Fi takes more internal RAM once it is up. This component's own state is a few dozen bytes. The
-inventory reads flash through a 1 KB internal buffer, only while the installer asks for it.
+endpoint buffers. Its wire frames, log ring (16 KB, as in Ridgeback), service state and media buffers go to PSRAM
+with this component's settings. Wi-Fi takes more internal RAM once it is up. This component's own state is a few
+dozen bytes. The inventory reads flash through a 1 KB internal buffer, only while the installer asks for it.
 
 Built into the games example (`examples/esp32/games`), ESP-Iris, TinyUSB and Wi-Fi add 48,244 bytes of static
 internal RAM (DIRAM) and 780,544 bytes of image. Most of that internal RAM is Wi-Fi's: libpp about 16 KB, libphy and
