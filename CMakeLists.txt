@@ -55,6 +55,16 @@ endif()
 # The engine: target lampwork, alias lampwork::lampwork. LAMPWORK_FRAME_W and LAMPWORK_FRAME_H set the frame's size.
 add_subdirectory(components/lampwork)
 
+# The desktop tools for games: lampwork_add_game() (cmake/LampworkGame.cmake), the headless runner and the SDL2 player
+# (tools/runner). lampwork_add_game() works in any build; LAMPWORK_BUILD_TOOLS builds the tools and their tests too.
+option(LAMPWORK_BUILD_TOOLS "Build the runner and the player, and their tests" ${lampwork_top})
+if(LAMPWORK_BUILD_TOOLS)
+    enable_testing()
+    add_subdirectory(tools/lampwork/tests)  # the lampwork command line's (Python: nothing to build)
+endif()
+include(cmake/LampworkGame.cmake)
+add_subdirectory(tools/runner)
+
 if(LAMPWORK_BUILD_EXAMPLES OR LAMPWORK_BUILD_TESTS)
     add_subdirectory(examples)
 endif()

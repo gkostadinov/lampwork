@@ -1,0 +1,13 @@
+# The runner's smoke test on the fixture game: drive forward over the first gem, steer a little, hop, open the menu
+# with a tap on its button, resume, and capture along the way in both views.
+seed 7
+frames 6s
+view both
+hold 0 3s y=1
+hold 1s 2s x=0.3
+action 3s
+tap 4s 120 226
+choice 4.5s 0
+capture 0 1s 2s 3s 4s 4.2s end
+roundtrip 2s
+save 3s

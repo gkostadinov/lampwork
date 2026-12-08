@@ -1,0 +1,144 @@
+# The lampwork tools
+
+`tools/lampwork` makes, builds, runs and checks games made with the Lampwork 3D Engine. It is a command line for
+people, scripts and coding agents, and an MCP server that offers the same commands as tools to MCP clients. Both use
+Python 3.9 or later and its standard library only, and need nothing from the network. Building a game needs CMake 3.19
+or later and a C++17 compiler (Ninja is used when installed); `lampwork play` needs SDL2.
+
+## The command line
+
+```sh
+python3 tools/lampwork <command> [options]    # from a Lampwork checkout
+bin/lampwork <command> [options]              # the same (POSIX shells; PYTHON picks the interpreter)
+bin\lampwork.cmd <command> [options]          # the same (Windows)
+```
+
+| Command | What it does |
+|---|---|
+| `new DIR [--name TITLE] [--id ID]` | makes a game project from a template in a new folder (in one that exists) outside the checkout |
+| `build [--sanitize] [--clean]` | compiles the game for the desktop; errors come back as `file:line: message`, with hints |
+| `run [SCENARIO] [--input STR] [--seconds S] [--seed N] [--capture SPEC]` | plays a scenario headless: a report, PNGs and a contact sheet in `runs/<name>/` |
+| `check [--full] [--only NAMES]` | the checks a finished game passes (`--full` adds the slow ones) |
+| `docs [--page NAME] [--query WORDS]` | the docs and the public headers (`--page lampwork_3d.h`), and a search of the headers |
+| `play [--seed N] [--demo] [--scale 2-4]` | opens the game in a window |
+| `mcp [--project DIR]` | the MCP server on stdio (below) |
+
+Every command takes `--project DIR` (default: the current folder, or the nearest one above it with a `lampwork.json`)
+and `--json`, which prints the result as one JSON document: that JSON is the contract the MCP server, CI and the docs
+build on. Exit status: 0 ok; 1 the command ran and failed (a build error, a crash, a failed expectation or check); 2 the
+command was asked for wrongly. `lampwork docs --page cli` has every option, `--page scenarios` the scenario format and
+`--page checks` the checks.
+
+A game's loop (with `bin/` on the PATH):
+
+```sh
+lampwork new ../marble --name "Marble Hill"
+cd ../marble
+lampwork build                         # fix the first error first
+lampwork run smoke                     # then look at runs/smoke/sheet.png
+lampwork run --input "y=1@0s-4s; action@5s" --seconds 6 --capture every=0.5s
+lampwork check && lampwork check --full
+```
+
+A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands
+as `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the
+project's `.gitignore`) holds the checkout's absolute path. Two builds of a project never share a build folder: the
+second waits for the first (`build/<kind>.lock` names who holds it), and a build, run or check stopped by a signal
+or a timeout stops the programs it started (each runs in a process group of its own).
+
+## The MCP server
+
+`python3 tools/lampwork mcp` speaks the Model Context Protocol on stdin and stdout. A generic MCP client's
+configuration (the path is your Lampwork checkout's):
+
+```json
+{
+  "mcpServers": {
+    "lampwork": {
+      "command": "python3",
+      "args": ["/path/to/lampwork/tools/lampwork", "mcp"]
+    }
+  }
+}
+```
+
+On Windows use `"command": "py", "args": ["-3", "C:/path/to/lampwork/tools/lampwork", "mcp"]`. `lampwork new`
+writes this file as `.mcp.json` in each new project, so a client that reads a project's `.mcp.json` starts the server
+in the project's folder. Every tool takes `project`, the game's folder; its default is the server's `--project DIR`,
+else the `LAMPWORK_PROJECT` environment variable (set it under `"env"` in the configuration), else the server's working
+folder.
+
+| Tool | What it does |
+|---|---|
+| `lampwork_new` | makes a project (`project`, `name`, `id`, `template`) |
+| `lampwork_build` | builds it (`sanitize`, `clean`) |
+| `lampwork_run` | plays a scenario (`scenario`, `input`, `seconds`, `seed`, `view`, `capture`, `sanitize`, `image`) |
+| `lampwork_check` | runs the checks (`full`, `only`, `image`) |
+| `lampwork_docs` | reads a page or searches the headers (`page`, `query`, `limit`); read-only |
+
+Each tool calls the same Python code as its command and answers with:
+
+- `structuredContent`: the command's `--json` result, described by the tool's `outputSchema`;
+- a text summary that leads with what matters: the first compiler error and its hint, the failed expectations or
+  checks and how to see them again;
+- for `lampwork_run` and `lampwork_check`, the contact sheet as a PNG image (`image: false` leaves it out);
+- the result as JSON text too, for clients that don't read `structuredContent` (not for `lampwork_docs`, whose text
+  is the whole result).
+
+A failure in the game (a build error, a crash, a failed expectation or check) or a wrong argument is a tool result
+with `isError: true`, so the agent can read it and fix the game. An unknown tool or a malformed request is a
+JSON-RPC error.
+
+There is a prompt, `new_game` (arguments `idea` and an optional `name`), that walks an agent through the loop, and the
+docs as resources: `lampwork://docs/<page>` for each page and `lampwork://headers/<file>` for each public header.
+`lampwork docs --page mcp` lists the tools' arguments.
+
+### Protocol
+
+- Transport: stdio, JSON-RPC 2.0, one message a line. Only protocol messages go to stdout; the server's notes go to
+  stderr, and so does anything else in the process that would write to stdout. Programs it starts read nothing from
+  its stdin.
+- Versions: `2026-07-28` is served statelessly: each request carries
+  `io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities` in `params._meta` (a
+  request without them is answered with -32602), and results carry `resultType`, the server's identity in `_meta`,
+  and caching hints on lists. `server/discover` lists the versions, capabilities and instructions. `2025-11-25`,
+  `2025-06-18` and `2025-03-26` clients open with `initialize`; the server answers with the version they asked for, or
+  `2025-11-25` when it doesn't know theirs, and serves their later requests by it. A request naming an unknown version
+  in `_meta` gets -32022 with the supported list.
+- `ping` is answered for the older versions (2026-07-28 has none). `subscriptions/listen` is acknowledged with no
+  notification types, since nothing the server lists changes while it runs.
+- Tool calls run one at a time, in order, on a worker thread, so the server keeps answering (a cancellation, a docs
+  search, the lists) while a build runs. `notifications/cancelled` drops a call that hasn't started, and stops one
+  that has, with the programs it started (the build tool and compilers, the runner); neither is answered.
+- Shutdown: the end of its input is the client going away: the server drops the calls that haven't started, stops
+  the running one and its programs, and exits. SIGTERM (and SIGHUP; CTRL_BREAK on Windows) does the same before the
+  server exits, so a client that escalates to signals leaves nothing building.
+- Not offered: logging, completions, resource subscriptions, list-changed notifications, progress notifications,
+  pagination (every list fits on one page) and batches.
+
+## Tests
+
+```sh
+python3 -m unittest discover -s tools/lampwork/tests -t tools   # unit tests: no build, under a second
+python3 tools/lampwork/tests/end_to_end.py                      # the command line, end to end
+python3 tools/lampwork/tests/mcp_end_to_end.py                  # the MCP server over stdio, both protocol eras
+```
+
+From a CMake build of the checkout, `ctest` runs them as `lampwork_cli_unit`, `lampwork_cli_end_to_end` and
+`lampwork_mcp_end_to_end`. The end-to-end tests make projects in a temporary folder; `--work DIR` and `--keep` keep
+them to look at.
+
+## The code
+
+| Module | What it holds |
+|---|---|
+| `cli.py` | the command line: parsing, dispatch, output |
+| `project.py` | `lampwork.json`, and finding a project |
+| `new.py`, `templates/` | `lampwork new` and its templates |
+| `build.py`, `diagnostics.py` | building with CMake, and reading the compiler's messages |
+| `scenario.py`, `expect.py` | scenarios and `--input` turned into the runner's script, and expectations |
+| `run.py`, `checks.py` | runs and checks |
+| `docs.py` | the pages, and the header search |
+| `mcp_server.py` | the MCP protocol on stdio |
+| `mcp_tools.py`, `mcp_prompts.py`, `mcp_resources.py` | the MCP tools, prompt and resources |
+| `images.py`, `schema_check.py` | the contact sheet made small for an image block, and a small JSON Schema checker |

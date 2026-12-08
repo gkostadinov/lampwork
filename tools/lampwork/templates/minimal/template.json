@@ -1,0 +1,4 @@
+{
+  "description": "a boat on a lake gathering lanterns: water drawn by rows, meshes, glows, the sky, a meter, a save",
+  "sources": ["game/template_id.cpp"]
+}
