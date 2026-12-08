@@ -31,7 +31,6 @@ class Usage(unittest.TestCase):
         for argv in (
             ["frob", "--json"],
             ["run", "--seconds", "abc", "--json"],
-            ["mcp", "--json"],
             ["build", "--board", "--json"],
             ["run", "--project", self.empty, "--json"],
             ["run", "--input", "foo@1s", "--project", self.empty, "--json"],
@@ -44,9 +43,9 @@ class Usage(unittest.TestCase):
                 self.assertTrue(result["error"])
 
     def test_messages_go_to_stderr_without_json(self):
-        status, out, err = call("mcp")
+        status, out, err = call("build", "--board")
         self.assertEqual((status, out), (2, ""))
-        self.assertIn("next version", err)
+        self.assertIn("not available in this version", err)
         status, out, err = call("check", "--project", self.empty)
         self.assertEqual(status, 2)
         self.assertIn("no lampwork.json", err)

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""lampwork docs: the checkout's pages (README.md, AGENTS.md, docs/*.md, and the tools' own pages on scenarios, checks
-and this command line), and a search over the public headers that answers with declarations and the comments above
-them, so an agent reads the engine as it is rather than from memory.
+"""lampwork docs: the checkout's pages (README.md, AGENTS.md, docs/*.md, and the tools' own pages on scenarios, checks,
+this command line and its MCP server), and a search over the public headers that answers with declarations and the
+comments above them, so an agent reads the engine as it is rather than from memory.
 
 A search result: {kind, symbol, signature, file, line, snippet}. kind is struct, class, enum, enumerator, function,
 method, field, constant, variable, type or macro for a declaration; doc for a section of a page.
@@ -393,7 +393,7 @@ def declarations(checkout: Path) -> List[Decl]:
 def _builtin_pages() -> Dict[str, Tuple[str, str]]:
     """The tools' own pages (name: (title, text)), for a checkout whose docs/ doesn't have them yet."""
     # imported here: these modules use this one
-    from . import checks, cli, expect, scenario
+    from . import checks, cli, expect, mcp_server, scenario
 
     rows = "\n".join(f"| `{c.name}` | {'full' if c.full else 'quick'} | {c.requires} |" for c in checks.CHECKS)
     usage = "\n".join(f"```\n{h.rstrip()}\n```\n" for h in cli.helps())
@@ -411,6 +411,7 @@ def _builtin_pages() -> Dict[str, Tuple[str, str]]:
             + rows
             + "\n",
         ),
+        "mcp": ("The MCP server", mcp_server.docs_page()),
     }
 
 

@@ -126,7 +126,7 @@ class FakeCheckout(unittest.TestCase):
         r = docs.docs(self.root)
         names = [p["name"] for p in r["pages"]]
         self.assertIn("README", names)
-        for builtin in ("cli", "scenarios", "checks"):
+        for builtin in ("cli", "scenarios", "checks", "mcp"):
             self.assertIn(builtin, names)
         self.assertEqual(r["headers"], ["components/lampwork/lampwork_demo.h"])
 

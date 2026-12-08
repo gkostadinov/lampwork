@@ -25,7 +25,7 @@ EXAMPLES = """commands:
   check          the checks a finished game passes (--full for the slow ones)
   docs           the docs, and a search of the engine's headers (--query draw_box)
   play           open the game in a window (needs SDL2)
-  mcp            the MCP server (in a later version)
+  mcp            the MCP server on stdio, for MCP clients (tools/lampwork/README.md)
 
 examples:
   lampwork new ../marble --name "Marble Hill"
@@ -115,7 +115,11 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
     p.add_argument("--dim", action="store_true", help="dim the odd rows, as a board's panel")
     p.add_argument("--frames", type=int, help="quit after this many frames")
 
-    sub.add_parser("mcp", parents=[common], help="the MCP server on stdio (in a later version)")
+    sub.add_parser(
+        "mcp",
+        parents=[common],
+        help="the MCP server on stdio: the commands as tools, for MCP clients (--project: the default project)",
+    )
     return top, dict(sub.choices)
 
 
@@ -179,11 +183,6 @@ def _dispatch(args: argparse.Namespace) -> Dict[str, Any]:
         return docs.docs(checkout, page=args.page, query=args.query, limit=args.limit)
     if c == "play":
         return _play(args)
-    if c == "mcp":
-        raise UsageError(
-            "lampwork mcp: the MCP server comes in the next version of these tools; meanwhile use the commands "
-            "(new, build, run, check, docs) with --json"
-        )
     raise UsageError("give a command: new, build, run, check, docs or play (lampwork --help)")
 
 
@@ -220,6 +219,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         if command is None:
             parser().print_help(sys.stderr)
             return 2
+        if command == "mcp":  # (it owns stdin and stdout until its client goes)
+            from .mcp_server import main as serve
+
+            return serve(getattr(args, "project", None))
         result = _dispatch(args)
     except UsageError as e:
         _fail(str(e), as_json, 2)
