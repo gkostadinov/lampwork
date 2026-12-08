@@ -616,6 +616,7 @@ int64_t model_us[3] = {};
 void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model &m, const Xf &xf, const ModelFrame &fr, const ModelShader &shader,
                 const ModelDrawOpts &opts, void (*special)(void *, int, uint16_t *, const Camera &), void *ctx, uint16_t *mask)
 {
+    LAMPWORK_COUNT(++stats.meshes);
     int64_t tm = clock_us ? clock_us() : 0;
     auto lap = [&](int k) {
         if (clock_us) {
@@ -756,6 +757,8 @@ void draw_model(uint16_t *fb, const Camera &cam, const Light &light, const Model
     // a dark line round the silhouette
     if (mask && opts.outline > 0 && bx1 > bx0) {
         const int k = int(float(opts.outline) * (1 - light.fog(length(xf.o - cam.pos))));
+        LAMPWORK_COUNT(stats.outline_px += uint32_t(std::max(0, std::min(W - 2, bx1) - std::max(1, bx0) + 1) *
+                                                    std::max(0, std::min(H - 2, by1) - std::max(1, by0) + 1)));
         for (int y = std::max(1, by0); y <= std::min(H - 2, by1); ++y) {
             for (int x = std::max(1, bx0); x <= std::min(W - 2, bx1); ++x) {
                 const int i = y * W + x;

@@ -263,6 +263,13 @@ def summary_run(r: Result, shown: Optional[str]) -> str:
         lines.append(f"inspect() at the end: {r['inspect']}")
     if r.get("menu"):
         lines.append(f"A menu is open at the end: {json.dumps(r['menu'].get('title', ''), ensure_ascii=False)}.")
+    b = r.get("board")
+    if b:
+        over = f"; {b['over']} frames over" if b["over"] else ""
+        lines.append(
+            f"Board estimate (a guide fitted to Ridgeback's measured frames, not a measurement): p95 "
+            f"{b['ms_p95']:.1f} ms of the {b['budget_ms']:g} ms budget, most from {b['dominant']}{over}."
+        )
     if r["expect"] and not failed:
         lines.append(f"Expectations: all {len(r['expect'])} held.")
     elif not r["expect"]:
@@ -291,6 +298,9 @@ def summary_check(r: Result, shown: Optional[str]) -> str:
         lines = [f"Check passed: all {len(passed)} checks{which} in {r['seconds']:.1f} s: " + ", ".join(passed) + "."]
         if not r["full"]:
             lines.append("Before calling the game done, run lampwork_check with full: true too.")
+    for c in r["checks"]:
+        if c.get("warning"):
+            lines.append(f"Warning from {c['name']}: {_for_tools(c['detail'])}")
     if shown:
         lines.append(f"Contact sheet shown below: {shown}.")
     return "\n".join(lines)
@@ -439,6 +449,12 @@ RUN_OUT = _output(
         "sheet": {"type": "string", "description": "the contact sheet: every capture, labelled"},
         "report": {"type": "string", "description": "report.json: everything the run recorded"},
         "timing": {"type": "object"},
+        "board": {
+            "type": "object",
+            "description": "{ms_p50, ms_p95, ms_max, budget_ms, over, dominant, note}: each frame's time on a board "
+            "estimated from what it drew (a guide fitted to Ridgeback's measured frames, not a measurement); "
+            "report.json's draw has the counters",
+        },
         "allocations": {"type": "object"},
         "stack": {"type": "object"},
         "sanitizer": {"type": "array", "items": {"type": "string"}},
@@ -460,6 +476,7 @@ CHECK_OUT = _output(
         "full": {"type": "boolean"},
         "passed": {"type": "integer"},
         "failed": {"type": "integer"},
+        "warnings": {"type": "integer", "description": "checks that passed with a warning (board_budget)"},
         "seconds": {"type": "number"},
         "checks": {
             "type": "array",
@@ -472,6 +489,7 @@ CHECK_OUT = _output(
                     "evidence": {"type": "array", "items": {"type": "string"}},
                     "repro": {"type": "string", "description": "a command that shows it again"},
                     "skipped": {"type": "boolean"},
+                    "warning": {"type": "boolean", "description": "passed, but worth a look (board_budget)"},
                 },
                 "required": ["name", "ok", "detail", "evidence", "repro"],
             },
@@ -652,10 +670,11 @@ TOOLS: Tuple[Tool, ...] = (
         title="Check the game",
         description=(
             "Run the checks every finished game passes: build_strict, deterministic, not_blank, input_matters, "
-            "moves, demo_never_ends, reset_after_demo, no_play_alloc, hud_limits, save_roundtrip and expectations "
-            "(every scenario's). full adds sanitize, dt_robust, stack_24k and frame_320x240. Each failed check says "
-            "what to fix and gives a command that shows it again; isError is true while any fails. A game is done "
-            "when this passes, with full too."
+            "moves, demo_never_ends, reset_after_demo, no_play_alloc, hud_limits, save_roundtrip, expectations "
+            "(every scenario's) and board_budget (only warns: frames whose board estimate is over 33 ms). full adds "
+            "sanitize, dt_robust, stack_24k and frame_320x240. Each failed check says what to fix and gives a "
+            "command that shows it again; isError is true while any fails. A game is done when this passes, with "
+            "full too."
         ),
         input_schema=_input(
             {

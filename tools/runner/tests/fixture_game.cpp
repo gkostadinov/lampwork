@@ -2,10 +2,12 @@
 // The runner's test game, small but real: a red box driven over rolling grass under the engine's sky, picking up gems.
 // It uses every part of the HUD the runner reports: a score that rises with each gem (EV_PICKUP), a fuel meter, a
 // status line, a message per gem, a Menu button whose card has two rows (Resume, Reset score), and a save of the
-// score; and inspect() says where the box is, how fast it goes and whether it is in the air. The title demo and the bot drive themselves to the gems; a played run ends when the fuel runs out.
+// score; and inspect() says where the box is, how fast it goes and whether it is in the air. The title demo and the
+// bot drive themselves to the gems; a played run ends when the fuel runs out.
 //
 // Controls: x steers, y drives forward and back, the action hops. Debug ops: 1 sets the score to arg, 2 the fuel to
-// arg percent, 3 turns on faults (arg, FAULT_* bits) for the runner's warnings to catch.
+// arg percent, 3 turns on faults (arg, FAULT_* bits) for the runner's warnings to catch, 4 draws the ground arg times
+// more each frame (too much for a board, for the runner's board estimate to catch).
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -56,7 +58,7 @@ public:
         ground_.init(CELL, height, nullptr);
         sky_.make_clouds(seed, 6);
         x_ = 0, z_ = 0, hop_ = 0, vy_ = 0, fuel_ = 1, time_ = 0, speed_ = 0;
-        picked_ = 0, low_said_ = false, faults_ = 0, steps_ = 0;
+        picked_ = 0, low_said_ = false, faults_ = 0, steps_ = 0, heavy_ = 0;
         toast_[0] = 0, toast_seq_ = 0;
         menu_ = Menu();
         menu_.rows = 2;
@@ -161,9 +163,11 @@ public:
         sky_.draw(fb, cam, light_, style_, time_);
         // the ground, far rows first (the camera looks along +z)
         const int ci = int(floorf(x_ / CELL)), cj = int(floorf(z_ / CELL));
-        for (int j = cj + 26; j >= cj - 4; --j) {
-            for (int i = ci - 14; i <= ci + 14; ++i) {
-                cell(fb, cam, i, j);
+        for (int k = 0; k <= heavy_; ++k) {
+            for (int j = cj + 26; j >= cj - 4; --j) {
+                for (int i = ci - 14; i <= ci + 14; ++i) {
+                    cell(fb, cam, i, j);
+                }
             }
         }
         // the gems beyond the box, the box and its shadow, the gems nearer than it
@@ -257,6 +261,10 @@ public:
             faults_ = uint32_t(arg);
             return true;
         }
+        if (op == 4) {
+            heavy_ = arg;
+            return true;
+        }
         return false;
     }
 
@@ -346,6 +354,7 @@ private:
     uint32_t toast_seq_ = 0;
     Menu menu_;
     uint32_t faults_ = 0, steps_ = 0;
+    int heavy_ = 0;  // the ground drawn this many times more
     std::vector<int> junk_;
     const char names_[2][8] = {"Fuel", "Fuel"};
 };

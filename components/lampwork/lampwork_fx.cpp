@@ -72,6 +72,7 @@ void cloud_px(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float
     if (x0 > x1 || y0 > y1) {
         return;
     }
+    LAMPWORK_COUNT(++stats.puffs);
     const float inv = 1 / r, invs = 1 / (r * squash);
     const float edge0 = std::max(0.5f, 1 - 1.f / r);  // the outer pixel
     // inside this the outline's lobes and its ragged rim never reach: no test
@@ -127,6 +128,7 @@ void cloud_px(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, float
         // this row's pixels within outer, and within inner (none if the row passes above or below it)
         const float wo = sqrtf(outer2 - dy2) * r;
         const int xa = std::max(x0, int(ceilf(cx - 0.5f - wo))), xb = std::min(x1, int(floorf(cx - 0.5f + wo)));
+        LAMPWORK_COUNT(stats.puff_px += uint32_t(std::max(0, xb - xa + 1)));
         int ia = xb + 1, ib = xb;
         if (dy2 < inner2) {
             const float wi = sqrtf(inner2 - dy2) * r;
@@ -177,6 +179,7 @@ void cloud_soft(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, flo
         shows = fall[i] > 0 ? i + 1 : shows;
     }
     const float full2 = float(full) / 32, shows2 = float(shows) / 32;
+    LAMPWORK_COUNT(++stats.puffs);
     SoftRamp ramp{lit, shade, rimc, rim};
     const float inv = 1 / r, tx = contrast * L.x * inv;  // (the light's slope across a row)
     for (int y = y0; y <= y1; ++y) {
@@ -193,6 +196,7 @@ void cloud_soft(uint16_t *fb, float cx, float cy, float r, C3 lit, C3 shade, flo
         const float lump = 1 + 0.14f * sinf(dy * 5.1f + seed) + 0.08f * sinf(dy * 9.3f + seed * 2.7f);
         const float mid = cx + r * 0.12f * sinf(dy * 3.7f + seed * 1.3f), half = sqrtf(shows2 - dy2) * r * lump, ix = inv / lump;
         const int xa = std::max(0, int(ceilf(mid - 0.5f - half))), xb = std::min(W - 1, int(floorf(mid - 0.5f + half)));
+        LAMPWORK_COUNT(stats.puff_px += uint32_t(std::max(0, xb - xa + 1)));
         uint16_t *row = fb + y * W;
         const float t0 = 0.5f + contrast * dy * L.y + (float(xa) + 0.5f - cx) * tx;  // (the light at xa)
         // full strength in the middle (d squared under full2: its middle pixels, in runs), eased out past it

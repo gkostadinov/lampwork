@@ -40,6 +40,8 @@ With an MCP client, this folder's `.mcp.json` starts `lampwork mcp`, which offer
   seeded in `reset()` (`lampwork check` refuses `rand()`, `time()` and clocks).
 - `render()` draws all W x H pixels each frame; use `lampwork::W` and `H`, not 240.
 - Little stack: the board's game task has 24 KB, so no big local arrays.
+- 33 ms a frame: each polygon costs the board far more than its pixels. `lampwork run` prints a board estimate from
+  what the frames drew, and `lampwork check` warns when it is over (a guide, not a board's measurement).
 - Held input (`x`, `y`, `left`, ...) lasts while held; `action`, taps, `button` and `choice` last one frame.
 - `draw_box` takes 0xRRGGBB colours, `Camera::poly_world` takes RGB565 (`hex()` converts).
 - `Hud::meter_name` points at static text; meters stay in 0..1.

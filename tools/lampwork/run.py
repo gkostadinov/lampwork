@@ -374,6 +374,19 @@ def summary(project: Project, played: Played, plan: scenario.Plan) -> Dict[str, 
         "render_us_p95": round(r["timing"]["render_us"].get("p95", 0), 1),
         "note": "desktop microseconds: compare runs with each other, not with a board",
     }
+    draw = r.get("draw", {})
+    if draw.get("counted") and draw.get("board_ms"):
+        b, ms = draw["board"], draw["board_ms"]
+        out["board"] = {
+            "ms_p50": ms["p50"],
+            "ms_p95": ms["p95"],
+            "ms_max": ms["max"],
+            "budget_ms": b["budget_ms"],
+            "over": b["over"],
+            "dominant": b.get("dominant", {}).get("kind"),
+            "note": "an estimate from what each frame drew, fitted to Ridgeback's frames measured on a board: a guide, "
+            "not a measurement (examples/esp32/bench measures a chip)",
+        }
     alloc = r["allocations"]
     out["allocations"] = {p: {k: alloc[p][k]["count"] for k in ("first_second", "rest")} for p in ("step", "render")}
     if r.get("stack", {}).get("measured"):
@@ -485,6 +498,13 @@ def format_result(r: Dict[str, Any]) -> str:
             lines.append(f"    {'ok  ' if x['ok'] else 'FAIL'} {x['detail']}")
     for w in r["warnings"]:
         lines.append(f"  warning: {w['kind']} at frame {w['frame']}: {w['detail']}")
+    b = r.get("board")
+    if b:
+        over = f", {b['over']} frames over" if b["over"] else ""
+        lines.append(
+            f"  board estimate: p95 {b['ms_p95']:.1f} ms of {b['budget_ms']:g} (p50 {b['ms_p50']:.1f}, max "
+            f"{b['ms_max']:.1f}{over}), most from {b['dominant']}: a guide, not a measurement"
+        )
     for s in r.get("sanitizer", [])[:4]:
         lines.append(f"  sanitizer: {s}")
     lines.append(f"  sheet: {r['sheet']}")

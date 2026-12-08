@@ -12,7 +12,8 @@
 Fields are dotted paths ("buttons.0.label"); report.json names them all. ops: ==, !=, <, <=, >, >= and contains (text
 in text, or an item in a list). The op is == by default, and >= for an event's count (so {"event": "pickup", "count":
 3} means at least 3). A list compared with a number is compared by its length. "note" is shown with the result: say
-why it matters.
+why it matters. {"report": "draw.board_ms.p95", "op": "<", "value": 30} holds a game to its frames' board estimate
+(lampwork check's board_budget explains it).
 
 inspect is the game's own readout of what the HUD doesn't show (lampwork.h's Game::inspect): key=value pairs such as
 "x=12.5 speed=4.1 mode=climb", each value a number when written as one, else its words. report.json keeps it with each

@@ -202,6 +202,7 @@ void Sky::draw(uint16_t *fb, const Camera &cam, const Light &light, const SkySty
                 continue;
             }
             any = true;
+            LAMPWORK_COUNT(stats.sky_px += 4);
             const float a = col_a_[bx];
             const float pn = pn_[bx], pf = pf_[bx], pl = pl_[bx];
             uint16_t px;

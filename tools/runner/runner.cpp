@@ -5,7 +5,8 @@
 //   - report.json: the game, the script's settings, how the run went (frames, over() and when, ending(), score), HUD
 //     samples at each capture and at the end, events (and their tallies), taps and calls, step and render times,
 //     allocations in step() and render() (and where the first one after the first second came from), each capture's
-//     colours, and warnings;
+//     colours, what render() drew (the engine's draw counters) and from it an estimate of a board's time, and
+//     warnings;
 //   - frame-<f>.png (the frame as drawn) and panel-<f>.png (doubled, with the HUD) per capture, as the script's view
 //     asks;
 //   - sheet.png: the captures side by side, each labelled with its time in the engine's own font;
@@ -95,6 +96,62 @@ std::string event_name(int bit)
 }
 
 const char *const WANT_NAMES[] = {"WANT_PEDALS", "WANT_DRAG_LOOK", "WANT_TWO_THUMBS", "WANT_NO_SHAKE"};
+
+#if LAMPWORK_STATS
+// The board estimate: a frame's milliseconds on an ESP32-S31 board guessed from what render() drew (lampwork::stats),
+// BOARD_US_PER_DRAW for each polygon, line, glow and puff and BOARD_US_PER_PIXEL for each pixel they and the sky
+// wrote. Fitted by least squares through zero (no weight below zero) to five of Ridgeback 0.4.0's scenes as the
+// ESP-Mosaico drew them, 22.5 to 38 ms: within 6.5 ms over and 8 ms under on those. A draw weighs as much as 450
+// pixels because the board runs a game's code from PSRAM, where every call is slow. A guide, not a measurement:
+// examples/esp32/bench measures a chip.
+constexpr double BOARD_US_PER_DRAW = 18.3, BOARD_US_PER_PIXEL = 0.041, BOARD_BUDGET_MS = 33;
+constexpr size_t BOARD_RANGES = 10;  // the most runs of frames over the budget listed
+
+struct DrawKind {
+    const char *name;                 // what drew them
+    const char *counters;             // the counters it adds to
+    uint32_t Stats::*draws, Stats::*pixels;  // (draws: nullptr where only pixels are counted)
+};
+const DrawKind DRAW_KINDS[] = {
+    {"fill_poly", "polys, poly_px", &Stats::polys, &Stats::poly_px},
+    {"tint_poly", "tints, tint_px", &Stats::tints, &Stats::tint_px},
+    {"line", "lines, line_px", &Stats::lines, &Stats::line_px},
+    {"glow", "glows, glow_px", &Stats::glows, &Stats::glow_px},
+    {"puffs", "puffs, puff_px", &Stats::puffs, &Stats::puff_px},
+    {"sky", "sky_px", nullptr, &Stats::sky_px},
+    {"outline", "outline_px", nullptr, &Stats::outline_px},
+};
+constexpr int DRAW_KIND_COUNT = int(sizeof(DRAW_KINDS) / sizeof(DRAW_KINDS[0]));
+
+struct Counter {
+    const char *name;
+    uint32_t Stats::*field;
+};
+const Counter COUNTERS[] = {
+    {"polys", &Stats::polys}, {"poly_px", &Stats::poly_px}, {"tints", &Stats::tints},
+    {"tint_px", &Stats::tint_px}, {"rows", &Stats::rows}, {"glows", &Stats::glows},
+    {"glow_px", &Stats::glow_px}, {"lines", &Stats::lines}, {"line_px", &Stats::line_px},
+    {"puffs", &Stats::puffs}, {"puff_px", &Stats::puff_px}, {"sky_px", &Stats::sky_px},
+    {"outline_px", &Stats::outline_px}, {"meshes", &Stats::meshes}, {"verts", &Stats::verts},
+    {"views", &Stats::views}, {"items", &Stats::items},
+};
+static_assert(sizeof(COUNTERS) / sizeof(COUNTERS[0]) * sizeof(uint32_t) == sizeof(Stats), "every counter reported");
+
+double kind_ms(const Stats &s, const DrawKind &k)
+{
+    const double draws = k.draws ? double(s.*k.draws) : 0;
+    return (draws * BOARD_US_PER_DRAW + double(s.*k.pixels) * BOARD_US_PER_PIXEL) * 1e-3;
+}
+
+double board_ms(const Stats &s)
+{
+    double ms = 0;
+    for (const DrawKind &k : DRAW_KINDS) {
+        ms += kind_ms(s, k);
+    }
+    return ms;
+}
+#endif
 
 // Hud's numbers kept within a range: 0..1 (or -1 for none, where the field allows it).
 struct Range {
@@ -528,6 +585,9 @@ private:
     std::vector<Roundtrip> roundtrips_;
     std::unique_ptr<Game> fresh_;  // a roundtrip's game, a frame behind its check
     std::vector<float> step_us_, render_us_, hud_us_;
+#if LAMPWORK_STATS
+    std::vector<Stats> drawn_;  // each frame's draw counters
+#endif
     AllocPhase alloc_[2][2];  // [step, render][first second, the rest]
     std::map<std::string, Warning> warnings_;
     StackProbe probe_;
@@ -946,6 +1006,9 @@ bool Run::play()
         }
     }
     step_us_.reserve(size_t(s_.frames)), render_us_.reserve(size_t(s_.frames)), hud_us_.reserve(size_t(s_.frames));
+#if LAMPWORK_STATS
+    drawn_.reserve(size_t(s_.frames));
+#endif
     probed_ = s_.measure_stack && probe_.start(PROBE_STACK);
     uint64_t last_hash = 0;
     bool ok = true;
@@ -992,6 +1055,9 @@ bool Run::play()
         allocs.trace = alloc_[1][second].where.empty();
         allocs.on = true;
         doing(PHASE_RENDER, f);
+#if LAMPWORK_STATS
+        lampwork::stats = Stats();
+#endif
         const Clock::time_point t2 = Clock::now();
         if (probed_) {
             RenderCall call{game.get(), frame_.data()};
@@ -1001,6 +1067,9 @@ bool Run::play()
         }
         const Clock::time_point t3 = Clock::now();
         allocs.on = false;
+#if LAMPWORK_STATS
+        drawn_.push_back(lampwork::stats);
+#endif
         doing(PHASE_RUNNER, f);
         alloc_[1][second].add(allocs.count.load() - c0, allocs.bytes.load() - b0, f);
         traced(alloc_[1][second]);
@@ -1349,7 +1418,8 @@ void Run::write_sample(Json &j, const Sample &s) const
     }
 }
 
-void write_times(Json &j, const char *key, std::vector<float> v)
+// p50, p95, max and mean, each with this many significant digits.
+void write_times(Json &j, const char *key, std::vector<float> v, int digits = 10)
 {
     j.begin_object(key);
     if (v.empty()) {
@@ -1362,12 +1432,92 @@ void write_times(Json &j, const char *key, std::vector<float> v)
         sum += double(x);
     }
     const size_t n = v.size();
-    j.field("p50", double(v[n / 2]));
-    j.field("p95", double(v[std::min(n - 1, size_t(ceil(0.95 * double(n))) - 1)]));
-    j.field("max", double(v.back()));
-    j.field("mean", sum / double(n));
+    j.key("p50"), j.number(double(v[n / 2]), digits);
+    j.key("p95"), j.number(double(v[std::min(n - 1, size_t(ceil(0.95 * double(n))) - 1)]), digits);
+    j.key("max"), j.number(double(v.back()), digits);
+    j.key("mean"), j.number(sum / double(n), digits);
     j.end_object();
 }
+
+#if LAMPWORK_STATS
+// A counter's p50, p95 and max over the frames (as write_times picks them).
+void write_counts(Json &j, const char *key, std::vector<uint32_t> v)
+{
+    j.begin_object(key);
+    if (!v.empty()) {
+        std::sort(v.begin(), v.end());
+        const size_t n = v.size();
+        j.field("p50", v[n / 2]);
+        j.field("p95", v[std::min(n - 1, size_t(ceil(0.95 * double(n))) - 1)]);
+        j.field("max", v.back());
+    }
+    j.end_object();
+}
+
+// The board estimate's verdict: the frames over the budget, the slowest, and what weighs most in the slowest 5%.
+void write_board(Json &j, const std::vector<Stats> &drawn, const std::vector<float> &ms)
+{
+    j.begin_object("board");
+    j.field("budget_ms", BOARD_BUDGET_MS);
+    j.field("us_per_draw", BOARD_US_PER_DRAW), j.field("us_per_pixel", BOARD_US_PER_PIXEL);
+    j.field("note", "an estimate of each frame's time on an ESP32-S31 board from the counters: a draw (polygon, line, "
+            "glow, puff) 18.3 us, a pixel 0.041 us, fitted to Ridgeback's frames as the ESP-Mosaico drew them (within "
+            "8 ms on those) and only a guide for a game unlike it; examples/esp32/bench measures a chip");
+    std::vector<std::pair<int, int>> ranges;
+    int over = 0, worst = -1;
+    for (size_t f = 0; f < ms.size(); ++f) {
+        if (worst < 0 || ms[f] > ms[size_t(worst)]) {
+            worst = int(f);
+        }
+        if (double(ms[f]) <= BOARD_BUDGET_MS) {
+            continue;
+        }
+        ++over;
+        if (!ranges.empty() && ranges.back().second == int(f) - 1) {
+            ranges.back().second = int(f);
+        } else if (ranges.size() < BOARD_RANGES) {
+            ranges.emplace_back(int(f), int(f));
+        }
+    }
+    j.field("over", over);
+    j.begin_array("over_ranges");  // (the first runs of frames over it, [first, last])
+    for (const auto &r : ranges) {
+        j.begin_array();
+        j.integer(r.first), j.integer(r.second);
+        j.end_array();
+    }
+    j.end_array();
+    if (worst >= 0) {
+        j.field("worst_frame", worst);
+        std::vector<float> sorted = ms;
+        std::sort(sorted.begin(), sorted.end());
+        const size_t n = sorted.size();
+        const float slow = sorted[std::min(n - 1, size_t(ceil(0.95 * double(n))) - 1)];
+        double by_kind[DRAW_KIND_COUNT] = {}, all = 0;
+        int frames = 0;
+        for (size_t f = 0; f < ms.size(); ++f) {
+            if (ms[f] < slow) {
+                continue;
+            }
+            ++frames;
+            for (int k = 0; k < DRAW_KIND_COUNT; ++k) {
+                by_kind[k] += kind_ms(drawn[f], DRAW_KINDS[k]);
+            }
+        }
+        int top = 0;
+        for (int k = 0; k < DRAW_KIND_COUNT; ++k) {
+            all += by_kind[k];
+            top = by_kind[k] > by_kind[top] ? k : top;
+        }
+        j.begin_object("dominant");  // (over the slowest 5% of frames: at or over the p95)
+        j.field("kind", DRAW_KINDS[top].name), j.field("counters", DRAW_KINDS[top].counters);
+        j.key("ms"), j.number(by_kind[top] / double(frames), 4);
+        j.key("share"), j.number(all > 0 ? by_kind[top] / all : 0.0, 3);
+        j.end_object();
+    }
+    j.end_object();
+}
+#endif
 
 bool Run::write_report()
 {
@@ -1533,6 +1683,32 @@ bool Run::write_report()
     write_times(j, "hud_us", hud_us_);
     j.end_object();
 
+    j.begin_object("draw");
+#if LAMPWORK_STATS
+    j.field("counted", true);
+    j.field("note", "what render() drew each frame, as the engine counted it (lampwork::Stats, lampwork_common.h): "
+            "each counter's p50, p95 and max over the frames, and from them an estimate of a board's milliseconds");
+    j.begin_object("counters");
+    std::vector<uint32_t> values(drawn_.size());
+    for (const Counter &c : COUNTERS) {
+        for (size_t f = 0; f < drawn_.size(); ++f) {
+            values[f] = drawn_[f].*c.field;
+        }
+        write_counts(j, c.name, values);
+    }
+    j.end_object();
+    std::vector<float> ms(drawn_.size());
+    for (size_t f = 0; f < drawn_.size(); ++f) {
+        ms[f] = float(board_ms(drawn_[f]));
+    }
+    write_times(j, "board_ms", ms, 4);
+    write_board(j, drawn_, ms);
+#else
+    j.field("counted", false);
+    j.field("note", "not counted: the engine was built without its draw counters (the CMake option LAMPWORK_STATS)");
+#endif
+    j.end_object();
+
     j.begin_object("allocations");
     j.field("counted", allocs.hooked);
     j.field("note", "operator new calls during step() and render(), in the first second and after it; a board's "
@@ -1625,7 +1801,19 @@ void Run::summary(FILE *out) const
         fprintf(out, "not over, ");
     }
     size_t n = warnings_.size() + (info_.target_id[0] && strcmp(info_.target_id, info_.id) != 0 ? 1 : 0);
-    fprintf(out, "%zu warning%s; %s\n", n, n == 1 ? "" : "s", path("report.json").c_str());
+    fprintf(out, "%zu warning%s; ", n, n == 1 ? "" : "s");
+#if LAMPWORK_STATS
+    if (!drawn_.empty()) {
+        std::vector<float> ms(drawn_.size());
+        for (size_t f = 0; f < drawn_.size(); ++f) {
+            ms[f] = float(board_ms(drawn_[f]));
+        }
+        std::sort(ms.begin(), ms.end());
+        const double p95 = double(ms[std::min(ms.size() - 1, size_t(ceil(0.95 * double(ms.size()))) - 1)]);
+        fprintf(out, "board estimate p95 %.1f ms of %.0f; ", p95, BOARD_BUDGET_MS);
+    }
+#endif
+    fprintf(out, "%s\n", path("report.json").c_str());
 }
 
 const char *const USAGE =

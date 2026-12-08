@@ -118,5 +118,98 @@ class NotSeeded(unittest.TestCase):
             self.assertIsNone(self.scan(fine), fine)
 
 
+def drawn(p50: float, p95: float, worst: float, over: int = 0, ranges=(), kind: str = "fill_poly") -> dict:
+    """A report's draw section, as the runner writes it."""
+    return {
+        "counted": True,
+        "counters": {"polys": {"p50": 900, "p95": 1200, "max": 1300}},
+        "board_ms": {"p50": p50, "p95": p95, "max": worst, "mean": p50},
+        "board": {
+            "budget_ms": 33,
+            "us_per_draw": 18.3,
+            "us_per_pixel": 0.041,
+            "over": over,
+            "over_ranges": [list(r) for r in ranges],
+            "worst_frame": 40,
+            "dominant": {"kind": kind, "counters": "polys, poly_px", "ms": 30.5, "share": 0.8},
+        },
+    }
+
+
+class BoardBudget(unittest.TestCase):
+    """lampwork check's board_budget: a warning, never a failure, naming what weighs most and the frames."""
+
+    def check(self, **draws):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scenarios").mkdir()
+
+            class P:
+                pass
+
+            p = P()
+            p.root, p.scenarios_dir = root, root / "scenarios"
+            c = checks.Checker.__new__(checks.Checker)
+            c.project, c.root, c.plans, c.played = p, root, {}, {}
+            for name, draw in draws.items():
+                report = {"draw": draw}
+                c.played[name] = run.Played(root / name, root / "s.txt", report, 0, "", ["run", name])
+                if name.startswith("scenario-"):
+                    c.plans[name] = type("Plan", (), {"source": f"scenarios/{name[9:]}.json"})()
+            return c.board_budget()
+
+    def test_under_the_budget(self):
+        r = self.check(smoke=drawn(20, 24.4, 25), demo=drawn(18, 21, 22))
+        self.assertTrue(r["ok"])
+        self.assertFalse(r.get("warning"))
+        self.assertIn("the smoke scenario 24.4 ms, the title demo 21.0 ms", r["detail"])
+        self.assertIn("examples/esp32/bench", r["detail"])
+
+    def test_over_it_warns(self):
+        r = self.check(
+            smoke=drawn(20, 24, 25),
+            demo=drawn(30, 36.5, 41, over=70, ranges=((30, 95), (120, 120)), kind="puffs"),
+            **{"scenario-climb": drawn(31, 34, 35, over=12, ranges=((10, 21),))},
+        )
+        self.assertTrue(r["ok"])
+        self.assertTrue(r["warning"])
+        self.assertIn("the title demo: p95 36.5 ms (max 41.0 at frame 40) against 33 ms, most from puffs", r["detail"])
+        self.assertIn("frames 30-95 and 120 (70 over, 3 more after)", r["detail"])
+        self.assertIn("scenarios/climb.json: p95 34.0 ms", r["detail"])
+        self.assertIn("frames 10-21 (12 over)", r["detail"])
+        self.assertIn("fewer or smaller puffs", r["detail"])  # (the worst run's)
+        self.assertEqual(r["repro"], "run demo")
+        self.assertNotIn("the smoke scenario", r["detail"])
+
+    def test_not_counted(self):
+        r = self.check(smoke={"counted": False})
+        self.assertTrue(r["ok"] and r["skipped"])
+        self.assertIn("LAMPWORK_STATS", r["detail"])
+
+    def test_shown_with_a_run(self):
+        r = {
+            "board": {"ms_p50": 20.0, "ms_p95": 34.25, "ms_max": 40.0, "budget_ms": 33, "over": 9, "dominant": "sky"},
+            "over": {"over": False},
+            "run_id": "smoke",
+            "frames_run": 300,
+            "seconds_run": 10,
+            "score": 0,
+            "hud": {},
+            "events": {},
+            "expect": [],
+            "warnings": [],
+            "sheet": "s.png",
+            "report": "r.json",
+        }
+        text = run.format_result(r)
+        self.assertIn("board estimate: p95 34.2 ms of 33 (p50 20.0, max 40.0, 9 frames over), most from sky", text)
+        warned = dict(self.check(demo=drawn(30, 36, 41, 3, ((1, 3),))), name="board_budget")
+        result = {"checks": [warned], "ok": True, "passed": 1, "failed": 0, "warnings": 1, "seconds": 1.0}
+        lines = checks.format_result(result).splitlines()
+        self.assertTrue(lines[0].startswith("warn board_budget  frames estimated over a board's budget"))
+        self.assertEqual(lines[1].strip(), "again: run demo")
+        self.assertEqual(lines[-1], "check: 1 of 1 passed, all passed, 1 warning (1.0 s)")
+
+
 if __name__ == "__main__":
     unittest.main()

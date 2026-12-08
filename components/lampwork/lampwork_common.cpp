@@ -8,6 +8,9 @@
 namespace lampwork {
 
 int64_t (*clock_us)() = nullptr;
+#if LAMPWORK_STATS
+Stats stats;
+#endif
 
 void thumbnail(const uint16_t *frame, bool transposed, uint16_t *out, int size)
 {
@@ -107,7 +110,9 @@ inline void scan_poly(const P2 *pts, int n, Span span)
 
 void fill_poly(uint16_t *fb, const P2 *pts, int n, uint16_t color, bool transposed)
 {
+    LAMPWORK_COUNT(++stats.polys);
     scan_poly(pts, n, [&](int y, int x1, int x2) {
+        LAMPWORK_COUNT((++stats.rows, stats.poly_px += uint32_t(x2 - x1 + 1)));
         if (!transposed) {
             std::fill_n(fb + y * W + x1, x2 - x1 + 1, color);
         } else {
@@ -120,7 +125,9 @@ void fill_poly(uint16_t *fb, const P2 *pts, int n, uint16_t color, bool transpos
 
 void fill_poly_mask(uint16_t *fb, uint16_t *mask, const P2 *pts, int n, uint16_t color, bool transposed)
 {
+    LAMPWORK_COUNT(++stats.polys);
     scan_poly(pts, n, [&](int y, int x1, int x2) {
+        LAMPWORK_COUNT((++stats.rows, stats.poly_px += uint32_t(x2 - x1 + 1)));
         if (!transposed) {
             std::fill_n(fb + y * W + x1, x2 - x1 + 1, color);
             std::fill_n(mask + y * W + x1, x2 - x1 + 1, uint16_t(0xFFFF));
@@ -138,7 +145,9 @@ void tint_poly(uint16_t *fb, const P2 *pts, int n, uint16_t color, int k, bool t
         return;
     }
     const uint32_t add = spread(color) * uint32_t(std::min(k, 32)), keep = uint32_t(32 - std::min(k, 32));
+    LAMPWORK_COUNT(++stats.tints);
     scan_poly(pts, n, [&](int y, int x1, int x2) {
+        LAMPWORK_COUNT((++stats.rows, stats.tint_px += uint32_t(x2 - x1 + 1)));
         for (int x = x1; x <= x2; ++x) {
             uint16_t &p = fb[at(x, y, transposed)];
             p = unspread((spread(p) * keep + add + ROUND565) >> 5);
@@ -172,6 +181,7 @@ void line(uint16_t *fb, float x0, float y0, float x1, float y1, uint16_t color, 
     const float ax = x0 + dx * t0, ay = y0 + dy * t0, bx = x0 + dx * t1, by = y0 + dy * t1;
     const int steps = int(std::max(fabsf(bx - ax), fabsf(by - ay))) + 1;
     const float sx = (bx - ax) / float(steps), sy = (by - ay) / float(steps);
+    LAMPWORK_COUNT((++stats.lines, stats.line_px += uint32_t(steps + 1)));
     float x = ax + 0.5f, y = ay + 0.5f;
     for (int i = 0; i <= steps; ++i, x += sx, y += sy) {
         const int ix = int(x), iy = int(y);
@@ -196,6 +206,7 @@ void glow(uint16_t *fb, float cx, float cy, float r, uint16_t color, float core,
     const int x1 = std::max(0, int(cx - std::min(r, rv))), x2 = std::min(W - 1, int(cx + std::min(r, rv)));
     const int y1 = std::max(0, int(cy - std::min(r, rv))), y2 = std::min(H - 1, int(cy + std::min(r, rv)));
     const float inv = 1.0f / (r * r), c2 = core * core;
+    LAMPWORK_COUNT((++stats.glows, stats.glow_px += uint32_t(std::max(0, x2 - x1 + 1) * std::max(0, y2 - y1 + 1))));
     for (int y = y1; y <= y2; ++y) {
         const float dy = float(y) + 0.5f - cy;
         for (int x = x1; x <= x2; ++x) {

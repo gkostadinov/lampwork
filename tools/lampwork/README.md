@@ -44,6 +44,15 @@ A game can say what its HUD doesn't show through `Game::inspect()`, a line of `k
 mode=climb`): a run records it with each capture and at the end, prints it under each picture on the contact sheet and
 in its summary, and a scenario's expectations test it (`{"at": "2s", "inspect": "speed", "op": ">", "value": 3}`).
 
+A run also counts what each frame drew (the engine's draw counters, `lampwork::Stats`: polygons, pixels and rows by
+how they were filled) and estimates from them each frame's time on a board: report.json's `draw` has each counter's
+p50, p95 and max, `board_ms` and what weighs most, the summary its p95, and `lampwork check`'s `board_budget` warns
+(never fails) when a run's p95 is over the board's 33 ms, naming the frames and what to draw less of. A scenario can
+hold a game to it: `{"report": "draw.board_ms.p95", "op": "<", "value": 30}`. The estimate is about 18.3 us for each
+polygon, line, glow or puff and 0.041 us a pixel, fitted to Ridgeback's frames as an ESP32-S31 board (the
+ESP-Mosaico) drew them: within 8 ms of those, a guide for a game like it and not a measurement. To measure, run a
+game on a chip: `examples/esp32/bench` times its scenes there.
+
 A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands
 as `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the
 project's `.gitignore`) holds the checkout's absolute path. Two builds of a project never share a build folder: the

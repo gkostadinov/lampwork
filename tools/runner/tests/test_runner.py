@@ -213,6 +213,40 @@ class Smoke(unittest.TestCase):
                 self.assertEqual(a[phase][part]["count"], 0, (phase, part))
         self.assertEqual(r["warnings"], [])
 
+    def test_draw_counters_and_board_estimate(self) -> None:
+        d = self.report["draw"]
+        self.assertTrue(d["counted"])
+        names = [
+            "polys", "poly_px", "tints", "tint_px", "rows", "glows", "glow_px", "lines", "line_px", "puffs",
+            "puff_px", "sky_px", "outline_px", "meshes", "verts", "views", "items",
+        ]
+        self.assertEqual(list(d["counters"]), names)
+        c = {k: v for k, v in d["counters"].items()}
+        for k, v in c.items():
+            self.assertLessEqual(v["p50"], v["p95"], k)
+            self.assertLessEqual(v["p95"], v["max"], k)
+        self.assertEqual(c["sky_px"]["max"], W * H)  # (the sky fills the frame, then the ground goes over it)
+        self.assertGreater(c["polys"]["p50"], 300)  # (the ground's triangles, two a cell)
+        self.assertEqual(c["tints"]["max"], 1)  # (the box's shadow)
+        self.assertGreater(c["glows"]["max"], 0)  # (the gems')
+        self.assertGreater(c["puffs"]["max"], 0)  # (the sky's clouds)
+        self.assertGreaterEqual(c["rows"]["p50"], H // 2)
+        self.assertEqual((c["lines"]["max"], c["outline_px"]["max"], c["items"]["max"]), (0, 0, 0))
+        self.assertGreater(c["views"]["p50"], 0)
+        ms, b = d["board_ms"], d["board"]
+        self.assertLessEqual(ms["p50"], ms["p95"])
+        self.assertLessEqual(ms["p95"], ms["max"])
+        self.assertEqual((b["budget_ms"], b["us_per_draw"], b["us_per_pixel"]), (33, 18.3, 0.041))
+        # (a frame's estimate is its counters weighed: the typical frame's near the typical counters')
+        draws = sum(c[k]["p50"] for k in ("polys", "tints", "lines", "glows", "puffs"))
+        pixels = sum(c[k]["p50"] for k in ("poly_px", "tint_px", "line_px", "glow_px", "puff_px", "sky_px"))
+        self.assertAlmostEqual(ms["p50"], (draws * 18.3 + pixels * 0.041) / 1000, delta=1.0)
+        self.assertEqual((b["over"], b["over_ranges"]), (0, []))
+        self.assertTrue(0 <= b["worst_frame"] < 180)
+        self.assertEqual((b["dominant"]["kind"], b["dominant"]["counters"]), ("fill_poly", "polys, poly_px"))
+        self.assertGreater(b["dominant"]["share"], 0.5)
+        self.assertIn("examples/esp32/bench", b["note"])
+
     def test_save_and_roundtrip(self) -> None:
         r = self.report
         self.assertEqual(r["saves"], [{"frame": 90, "size": 8, "file": "save-00090.bin"}])
@@ -271,6 +305,17 @@ class Runs(unittest.TestCase):
         self.assertEqual(r["captures"][-1]["frame"], 10)
         self.assertTrue(r["captures"][-1]["end"])
         self.assertTrue(r["captures"][-1]["over"])
+
+    def test_frames_over_the_board_budget(self) -> None:
+        proc, out = play("heavy", "frames 3s\ndebug 30 4 2\ndebug 60 4 0\ndebug 80 4 3\n")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout, r"board estimate p95 \d+\.\d ms of 33")
+        b = json.loads((out / "report.json").read_text(encoding="utf-8"))["draw"]["board"]
+        self.assertEqual(b["over"], 40)  # (the ground drawn three times from frame 30, four times from 80)
+        self.assertEqual(b["over_ranges"], [[30, 59], [80, 89]])
+        self.assertTrue(80 <= b["worst_frame"] <= 89)
+        self.assertEqual(b["dominant"]["kind"], "fill_poly")
+        self.assertGreater(b["dominant"]["ms"], 33)
 
     def test_stop_never_plays_on(self) -> None:
         r, _ = played(self, "never", "frames 2s\nstop never\ndebug 10 2 0\n")
