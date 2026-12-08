@@ -236,6 +236,11 @@ esp_err_t save(const char *key, const void *data, size_t len, size_t keep_free =
 // but the store worker's own callbacks.
 esp_err_t load(const char *key, void *out, size_t capacity, size_t *len);
 
+// How many frames the game task has handed to the panel's sender since start() (with the null board too: they are
+// sent nowhere). 0 until the first is drawn; a still frame kept on the panel isn't counted again. For whatever waits
+// on the game having drawn (an installer's health check). Any task.
+uint32_t frames_shown();
+
 // The latest profile line (Kconfig's period, 10 s unless changed): frame rate, the game's own sections, per-core
 // idle and the busiest tasks, the panel's send and wait, the mixer's worst block, the least free internal RAM and
 // PSRAM, the chip's temperature. Copied into out (NUL-terminated); returns its length (0: none yet). Any task.

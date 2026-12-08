@@ -327,6 +327,9 @@ can sustain. The task still rests 1 ms every 100 ms, so the lower tasks on its c
 (`Config::heat`) for that too, or a warm chip caps the rate at 20. `examples/esp32/bench` is built on these: fixed
 scenes, timed this way, one JSON line each.
 
+`frames_shown()` counts the frames handed to the sender since `start()`, from any task. It is for whatever waits on
+the game having drawn, such as the ESP-Mosaico installer's health check (`boards/lampwork_mosaico_iris`).
+
 ## The boot self-check
 
 - The frame is checked against the panel before anything is allocated.

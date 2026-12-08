@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <atomic>
 #include <new>
 
 #include "esp_heap_caps.h"
@@ -61,6 +62,8 @@ struct {
     HudPainter painter;       // the default HUD (the game task's: its layout is read there, by the hit tests)
     uint16_t *clean = nullptr;  // a still frame as the game (and on_frame) drew it, under the HUD (PSRAM; null: none)
 } R;
+
+std::atomic<uint32_t> shown_count{0};  // frames_shown(): the game task counts, any task reads
 
 // What the default HUD draws from a Hud and a Menu, as one number (FNV-1a): a still frame's HUD is drawn again only
 // when it changes. It holds every field the HUD draws, and those it may draw later (the buttons' icons, the cargo,
@@ -303,6 +306,7 @@ void game_task(void *)
         if (frame) {
             const present::Shown shown = present::show(game.transposed());
             times.wait_us = shown.wait_us, times.send_us = shown.send_us, times.sent = true;
+            shown_count.fetch_add(1, std::memory_order_relaxed);
         }
         ++frames;
         update_heat(heat, now);
@@ -368,6 +372,11 @@ BaseType_t spawn(TaskFunction_t fn, const char *name, uint32_t stack, void *arg,
 #else
     return xTaskCreatePinnedToCore(fn, name, stack, arg, UBaseType_t(priority), out, on);
 #endif
+}
+
+uint32_t frames_shown()
+{
+    return shown_count.load(std::memory_order_relaxed);
 }
 
 void *psram_alloc(size_t bytes, size_t align)
