@@ -55,11 +55,11 @@ int scale();
 namespace audio {
 bool started();
 TaskHandle_t task();  // the speaker worker (null: none)
-// The game's sounds this step: up to two effects by weight, and an animal's call (game task).
-void play(uint32_t events, const Hud &hud);
-// What sounds on, from the game's HUD (game task): it lapses 0.3 s after the last call.
-void set_state(const Hud &hud);
-uint32_t take_worst_us();  // the longest mix of a block since the last take
+// A turn's sound (game task): the step's events, the game's HUD and its menu through the SoundPolicy (cued effects
+// and calls, the state of what sounds on), waking the worker when something is to be heard; dt: seconds since the
+// last call. Nothing without a speaker.
+void update(uint32_t events, const Hud &hud, const Menu *menu, float dt);
+uint32_t take_worst_us();  // the longest block (the policy's apply() and the mix) since the last take
 }  // namespace audio
 
 namespace input {

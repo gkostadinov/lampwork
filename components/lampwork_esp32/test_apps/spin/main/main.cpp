@@ -64,10 +64,12 @@ extern "C" void app_main(void)
     config.button_at = button_at;
     config.on_input = on_input;
     config.on_frame = on_frame;
+    lampwork::esp32::sound().play(lampwork::SND_START);  // (a run starts: before start(), the game task isn't running yet)
     const esp_err_t err = lampwork::esp32::start(*game, board, config);
     ESP_LOGI(TAG, "%s: %s", saved_game ? "resumed" : "a new run", esp_err_to_name(err));
     if (err == ESP_OK) {  // the rest of the API, harmless on a null board: no speaker, panel or IMU to change
         lampwork::esp32::set_volume(30);
+        lampwork::esp32::set_sound_mode(lampwork::SOUND_PLAY);
         lampwork::esp32::brightness(80);
         lampwork::esp32::level_tilt();
         char line[64];

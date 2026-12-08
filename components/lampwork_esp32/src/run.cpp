@@ -149,8 +149,7 @@ void game_task(void *)
         game.hud(&hud);
         const bool changed = c.on_frame && c.on_frame(c.ctx, game, frame, hud, events);
         map = hud.map;
-        audio::play(events, hud);
-        audio::set_state(hud);
+        audio::update(events, hud, game.menu(), dt);
         if ((events & EV_SAVE) && R.save) {
             const int n = game.save(R.save, int(c.save_capacity));
             if (n > 0) {

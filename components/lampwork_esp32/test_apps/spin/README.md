@@ -2,9 +2,9 @@
 
 The smallest app on the runtime: a sky over hills and a box turning in front of it, with a score, a Save button
 and a save. It runs on a null board (no panel, speaker, touch panel or IMU), so frames are drawn but not sent. It
-sets the app hooks (`button_at`, `on_input`, `on_frame`), calls `start_audio()` and the store directly
-(`store_start`, `load`, `save`), and calls the rest of the API once after `start()` (`set_volume`, `brightness`,
-`level_tilt`, `profile_line`), all harmless on a null board. So every function is compiled and linked. The row hooks (`row_shade`, `row_hook`) and
+sets the app hooks (`button_at`, `on_input`, `on_frame`), calls `start_audio()`, the store (`store_start`, `load`,
+`save`) and the sound policy (`sound()`) directly, and calls the rest of the API once after `start()` (`set_volume`,
+`set_sound_mode`, `brightness`, `level_tilt`, `profile_line`), all harmless on a null board. So every function is compiled and linked. The row hooks (`row_shade`, `row_hook`) and
 `swap565` are a panel's and aren't exercised here. CI and anyone changing the runtime can build it for a chip
 without a board package.
 

@@ -2,12 +2,14 @@
 // The Lampwork ESP32 runtime: runs one lampwork::Game on an ESP32 at a steady frame rate. A board glue component
 // describes the hardware (lampwork_esp32_board.h); start() brings everything up in the order internal RAM wants and
 // starts the game task, which from then on reads the input, steps and draws the game, sends its frame to the panel
-// and its sound to the speaker, saves its progress and logs a profile line.
+// and its sound to the speaker, saves its progress and logs a profile line. The sound (lampwork_sound.h's
+// SoundPolicy) is the one every Lampwork host shares, so a game sounds on a board as it does on the desktop.
 //
 // Tasks (cores and priorities from Kconfig, "Lampwork ESP32 runtime"):
 // - the game task (lw_game: core 1, priority 3, 24 KB stack in PSRAM): Game::step(), render() and the app's hooks;
 // - the panel's sender (lw_send: core 0, priority 8, 4 KB internal stack): the frame out in DMA chunks;
-// - the speaker worker (lw_audio: core 0, priority 9, 4 KB internal stack): the engine's mixer, 128 samples a block;
+// - the speaker worker (lw_audio: core 0, priority 9, 4 KB internal stack): the sound policy's audio side and the
+//   engine's mixer, 128 samples a block;
 // - the input reader (lw_input: core 0, priority 6, 4 KB stack in PSRAM): touch and IMU, 100 times a second;
 // - the store worker (lw_store: priority 2, 4 KB internal stack): every NVS read and write (flash may be written
 //   only from a task whose stack is in internal RAM);
@@ -17,10 +19,10 @@
 // Memory: the frame is lampwork::W x lampwork::H RGB565 (115,200 bytes at 240 x 240). Two of them are in PSRAM;
 // the game draws into a third in internal RAM when the frame plus Config::internal_reserve is free there as one
 // block after everything else has started (claimed last), else straight into the PSRAM ones. The DMA chunks, the
-// mixer and the internal stacks above come out of internal RAM, the rest out of PSRAM. On targets without PSRAM
-// everything is internal. Set CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0 so the game's own allocations go to PSRAM. The
-// stacks "in PSRAM" need CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM (on by default but on the classic ESP32): without
-// it they take internal RAM (about 31 KB), and the log says so.
+// mixer, the sound policy and the internal stacks above come out of internal RAM, the rest out of PSRAM. On targets
+// without PSRAM everything is internal. Set CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0 so the game's own allocations go
+// to PSRAM. The stacks "in PSRAM" need CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM (on by default but on the classic
+// ESP32): without it they take internal RAM (about 31 KB), and the log says so.
 //
 // Start order: call your board's speaker set-up and start_audio() first (its DMA buffers and task need internal
 // RAM, which Wi-Fi, Bluetooth and the internal frame take a lot of), then start the radios, then start().
@@ -32,6 +34,7 @@
 #include "esp_err.h"
 #include "lampwork.h"
 #include "lampwork_esp32_board.h"
+#include "lampwork_sound.h"
 #include "sdkconfig.h"
 
 namespace lampwork::esp32 {
@@ -96,6 +99,9 @@ struct Config {
     bool tilt_flip = false;  // the board's top tilted away from the player is forward, not back towards them
 
     // ---- Sound and saves -----------------------------------------------------------------------------------------
+    // The sound is the default every Lampwork host shares (lampwork::SoundPolicy, lampwork_sound.h): each step's
+    // events and the game's HUD as the mixer's effects, calls and state (the README's "Sound"); sound() and
+    // set_sound_mode() for the player's settings, the app's own effects and pauses.
     int volume = 30;  // 0..100 (0: silent), if start() starts the speaker; set_volume() later
     const char *nvs_namespace = "lampwork";  // the app's NVS namespace (at most 15 characters; kept, not copied)
     // On EV_SAVE the game's blob (Game::save(), up to save_capacity bytes) is saved under this key (null: the app
@@ -128,7 +134,8 @@ struct Config {
 // The speaker worker and its mixer (lampwork::Mixer), started ahead of everything else so its DMA buffers and its
 // 4 KB stack come out of internal RAM before the radios take it. The board's speaker callbacks must be set; the rest
 // of the board may come later (start() keeps the speaker as started here). volume 0..100. Once, from app_main.
-// Memory: ~2 KB static internal RAM for the mixer and its blocks, the 4 KB stack. ESP_ERR_NOT_SUPPORTED: no speaker.
+// Memory: ~2 KB static internal RAM for the mixer and its blocks and ~0.7 KB for the sound policy, the 4 KB stack.
+// ESP_ERR_NOT_SUPPORTED: no speaker.
 esp_err_t start_audio(const Board &board, int volume);
 
 // Brings the runtime up and starts the game task: the deferred log, the speaker (unless started), the store, the
@@ -143,8 +150,16 @@ esp_err_t start_audio(const Board &board, int volume);
 // the chip. The store and the speaker failing are not failures: the game then runs unsaved or silent (logged).
 esp_err_t start(Game &game, const Board &board, const Config &config);
 
-// The speaker's volume, 0..100 (0: silent), in even steps of loudness, from its next 2.7 ms block. Any task.
+// The speaker's volume, 0..100 (0: silent, the speaker closed at once), in even steps of loudness
+// (lampwork::sound_level()), from the next frame. Any task.
 void set_volume(int volume);
+// The game's sound policy, the game task's side (lampwork_sound.h): the player's settings (SoundSettings::sound and
+// music; its level is set_volume()'s), the app's own effects and calls (play(): SND_START as a run starts; call())
+// and state(). On the game task only (the app's hooks), or before start(); never apply(): the speaker worker's.
+SoundPolicy &sound();
+// What the app is doing with the game, which shapes what is heard (SOUND_PLAY at first; SOUND_PAUSED, SOUND_TITLE,
+// SOUND_OFF: lampwork_sound.h), from the next frame. Any task.
+void set_sound_mode(SoundMode mode);
 // The panel's brightness, 0..100, through Board::set_brightness once the frame going out has been sent (waits up to
 // 250 ms, else skipped). After start() (before it, set it through the board's glue, as its Options::brightness: a
 // call here is ignored, with a warning). Any task but the sender.

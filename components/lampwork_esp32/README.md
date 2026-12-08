@@ -10,6 +10,9 @@ rate, and it does not depend on any one board. It does the following:
 - saves the game's progress to NVS;
 - prints a profile line.
 
+The sound is the one every Lampwork host shares, the engine's `lampwork::SoundPolicy` (`lampwork_sound.h`): a game
+sounds on a board as it does on the desktop.
+
 A small glue component describes the board in a `lampwork::esp32::Board` (`lampwork_esp32_board.h`). It brings up
 the panel, speaker, touch panel and IMU through the board's BSP, and fills in handles and callbacks. A `Board` left
 as constructed is a null board: frames are drawn but not sent, and nothing is heard or read. It builds and runs on
@@ -80,7 +83,7 @@ speaker are not failures: without them the game runs unsaved or silent, and the 
 |---|---|---|---|---|
 | `lw_game` | 1 | 3 | 24 KB, PSRAM | `Game::step()`, `render()`, the app's hooks, pacing, heat, profile |
 | `lw_send` | 0 | 8 | 4 KB, internal | the frame out in DMA chunks; `row_shade` and `row_hook` |
-| `lw_audio` | 0 | 9 | 4 KB, internal | the mixer, 128 samples a block (2.7 ms at 48 kHz); the speaker callbacks |
+| `lw_audio` | 0 | 9 | 4 KB, internal | the sound policy's `apply()` and the mixer, 128 samples a block (2.7 ms at 48 kHz); the speaker callbacks |
 | `lw_input` | 0 | 6 | 4 KB, PSRAM | touch and IMU, 100 times a second; `read_touch`, `read_motion` |
 | `lw_store` | any | 2 | 4 KB, internal | every NVS read and write; `SaveDone` callbacks |
 | `lw_log` | any | 1 | 3 KB, PSRAM | prints the game's and the speaker's log lines |
@@ -92,7 +95,9 @@ The cores and priorities are in Kconfig. On a single-core chip, everything runs 
   go to the store worker as copies. The app's hooks (`button_at`, `on_input`, `on_frame`) run on it, inside its
   frame time: keep them short, never write flash from them (call `save()`), and never hand a stack buffer to DMA.
 - **The speaker worker** runs above the sender on the same core. A mixed block is short, but a sender blending
-  every chunk (a card over the whole screen) runs long enough to starve a lower task.
+  every chunk (a card over the whole screen) runs long enough to starve a lower task. It and the game task share
+  the sound policy without waiting for each other: cues go through a ring, the state through a triple buffer
+  (`lampwork_sound.h`).
 - **The sender** waits for the panel's TE edge, then writes behind the scan, top to bottom. Keep the panel at its
   native rotation: a mirrored or swapped scan tears. A wrong TE pin is noticed after three missed edges, and frames
   then go out unsynchronised.
@@ -113,8 +118,8 @@ The frame is `lampwork::W` x `lampwork::H` RGB565: 115,200 bytes at 240 x 240.
   (`drawn in internal RAM` or `drawn in PSRAM`).
 - **The DMA chunks:** two in internal RAM, each the frame's width on the panel x `Board::chunk_rows` rows. At 2x on
   a 480-pixel panel with 16 rows, that is 15 KB each.
-- **Internal RAM** also holds the mixer and its blocks (about 2 KB) and the internal stacks in the table above.
-  Everything else is in PSRAM.
+- **Internal RAM** also holds the mixer and its blocks (about 2 KB), the sound policy (652 bytes) and the internal
+  stacks in the table above. Everything else is in PSRAM.
 
 On a target without PSRAM, everything is in internal RAM. Set `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0` so that the
 game's own allocations go to PSRAM.
@@ -204,30 +209,30 @@ Taps are mapped like this:
 
 ## Sound
 
-The speaker worker plays the engine's mixer (`lampwork::Mixer`, `lampwork_audio.h`). After `Config::on_frame`, the
-game task hands it the step's sounds:
+The speaker worker plays the engine's mixer (`lampwork::Mixer`, `lampwork_audio.h`) through the default sound
+policy every Lampwork host shares (`lampwork::SoundPolicy`, `lampwork_sound.h`), so a game sounds on a board as it
+does on the desktop. Each turn, after `Config::on_frame`, the game task hands the policy the step's events, the
+game's HUD and its menu (`update()`); before each block the worker lets it play its cues and set the mixer
+(`apply()`). Neither waits for the other.
 
-- **Effects, from the step's events.** The events with a sound are the mixer's effects bit for bit (`EV_PICKUP` to
-  `EV_BEHIND`; `EV_SAVE` is never heard). At most two are played a step, the weightiest first, in the mixer's own
-  order: `EV_OVER`, `EV_WRECK`, `EV_HIT`, `EV_FANFARE`, `EV_THUD`, `EV_SHIMMER`, `EV_CRANK`, `EV_SPLASH`,
-  `EV_CLUNK`, `EV_THUNDER`, `EV_DISCOVER`, `EV_LEVEL`, `EV_WARN`, `EV_RADIO`, `EV_RUMBLE`, `EV_STAR`, `EV_POWER`,
-  `EV_AHEAD`, `EV_BEHIND`, `EV_PICKUP`.
-- **The specific event over the plain one.** The engine raises some events together with a plainer one, for apps
-  that know only that (`lampwork.h`). Only the specific one is heard:
-  - with `EV_SHIMMER`, `EV_FANFARE` or `EV_DISCOVER`: not `EV_LEVEL` or `EV_PICKUP`;
-  - with `EV_RUMBLE`: not `EV_THUNDER`;
-  - with `EV_STAR` or `EV_RADIO`: not `EV_POWER`;
-  - with `EV_WRECK`: not `EV_HIT`;
-  - with `EV_AHEAD` or `EV_BEHIND`: not `EV_PICKUP`.
+- **Effects, from the step's events:** each `EV_*` with a sound is its effect, at most two a step, the weightiest
+  first. The specific event is heard in place of the plain one the engine raises with it (`EV_SHIMMER` over
+  `EV_LEVEL`, `EV_WRECK` over `EV_HIT`, and so on); `EV_SAVE` is never heard.
 - **An animal's call:** with `EV_CALL`, `Hud::call` at `Hud::call_level`.
-- **What sounds on,** from the HUD each step (it lapses 0.3 s after the game last says it): the engine (`Hud::engine`
-  from 0, with `engine_load`, `engine_whine`, `engine_slip`, `engine_miss` and `engine_kind`), the ambient bed
-  (`ambient_wind`, `ambient_rain`, `ambient_birds`, `ambient_crickets`, `ambient_falls`, `ambient_land`), and
-  `crunch`, `ground`, `wade`, `reel`, `strain`, `hiss`, `pump`, `music`, `key` and `pulse`.
+- **What sounds on,** from the HUD: the engine, the land's bed, the tyres, the water, the winch, the music and a
+  run's pulse. It lapses to silence 0.3 s after the game task last handed it over.
+- **Under a menu or the map** (or with `set_sound_mode(lampwork::SOUND_PAUSED)`), the engine settles to an idle and
+  the land is softer. `SOUND_TITLE` and `SOUND_OFF` are there too.
 
-To change what is heard, edit the step in `Config::on_frame`, which runs first. Clear an event's bit to mute it
-(`events &= ~lampwork::EV_HIT`), or clear it and set another's to play that effect instead. Zero a HUD field (or set
-`Hud::engine` below 0) to silence what it drives. `set_volume(0)` silences everything and closes the speaker.
+The rules in full are in `lampwork_sound.h`. To change what is heard, edit the step in `Config::on_frame`, which runs
+first: clear an event's bit to mute it (`events &= ~lampwork::EV_HIT`), or clear it and set another's to play that
+effect instead. Zero a HUD field (or set `Hud::engine` below 0) to silence what it drives. `sound()` is the policy's
+game-task side, for the app's hooks: the player's settings (`settings.sound`, `settings.music`) and the app's own
+effects (`play(lampwork::SND_START)` as a run starts). The level is `set_volume()`'s: `set_volume(0)` silences
+everything and closes the speaker at once.
+
+The speaker opens when something is to be heard and closes after about 0.6 s of quiet, through the board's
+`audio_open` and `audio_close`.
 
 ## Saves
 
