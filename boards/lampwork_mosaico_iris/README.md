@@ -176,6 +176,14 @@ Call it after `start_audio()`, because Wi-Fi takes a lot of internal RAM, and be
 that Wi-Fi has its internal RAM before the runtime looks for room for its internal frame. An app that brings up its own Wi-Fi doesn't need
 it: ESP-Iris listens on any network interface the app creates. The install then doesn't wait for that network.
 
+## The log
+
+ESP-Iris keeps the app's log lines in its ring (16 KB, in PSRAM) until a console link reads them: USB, or its
+control link over Wi-Fi, never its data link. When the ring is full it drops the oldest lines and says how many:
+`ESP-Iris: log buffer overflow; N bytes lost`. When a console link over Wi-Fi ends, the lines still waiting are
+thrown away, uncounted; over USB they are kept for the next. A line the host must get, such as a result, is best
+printed again from time to time (the bench prints its lines again every 30 s).
+
 ## The screen
 
 `start()` registers the display with ESP-Iris, so that the installer's screenshots and its screen mirror (the

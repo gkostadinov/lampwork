@@ -148,12 +148,17 @@ switching the board on.
 
 On the ESP32-S3-BOX-3, `idf.py flash monitor` writes it and opens its console.
 
-Run once so far, on one ESP-Mosaico, built for the board's installer: installed from Vibe Mode, accepted 7.6 s after
-it started, and taken back to Vibe Mode by the installer's call over Wi-Fi. None of its lines reached the host in the
-150 s the log was watched: the log ended with the acceptance. The likeliest cause is the log's own: the games' run,
-read the same way, lost its lines from about 5 s to 60 s too, and the bench prints nothing after its last line
-(about 40 s in). The bench now says as each scene begins and ends, which a stall would show, and prints the lines
-again every 30 s. That build is not yet run, nor a build without the installer, nor the bench headless.
+Run once so far, on one ESP-Mosaico, built for the board's installer: installed from Vibe Mode, accepted 7.6 s after it
+started, and taken back to Vibe Mode by the installer's call over Wi-Fi. None of its lines reached the host in the 150 s
+the log was watched: the log ended with the acceptance. Why isn't known yet. It wasn't ESP-Iris's log ring filling up
+alone: that drops the oldest lines and says how many, and the bench printed little after the acceptance, so its lines
+would have been the newest there. ESP-Iris passes its log on only over a console link (USB, or its control link over
+Wi-Fi), never over its data link, and when a console link over Wi-Fi ends it throws away the lines still waiting,
+uncounted (`boards/lampwork_mosaico_iris/README.md`, "The log"). So no console read the log after the acceptance (the
+board was reachable over Wi-Fi only that day), or one over Wi-Fi ended with the lines waiting, or the bench stalled. The
+games' run, read the same way, missed its lines from about 5 s to 60 s too. The bench now says as each scene begins and
+ends, which tells a stall from a loss, and prints the lines again every 30 s, which a console that comes later still
+gets. That build is not yet run, nor a build without the installer, nor the bench headless.
 
 ## Reading a line
 
