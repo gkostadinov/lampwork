@@ -97,7 +97,8 @@ struct Look {
 uint64_t look_of(const Hud &h, const Menu *m)
 {
     Look k;
-    k.add(h.score), k.add(h.lifetime), k.add(h.stage), k.add(h.night), k.add(h.quiet), k.add(h.scan), k.add(h.cargo), k.add(h.tip);
+    k.add(h.score), k.add(h.lifetime), k.add(h.no_score), k.add(h.stage), k.add(h.night), k.add(h.quiet), k.add(h.scan);
+    k.add(h.cargo), k.add(h.tip);
     k.add(h.meter), k.add(h.meter_color), k.text(h.meter_name, 64);
     k.add(h.meter2), k.add(h.meter2_color), k.text(h.meter2_name, 64);
     k.text(h.line, sizeof h.line);
