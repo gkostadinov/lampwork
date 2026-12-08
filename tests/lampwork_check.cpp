@@ -48,6 +48,15 @@ void *allocate(std::size_t n)
     }
     return malloc(n ? n : 1);
 }
+// Out of line for GCC: inlined into the library's containers, the delete operators' free() looked to it like the wrong
+// partner for operator new (-Wmismatched-new-delete, an error in this build), though these operators are the pair.
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline))
+#endif
+void release(void *p) noexcept
+{
+    free(p);
+}
 }  // namespace
 
 void *operator new (std::size_t n)
@@ -75,27 +84,27 @@ void *operator new[](std::size_t n, const std::nothrow_t &) noexcept
 }
 void operator delete (void *p) noexcept
 {
-    free(p);
+    release(p);
 }
 void operator delete[](void *p) noexcept
 {
-    free(p);
+    release(p);
 }
 void operator delete (void *p, std::size_t) noexcept
 {
-    free(p);
+    release(p);
 }
 void operator delete[](void *p, std::size_t) noexcept
 {
-    free(p);
+    release(p);
 }
 void operator delete (void *p, const std::nothrow_t &) noexcept
 {
-    free(p);
+    release(p);
 }
 void operator delete[](void *p, const std::nothrow_t &) noexcept
 {
-    free(p);
+    release(p);
 }
 
 namespace {
