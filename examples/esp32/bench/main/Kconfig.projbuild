@@ -15,4 +15,15 @@ menu "Lampwork bench"
             the CPU's work alone, which any chip can measure. A target with no board here (the ESP32-P4, say) is
             always headless.
 
+    config LAMPWORK_EXAMPLE_MOSAICO_IRIS
+        bool "Installed by the ESP-Mosaico's own installer (ESP-Iris)"
+        depends on IDF_TARGET_ESP32S31
+        default n
+        help
+            Builds the bench with boards/lampwork_mosaico_iris, so that the board's installer (Vibe Mode's
+            ESP-Iris: mosaico.py iris app-update) puts it on the board over USB or Wi-Fi, and joins Vibe Mode's
+            Wi-Fi network; each line says so ("iris"). Headless too. Turn it on with the sdkconfig.mosaico_iris
+            overlay (README.md), which brings the settings the installer needs too: on here alone, the build
+            stops and names what is missing.
+
 endmenu

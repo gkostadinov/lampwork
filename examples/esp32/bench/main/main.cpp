@@ -27,6 +27,9 @@
 #include "lampwork_terrain.h"
 #include "scenes.h"
 #include "sdkconfig.h"
+#ifdef CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS
+#include "lampwork_mosaico_iris.h"
+#endif
 #if !defined(CONFIG_LAMPWORK_BENCH_HEADLESS) && CONFIG_IDF_TARGET_ESP32S31
 #include "lampwork_board_esp_mosaico.h"
 #elif !defined(CONFIG_LAMPWORK_BENCH_HEADLESS) && CONFIG_IDF_TARGET_ESP32S3
@@ -47,6 +50,7 @@ struct {
     bench::Bench game;
     // Said once, before start().
     const char *board = "";
+    const char *iris = "off";  // the board's installer: off, usb, or usb+wifi (on Vibe Mode's network: radios on)
     bool panel = false;  // frames go to a panel (headless: no wait or send to time)
     bool iram = false;   // the engine's hot code in IRAM
     unsigned cpu_mhz = 0;
@@ -84,10 +88,10 @@ struct Line {
 void opening(Line &line, int i)
 {
     const bench::Scene &s = bench::SCENES[i];
-    line.add("{\"bench\":\"lampwork\",\"format\":1,\"scene\":\"%s\",\"target\":\"%s\",\"board\":\"%s\",\"cpu_mhz\":%u,\"idf\":\"%s\","
-             "\"frame\":\"%dx%d\",\"seed\":%u,\"input\":\"%s\",\"demo\":%s,\"seconds\":%d",
-             s.example, CONFIG_IDF_TARGET, B.board, B.cpu_mhz, esp_get_idf_version(), lampwork::W, lampwork::H, unsigned(s.seed), s.input,
-             s.demo ? "true" : "false", s.seconds);
+    line.add("{\"bench\":\"lampwork\",\"format\":2,\"scene\":\"%s\",\"target\":\"%s\",\"board\":\"%s\",\"iris\":\"%s\",\"cpu_mhz\":%u,"
+             "\"idf\":\"%s\",\"frame\":\"%dx%d\",\"seed\":%u,\"input\":\"%s\",\"demo\":%s,\"seconds\":%d",
+             s.example, CONFIG_IDF_TARGET, B.board, B.iris, B.cpu_mhz, esp_get_idf_version(), lampwork::W, lampwork::H, unsigned(s.seed),
+             s.input, s.demo ? "true" : "false", s.seconds);
 }
 
 // A part's p50, p95 and the worst, in ms (nearest rank), or null when it wasn't timed.
@@ -220,6 +224,12 @@ bool hot_in_iram()
 
 extern "C" void app_main(void)
 {
+#ifdef CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS
+    // The board's installer before all else: a build that fails further on stays reachable to it.
+    namespace iris = lampwork::esp32::mosaico_iris;
+    const bool reachable = iris::start() == ESP_OK;
+    B.iris = reachable ? "usb" : "off";
+#endif
     lampwork::esp32::Board board;  // (left as constructed: the null board, headless)
     lampwork::esp32::Config config;
 #if !defined(CONFIG_LAMPWORK_BENCH_HEADLESS) && CONFIG_IDF_TARGET_ESP32S31
@@ -230,6 +240,11 @@ extern "C" void app_main(void)
     config.hud_style.corner = 0;
 #endif
     lampwork::esp32::start_audio(board, 30);  // (as a game does, first; a null board has no speaker)
+#ifdef CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS
+    if (reachable && iris::join_wifi() == ESP_OK) {  // (on Vibe Mode's network: the radio's cost is in the lines)
+        B.iris = "usb+wifi";
+    }
+#endif
     B.board = board.name, B.panel = board.panel != nullptr;
     B.iram = hot_in_iram();
     uint32_t hz = 0;
@@ -270,6 +285,11 @@ extern "C" void app_main(void)
         ESP_LOGE(TAG, "the runtime didn't start: %s", esp_err_to_name(err));
         return;
     }
+#ifdef CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS
+    if (reachable) {
+        ESP_ERROR_CHECK_WITHOUT_ABORT(iris::confirm());  // the install accepted once the scenes are drawing and settled
+    }
+#endif
     for (int k = 0; k < bench::SCENE_COUNT; ++k) {
         int i = 0;
         xQueueReceive(B.ready, &i, portMAX_DELAY);

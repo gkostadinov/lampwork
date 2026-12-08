@@ -16,6 +16,9 @@
 #else
 #error "no board glue for this target: the project's CMakeLists.txt lists the boards"
 #endif
+#ifdef CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS
+#include "lampwork_mosaico_iris.h"
+#endif
 
 namespace {
 const char *TAG = "games";
@@ -28,6 +31,12 @@ constexpr bool DEMO = false;
 
 extern "C" void app_main(void)
 {
+#ifdef CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS
+    // The board's installer before all else: a build that fails further on stays reachable to it. (Its failure is
+    // logged; the game runs all the same.)
+    namespace iris = lampwork::esp32::mosaico_iris;
+    iris::start();
+#endif
     // The board first, its speaker before anything else takes internal RAM, and the HUD kept off its glass's corners.
     lampwork::esp32::Board board;
     lampwork::esp32::Config config;
@@ -39,6 +48,9 @@ extern "C" void app_main(void)
     config.hud_style.corner = 0;  // (a square display)
 #endif
     lampwork::esp32::start_audio(board, CONFIG_LAMPWORK_GAMES_VOLUME);
+#ifdef CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS
+    iris::join_wifi();  // (Vibe Mode's network, after the speaker: none named, the installer comes over USB)
+#endif
 
     const lampwork_examples::Example *example = lampwork_examples::find(CONFIG_LAMPWORK_GAMES_EXAMPLE);
     if (!example) {
@@ -51,4 +63,7 @@ extern "C" void app_main(void)
     config.nvs_namespace = "lw_games";
     ESP_LOGI(TAG, "%s on %s: %s", example->name, board.name, example->about);
     ESP_ERROR_CHECK(lampwork::esp32::start(*game, board, config));
+#ifdef CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS
+    ESP_ERROR_CHECK_WITHOUT_ABORT(iris::confirm());  // the install accepted once the game is drawing and settled
+#endif
 }

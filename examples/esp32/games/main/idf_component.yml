@@ -24,3 +24,12 @@ dependencies:
     override_path: "../../../../boards/lampwork_board_esp_box_3"
     rules:
       - if: "target == esp32s3"
+  # The ESP-Mosaico's own installer (README.md), only when the example is built for it (sdkconfig.mosaico_iris). It
+  # brings ESP-Iris from the board's utilities repository, at the commit it pins. (The rules are taken in order: the
+  # option exists on esp32s31 only.)
+  gkostadinov/lampwork_mosaico_iris:
+    version: "0.1.*"
+    override_path: "../../../../boards/lampwork_mosaico_iris"
+    rules:
+      - if: "target == esp32s31"
+      - if: "$CONFIG{LAMPWORK_EXAMPLE_MOSAICO_IRIS} == True"

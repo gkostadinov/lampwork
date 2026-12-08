@@ -64,6 +64,10 @@ idf.py --preview -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.headless
 # Headless on any other chip, such as the ESP32-P4
 idf.py set-target esp32p4
 idf.py build
+
+# On the ESP-Mosaico, for the board's own installer (below)
+idf.py --preview -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.mosaico_iris" set-target esp32s31
+idf.py --preview build
 ```
 
 The settings come in this order:
@@ -72,6 +76,8 @@ The settings come in this order:
 2. The bench's own (`sdkconfig.defaults`): PSRAM, `malloc()` trying it first, code run from PSRAM (XIP), `-O2` and
    no profile line. On a chip with no board here, these are all the settings there are.
 3. The board's partition table (`sdkconfig.defaults.esp32s31`: the ESP-Mosaico's, from its glue).
+4. For the board's installer only: `boards/lampwork_mosaico_iris/sdkconfig.defaults` (added by `CMakeLists.txt` just
+   before the overlay), then `sdkconfig.mosaico_iris`.
 
 ESP-IDF 6.2 builds the ESP32-P4 for chip revision 3.1 and later, at 400 MHz. For an earlier P4, turn on
 `CONFIG_ESP32P4_SELECTS_REV_LESS_V3`; it then runs at 360 MHz.
@@ -80,9 +86,10 @@ Built with ESP-IDF 6.2 (the ldgen mapping check on, no warnings in Lampwork's so
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) | Internal RAM (DIRAM) used |
 |---|---|---|---|
-| esp32s31, on the ESP-Mosaico | 681,280 B | 4.7% | 151,320 B of 503,744 |
-| esp32s31, headless | 449,920 B | 3.1% | 133,231 B of 503,744 |
-| esp32p4, headless | 459,840 B | (a 1 MB app partition) | 140,112 B of 655,360 |
+| esp32s31, on the ESP-Mosaico | 681,328 B | 4.7% | 151,340 B of 503,744 |
+| esp32s31, on the ESP-Mosaico, for the board's installer | 1,462,128 B | 10.0% | 199,568 B of 503,744 |
+| esp32s31, headless | 449,952 B | 3.1% | 133,251 B of 503,744 |
+| esp32p4, headless | 459,872 B | (a 1 MB app partition) | 140,132 B of 655,360 |
 
 In each, the engine's hot code (`LAMPWORK_HOT_IN_IRAM`: `lampwork_common`, `lampwork_3d`, `lampwork_terrain`,
 `lampwork_sky`, `lampwork_audio`) is all in IRAM in the map file, about 40 KB of it.
@@ -90,8 +97,22 @@ In each, the engine's hot code (`LAMPWORK_HOT_IN_IRAM`: `lampwork_common`, `lamp
 ## Run
 
 Write the app to the board and open its console (`idf.py monitor`). On the ESP-Mosaico, the app goes in `main_app`
-(0x210000) and nothing else is written. The board's own tooling installs apps there and may expect more of an app,
-such as its recovery hooks: check the board's documentation first.
+(0x210000) and nothing else is written.
+
+On the ESP-Mosaico the board's own installer can put the bench there instead, over USB or Wi-Fi. Build it with the
+`sdkconfig.mosaico_iris` overlay (above), which turns on `LAMPWORK_EXAMPLE_MOSAICO_IRIS` and brings
+`boards/lampwork_mosaico_iris` with ESP-Iris, headless too. Build in the project's own `build` folder, then, from
+the board's esp-mosaico-vibe workspace:
+
+```sh
+python3 mosaico.py iris app-update --project <path to this folder> --skip-build --timeout 300
+python3 mosaico.py iris logs     # the lines, over USB
+```
+
+The bench accepts its install once the first scene is drawing (`boards/lampwork_mosaico_iris/README.md`), joins
+Vibe Mode's Wi-Fi network if one is set there, and says so in each line (`iris`). With Wi-Fi up, the radio's work
+is in the numbers: compare lines with the same `iris`. `python3 mosaico.py iris test enter-recovery` sends the board
+back to Vibe Mode.
 
 The bench has not been run on a chip yet.
 
@@ -100,8 +121,8 @@ The bench has not been run on a chip yet.
 A line for each scene, as soon as it ends:
 
 ```json
-{"bench":"lampwork","format":1,"scene":"drive","target":"esp32s31","board":"ESP-Mosaico","cpu_mhz":320,
- "idf":"v6.2","frame":"240x240","seed":1,"input":"weave","demo":false,"seconds":12,"frames":360,
+{"bench":"lampwork","format":2,"scene":"drive","target":"esp32s31","board":"ESP-Mosaico","iris":"off",
+ "cpu_mhz":320,"idf":"v6.2","frame":"240x240","seed":1,"input":"weave","demo":false,"seconds":12,"frames":360,
  "drawn":"internal","step_ms":{"p50":...,"p95":...,"max":...},"render_ms":{...},"hud_ms":{...},"wait_ms":{...},
  "send_ms":{...},"turn_ms":{...},"fps":...,"fps_cpu":...,"wall_s":...,"internal_min":...,"psram_min":...,
  "iram":true,"chip_c":...}
@@ -111,9 +132,10 @@ A line for each scene, as soon as it ends:
 
 | Field | What it is |
 |---|---|
-| `format` | the line's layout; a new field or a changed meaning raises it |
+| `format` | the line's layout; a new field or a changed meaning raises it (2: `iris` added) |
 | `scene`, `seed`, `input`, `demo`, `seconds`, `frames` | what ran: the scene, as in the table above, and the frames drawn |
 | `target`, `board`, `cpu_mhz`, `idf`, `frame` | where: the chip, the board (`null board` headless), the CPU's clock, ESP-IDF's version and the frame's size |
+| `iris` | the board's installer: `off` (not built for it, or ESP-Iris didn't start), `usb`, or `usb+wifi` (on Vibe Mode's Wi-Fi network, the radio running) |
 | `drawn` | where the game drew: `internal` (a frame in internal RAM, copied to PSRAM as it is shown) or `psram`. The runtime takes internal RAM only when there is room for it |
 | `step_ms` | `Game::step()`: the example's game logic |
 | `render_ms` | `Game::render()`: drawing the frame, the engine's work |
@@ -150,6 +172,6 @@ How to read them:
 
 ## Publishing numbers
 
-Quote the lines as the bench printed them, with their `target`, `board`, `cpu_mhz`, `idf` and `drawn`, from a build
+Quote the lines as the bench printed them, with their `target`, `board`, `iris`, `cpu_mhz`, `idf` and `drawn`, from a build
 of this project as it is here. Say which lines are headless. Don't quote `lampwork-play`'s desktop times or a game's
 profile line as a chip's numbers: they measure other things.

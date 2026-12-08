@@ -1,0 +1,5 @@
+# For the ESP-Mosaico's own installer (README.md, "Installing it with the board's installer"). CMakeLists.txt puts the
+# installer's settings (boards/lampwork_mosaico_iris/sdkconfig.defaults) just before this file.
+CONFIG_LAMPWORK_EXAMPLE_MOSAICO_IRIS=y
+# The app's name on USB, as the installer lists it ("ESP-Iris" in it is how the installer knows the board).
+CONFIG_ESP_IRIS_USB_PRODUCT="ESP-Iris Mosaico lampwork_games"
