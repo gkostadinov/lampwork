@@ -410,7 +410,11 @@ int play_main(int argc, char **argv, const GameInfo &info)
         fputs(KEYS, stdout);
         return 0;
     }
-    setvbuf(stdout, nullptr, _IOLBF, 0);
+#ifdef _WIN32
+    setvbuf(stdout, nullptr, _IONBF, 0);  // (Windows has no line buffering: _IOLBF is full buffering there)
+#else
+    setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
+#endif
     Player p(info, o);
     if (!p.open()) {
         return 1;

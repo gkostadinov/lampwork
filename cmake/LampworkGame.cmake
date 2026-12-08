@@ -6,7 +6,7 @@
 # One of the game's sources names it with LAMPWORK_GAME(Class, "<id>", "Title") (tools/runner/lampwork_game.h), with
 # the same id. TITLE, when given, is shown in place of the source's title. LIBRARIES are linked to both executables.
 # The game's sources are compiled once for both, with the compiler's warnings on (-Wall -Wextra), and as errors when
-# LAMPWORK_WERROR is on.
+# LAMPWORK_WERROR is on (Lampwork's own sources in them are warned about as errors only in Lampwork's own build).
 #
 # In Lampwork's own build this file is included by the top-level CMakeLists.txt. A game project elsewhere adds
 # Lampwork and then its game:
@@ -18,19 +18,27 @@ include_guard(GLOBAL)
 get_filename_component(_lampwork_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(LAMPWORK_ROOT_DIR "${_lampwork_root}" CACHE INTERNAL "Lampwork's source directory")
 
-option(LAMPWORK_WERROR "Treat compiler warnings as errors in the desktop tools and in games added with lampwork_add_game()"
+option(LAMPWORK_WERROR "Treat compiler warnings as errors in the sources of games added with lampwork_add_game()"
        ${LAMPWORK_BUILD_TOOLS})
 
-# The warnings the tools and games are built with (their own sources only: the engine has its own flags).
+# The warnings a target is built with (its own sources only: the engine has its own flags). A game's sources: errors
+# when LAMPWORK_WERROR is on. TOOLS, Lampwork's own (the runner, the player, a game's mains): errors only in Lampwork's
+# own build (LAMPWORK_BUILD_TOOLS), so another compiler's new warning in them never stops a game's build.
 function(lampwork_warnings target)
+    cmake_parse_arguments(PARSE_ARGV 1 WARN "TOOLS" "" "")
+    if(WARN_TOOLS)
+        set(werror ${LAMPWORK_BUILD_TOOLS})
+    else()
+        set(werror ${LAMPWORK_WERROR})
+    endif()
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4)
-        if(LAMPWORK_WERROR)
+        if(werror)
             target_compile_options(${target} PRIVATE /WX)
         endif()
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra)
-        if(LAMPWORK_WERROR)
+        if(werror)
             target_compile_options(${target} PRIVATE -Werror)
         endif()
     endif()
@@ -77,13 +85,13 @@ function(lampwork_add_game id)
 
     add_executable(${id}_run "${LAMPWORK_ROOT_DIR}/tools/runner/run_main.cpp" "${target_cpp}")
     target_link_libraries(${id}_run PRIVATE lampwork_game_${id})
-    lampwork_warnings(${id}_run)
+    lampwork_warnings(${id}_run TOOLS)
     set(targets lampwork_game_${id} ${id}_run)
 
     if(TARGET lampwork_player)
         add_executable(${id}_play "${LAMPWORK_ROOT_DIR}/tools/runner/play_main.cpp" "${target_cpp}")
         target_link_libraries(${id}_play PRIVATE lampwork_game_${id} lampwork_player)
-        lampwork_warnings(${id}_play)
+        lampwork_warnings(${id}_play TOOLS)
         list(APPEND targets ${id}_play)
     endif()
     set_target_properties(${targets} PROPERTIES CXX_EXTENSIONS OFF)

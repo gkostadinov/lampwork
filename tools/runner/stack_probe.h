@@ -32,7 +32,7 @@ public:
 
 private:
     struct State;
-    State *st_ = nullptr;
+    [[maybe_unused]] State *st_ = nullptr;  // (unused where there is no probe)
     size_t size_ = 0;
 };
 

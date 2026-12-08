@@ -164,7 +164,7 @@ class Smoke(unittest.TestCase):
                     self.assertEqual(pixel(panel, 2 * W, 2 * x, 2 * y), p)
                     self.assertEqual(pixel(panel, 2 * W, 2 * x + 1, 2 * y + 1), p)
         w, h, _ = read_png(self.out / self.report["sheet"])
-        self.assertEqual((w, h), (4 + 3 * (W + 4), 4 + 14 + 3 * (H + 13 + 4)))
+        self.assertEqual((w, h), (4 + 3 * (W + 4), 4 + 24 + 3 * (H + 13 + 4)))  # (a two-line header)
 
     def test_panel_differs_from_frame_by_the_hud(self) -> None:
         c = self.report["captures"][0]
@@ -297,6 +297,49 @@ class Runs(unittest.TestCase):
         self.assertEqual(step["rest"]["last"], 59)
         self.assertEqual(r["allocations"]["render"]["rest"]["count"], 0)
         self.assertIsNone(r["allocations"]["render"]["rest"]["last"])
+
+    def test_where_the_first_late_allocation_came_from(self) -> None:
+        r, _ = played(self, "alloc_where", "frames 2s\ndebug 0 3 8\n")
+        where = r["allocations"]["step"]["rest"].get("where", [])
+        if os.name != "posix":
+            return  # (call stacks come from execinfo.h, where there is one)
+        self.assertGreater(len(where), 2)
+        for frame in where:
+            self.assertTrue(frame["address"].startswith("0x"), frame)
+            self.assertIn("module", frame)
+        self.assertNotIn("where", r["allocations"]["render"]["rest"])  # (nothing allocated there)
+
+    def test_a_crash_says_where(self) -> None:
+        proc, _ = play("crash", "frames 3s\nhold 0 end y=1\ndebug 40 3 32\n")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("crash: SIGSEGV in step() at frame 40", proc.stderr)
+
+    def test_tallies_count_events_up_to_a_frame(self) -> None:
+        r, _ = played(self, "tally", SMOKE + "tally 1s 3s 179\n")
+        by = r["events"]["EV_PICKUP"]["by"]
+        self.assertEqual(sorted(by, key=int), ["30", "90", "179"])
+        self.assertLessEqual(by["30"], by["90"])
+        self.assertEqual(by["179"], r["events"]["EV_PICKUP"]["count"])
+        r, _ = played(self, "no_tally", "frames 1s\nhold 0 end y=1\n")
+        self.assertTrue(all("by" not in e for e in r["events"].values()))
+
+    def test_the_whole_seed_range(self) -> None:
+        r, _ = played(self, "seed_max", "seed 4294967295\nframes 2\n")
+        self.assertEqual(r["script"]["seed"], 4294967295)
+        proc, _ = play("seed_over", "seed 4294967296\nframes 2\n")
+        self.assertEqual(proc.returncode, 2)
+        proc, _ = play("seed_huge", "seed 99999999999999999999999\nframes 2\n")
+        self.assertEqual(proc.returncode, 2)
+
+    def test_a_hash_inside_a_path_isn_t_a_comment(self) -> None:
+        _, saved = played(self, "saved_hash", "frames 2s\ndebug 0 1 70\nsave 1s\n")
+        folder = WORK / "with#hash"
+        folder.mkdir(exist_ok=True)
+        blob = folder / "save.bin"
+        shutil.copy(saved / "save-00030.bin", blob)
+        r, _ = played(self, "loaded_hash", f"frames 1s\nload {blob}  # the save\ncapture 0\n")
+        self.assertEqual(r["script"]["load"]["file"], str(blob))
+        self.assertEqual(r["captures"][0]["hud"]["score"], 70)
 
     def test_dt(self) -> None:
         script = "seed 7\nframes 2s\nhold 0 end y=1\ncapture end\n"

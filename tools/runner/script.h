@@ -71,6 +71,7 @@ struct Script {
     std::vector<Hold> holds;
     std::vector<Once> once;
     std::string load;  // a save to start from (resume())
+    std::vector<int> tallies;  // frames after which the events counted so far are kept for the report
 };
 
 // Parses a script; false with *error ("line N: ...") when it isn't one.

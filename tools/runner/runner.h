@@ -35,18 +35,27 @@ int play_main(int argc, char **argv, const GameInfo &info);
 
 // Allocations made through operator new while counting is on. run_main.cpp replaces the global operator new and
 // delete to count here (and sets hooked); other executables count nothing. The runner counts during step() and
-// render() only. (malloc() called directly isn't seen.)
+// render() only. (malloc() called directly isn't seen.) With trace on, the next counted allocation keeps its call
+// stack in where (so the report can say which of the game's functions allocated).
 struct AllocCounter {
-    std::atomic<bool> on{false};
+    std::atomic<bool> on{false}, trace{false};
     std::atomic<uint64_t> count{0}, bytes{0};
     bool hooked = false;
+    void *where[24] = {};
+    int where_n = 0;
 };
 extern AllocCounter allocs;
+// The return addresses of the calls under this one, innermost first, at most capacity; 0 where the platform has
+// no backtrace() (execinfo.h).
+int call_stack(void **frames, int capacity);
 inline void count_alloc(size_t n)
 {
     if (allocs.on.load(std::memory_order_relaxed)) {
         allocs.count.fetch_add(1, std::memory_order_relaxed);
         allocs.bytes.fetch_add(n, std::memory_order_relaxed);
+        if (allocs.trace.load(std::memory_order_relaxed) && allocs.trace.exchange(false)) {
+            allocs.where_n = call_stack(allocs.where, 24);
+        }
     }
 }
 

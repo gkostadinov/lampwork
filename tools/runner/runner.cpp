@@ -3,18 +3,39 @@
 // and its HUD drawn as a board would, with no clock, so the same build and script give the same frames. Into the
 // output directory it writes:
 //   - report.json: the game, the script's settings, how the run went (frames, over() and when, ending(), score), HUD
-//     samples at each capture and at the end, events, taps and calls, step and render times, allocations in step()
-//     and render(), each capture's colours, and warnings;
+//     samples at each capture and at the end, events (and their tallies), taps and calls, step and render times,
+//     allocations in step() and render() (and where the first one after the first second came from), each capture's
+//     colours, and warnings;
 //   - frame-<f>.png (the frame as drawn) and panel-<f>.png (doubled, with the HUD) per capture, as the script's view
 //     asks;
 //   - sheet.png: the captures side by side, each labelled with its time in the engine's own font;
 //   - frames.txt: a 64-bit FNV-1a hash of each frame as drawn (before the HUD), one a line, in frame order;
 //   - save-<f>.bin for each save the script asks for.
+// A crash (a fault, an abort) is reported on stderr as "crash: SIGSEGV in step() at frame 61" before the process
+// dies as it would have, so the command line can say where without a debugger.
 #include "runner.h"
 
 #include <math.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
+
+#if defined(__unix__) || defined(__APPLE__)
+#define LAMPWORK_POSIX 1
+#include <unistd.h>
+#else
+#define LAMPWORK_POSIX 0
+#endif
+#if defined(__has_include)
+#if __has_include(<execinfo.h>) && __has_include(<dlfcn.h>)
+#define LAMPWORK_CALL_STACK 1
+#include <dlfcn.h>
+#include <execinfo.h>
+#endif
+#endif
+#ifndef LAMPWORK_CALL_STACK
+#define LAMPWORK_CALL_STACK 0
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -36,12 +57,23 @@ namespace runner {
 
 AllocCounter allocs;
 
+int call_stack(void **frames, int capacity)
+{
+#if LAMPWORK_CALL_STACK
+    return backtrace(frames, capacity);
+#else
+    (void)frames, (void)capacity;
+    return 0;
+#endif
+}
+
 namespace {
 
 constexpr float DT = 1.0f / FPS;
 constexpr size_t PROBE_STACK = 256 * 1024;  // the stack step() and render() get when it is measured
 constexpr int SAVE_CAPACITY = 64 * 1024;  // the most a save() may write
 constexpr size_t FIRST_FRAMES = 5;        // frames listed for each event and allocation
+constexpr int HASH_FLUSH = 30;            // frames.txt is flushed this often (a crash loses at most this many)
 constexpr int SHEET_TILES = 24;           // the most captures on the contact sheet
 constexpr int SHEET_LABEL = 13;           // the height of a line of words on it
 constexpr uint16_t SHEET_BG = 0x18E4;     // its background
@@ -141,6 +173,180 @@ std::string fmt(const char *f, double v)
     return b;
 }
 
+// What the game was doing, for a crash's message: set before each of its calls, read by the signal handler.
+enum Phase : int { PHASE_RUNNER, PHASE_RESET, PHASE_STEP, PHASE_RENDER, PHASE_HUD, PHASE_SAVE, PHASE_RESUME, PHASE_OTHER };
+const char *const PHASE_NAMES[] = {"the runner", "reset()", "step()", "render()", "hud()", "save()", "resume()",
+                                   "the game"
+                                  };
+volatile sig_atomic_t crash_phase = PHASE_RUNNER;
+volatile sig_atomic_t crash_frame = -1;
+volatile sig_atomic_t crash_demo = 0;  // in the title demo played before the run
+
+void doing(Phase p, int frame)
+{
+    crash_phase = p, crash_frame = frame;
+}
+
+const int CRASH_SIGNALS[] = {SIGSEGV, SIGFPE, SIGILL, SIGABRT,
+#ifdef SIGBUS
+                             SIGBUS,
+#endif
+                            };
+const char *signal_name(int sig)
+{
+    switch (sig) {
+    case SIGSEGV:
+        return "SIGSEGV";
+    case SIGFPE:
+        return "SIGFPE";
+    case SIGILL:
+        return "SIGILL";
+    case SIGABRT:
+        return "SIGABRT";
+#ifdef SIGBUS
+    case SIGBUS:
+        return "SIGBUS";
+#endif
+    default:
+        return "a signal";
+    }
+}
+
+// Appends s to a message being built in a signal handler (no allocation, no stdio).
+void append(char *buf, size_t cap, size_t *n, const char *s)
+{
+    while (*s && *n + 1 < cap) {
+        buf[(*n)++] = *s++;
+    }
+}
+
+void append_int(char *buf, size_t cap, size_t *n, long v)
+{
+    char digits[24];
+    int k = 0;
+    const bool negative = v < 0;
+    unsigned long u = negative ? 0ul - static_cast<unsigned long>(v) : static_cast<unsigned long>(v);
+    do {
+        digits[k++] = char('0' + u % 10);
+        u /= 10;
+    } while (u && k < 23);
+    if (negative) {
+        digits[k++] = '-';
+    }
+    while (k > 0 && *n + 1 < cap) {
+        buf[(*n)++] = digits[--k];
+    }
+}
+
+void crash_message(int sig)
+{
+    char buf[160];
+    size_t n = 0;
+    append(buf, sizeof buf, &n, "crash: ");
+    append(buf, sizeof buf, &n, signal_name(sig));
+    append(buf, sizeof buf, &n, " in ");
+    const int phase = crash_phase;
+    append(buf, sizeof buf, &n, PHASE_NAMES[phase >= 0 && phase <= PHASE_OTHER ? phase : PHASE_OTHER]);
+    if (crash_frame >= 0) {
+        append(buf, sizeof buf, &n, " at frame ");
+        append_int(buf, sizeof buf, &n, long(crash_frame));
+        if (crash_demo) {
+            append(buf, sizeof buf, &n, " of the title demo");
+        }
+    }
+    append(buf, sizeof buf, &n, "\n");
+#if LAMPWORK_POSIX
+    ssize_t written = write(2, buf, n);
+    (void)written;
+#else
+    fwrite(buf, 1, n, stderr);
+#endif
+}
+
+#if LAMPWORK_POSIX
+struct sigaction crash_old[64];
+
+// Says where the game was, then hands the signal to whoever had it before (the default, or a sanitizer that then
+// prints its own report): a fault runs its instruction again on return and faults into the old handler; a signal
+// that was sent (abort()) is sent again.
+void on_crash(int sig, siginfo_t *info, void *)
+{
+    crash_message(sig);
+    sigaction(sig, &crash_old[sig], nullptr);
+    if (sig == SIGABRT || !info || info->si_code == SI_USER || info->si_code == SI_QUEUE || info->si_code <= 0) {
+        raise(sig);
+    }
+}
+
+void catch_crashes()
+{
+    static char alt[64 * 1024];  // (a stack for the handler, unless one is set up: say, by a sanitizer)
+    stack_t old;
+    if (sigaltstack(nullptr, &old) == 0 && (old.ss_flags & SS_DISABLE)) {
+        stack_t ss{};
+        ss.ss_sp = alt, ss.ss_size = sizeof alt;
+        sigaltstack(&ss, nullptr);
+    }
+    for (int sig : CRASH_SIGNALS) {
+        if (sig <= 0 || sig >= 64) {
+            continue;
+        }
+        struct sigaction sa = {};
+        sa.sa_sigaction = on_crash;
+        sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+        sigemptyset(&sa.sa_mask);
+        sigaction(sig, &sa, &crash_old[sig]);
+    }
+}
+#else
+void on_crash(int sig)
+{
+    crash_message(sig);
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+void catch_crashes()
+{
+    for (int sig : CRASH_SIGNALS) {
+        signal(sig, on_crash);
+    }
+}
+#endif
+
+// An allocation's call stack, as the report gives it: each return address, with the module it is in and where that
+// module was loaded (the command line turns them into functions and lines with atos or addr2line).
+struct Where {
+    uintptr_t address = 0, base = 0;
+    std::string module, symbol;
+};
+
+std::vector<Where> resolve_stack(void *const *frames, int n)
+{
+    std::vector<Where> out;
+    for (int i = 0; i < n; ++i) {
+        Where w;
+        w.address = reinterpret_cast<uintptr_t>(frames[i]);
+#if LAMPWORK_CALL_STACK
+        Dl_info dl = {};
+        if (dladdr(frames[i], &dl)) {
+            w.base = reinterpret_cast<uintptr_t>(dl.dli_fbase);
+            w.module = dl.dli_fname ? dl.dli_fname : "";
+            w.symbol = dl.dli_sname ? dl.dli_sname : "";
+        }
+#endif
+        out.push_back(w);
+    }
+    return out;
+}
+
+std::string hex_address(uintptr_t a)
+{
+    char b[24];
+    snprintf(b, sizeof b, "0x%llx", static_cast<unsigned long long>(a));
+    return b;
+}
+
 using Clock = std::chrono::steady_clock;
 float micros(Clock::time_point a, Clock::time_point b)
 {
@@ -191,6 +397,7 @@ struct AllocPhase {
     uint64_t count = 0, bytes = 0;
     std::vector<int> frames;
     int last = -1;  // the last frame that allocated
+    std::vector<Where> where;  // the first allocation's call stack
     void add(uint64_t c, uint64_t b, int f)
     {
         if (c) {
@@ -264,13 +471,15 @@ private:
     void tap(Input &in, const Once &o);
     void calls_before(Game &g, int f);
     bool after_frame(Game &g, int f);
-    void step_fresh(const Input &in, uint64_t hash);
+    void step_fresh(const Input &in, float dt, uint64_t hash);
+    void traced(AllocPhase &a);
     void check_hud(int f);
     void check_menu(const Menu *m, int f);
     void sample(Game &g, int f, Sample *out) const;
     bool capture(Game &g, int f, bool end);
     bool write_sheet();
-    void words_at(std::vector<uint16_t> *sheet, int sw, int x, int y, const std::string &text, uint16_t color);
+    void words_at(std::vector<uint16_t> *sheet, int sw, int x, int y, const std::string &text, uint16_t color,
+                  int lines = 1);
     bool write_file(const std::string &name, const void *data, size_t n);
     void warn(const std::string &key, const char *kind, int f, const std::string &detail);
     bool warned(const std::string &key);
@@ -307,6 +516,7 @@ private:
     Sample end_;
     int events_[32] = {};
     std::vector<int> event_first_[32];
+    std::map<int, std::vector<int>> tallied_;  // a tally's frame: the events counted up to it
     std::vector<Tap> taps_;
     std::vector<Call> calls_;
     std::vector<SaveMade> saves_;
@@ -434,7 +644,9 @@ bool Run::after_frame(Game &g, int f)
             continue;
         }
         std::vector<uint8_t> blob(SAVE_CAPACITY);
+        doing(PHASE_SAVE, f);
         const int n = std::clamp(g.save(blob.data(), SAVE_CAPACITY), 0, SAVE_CAPACITY);
+        doing(PHASE_RUNNER, f);
         if (o.cue == Cue::SAVE) {
             char name[32];
             snprintf(name, sizeof name, "save-%05d.bin", f);
@@ -450,19 +662,22 @@ bool Run::after_frame(Game &g, int f)
         if (s_.mode == Mode::BOT) {
             fresh_->set_bot(true);
         }
+        doing(PHASE_RESUME, f);
         r.taken = fresh_->resume(s_.seed, blob.data(), n);
         std::vector<uint8_t> again(SAVE_CAPACITY);
+        doing(PHASE_SAVE, f);
         r.resave_size = std::clamp(fresh_->save(again.data(), SAVE_CAPACITY), 0, SAVE_CAPACITY);
+        doing(PHASE_RUNNER, f);
         r.resave_same = r.resave_size == n && memcmp(blob.data(), again.data(), size_t(n)) == 0;
         roundtrips_.push_back(r);
     }
     return true;
 }
 
-// The roundtrip's fresh game steps with the same input as the run's and draws: the same frame as the run's?
-void Run::step_fresh(const Input &in, uint64_t hash)
+// The roundtrip's fresh game steps with the same input and dt as the run's and draws: the same frame as the run's?
+void Run::step_fresh(const Input &in, float dt, uint64_t hash)
 {
-    fresh_->step(DT, in);
+    fresh_->step(dt, in);
     fresh_->take_events();
     fresh_->render(scratch_.data());
     Roundtrip &r = roundtrips_.back();
@@ -663,17 +878,23 @@ bool Run::play()
 
     // the title demo first, on the same object, as a board plays it before a run
     if (s_.after_demo > 0) {
+        crash_demo = 1;
+        doing(PHASE_RESET, 0);
         game->reset(s_.seed, true);
         for (int f = 0; f < s_.after_demo; ++f) {
+            doing(PHASE_STEP, f);
             game->step(DT, base_);
             game->take_events();
+            doing(PHASE_RENDER, f);
             game->render(frame_.data());
             hud_ = Hud();
+            doing(PHASE_HUD, f);
             game->hud(&hud_);
             painted_ = frame_;
             painter_.draw(painted_.data(), transposed_, hud_, game->menu(), DT);
         }
         painter_.reset();
+        crash_demo = 0;
     }
     if (s_.mode == Mode::BOT) {
         game->set_bot(true);
@@ -687,8 +908,10 @@ bool Run::play()
         std::vector<uint8_t> blob(SAVE_CAPACITY);
         load_size_ = int(fread(blob.data(), 1, blob.size(), f));
         fclose(f);
+        doing(PHASE_RESUME, 0);
         load_taken_ = game->resume(s_.seed, blob.data(), load_size_);
     } else {
+        doing(PHASE_RESET, 0);
         game->reset(s_.seed, s_.mode == Mode::DEMO);
     }
 
@@ -698,7 +921,12 @@ bool Run::play()
         error_ = "can't write " + hashes_path;
         return false;
     }
-    std::vector<char> capture_at(size_t(s_.frames), 0);
+    std::vector<char> capture_at(size_t(s_.frames), 0), tally_at(size_t(s_.frames), 0);
+    for (int t : s_.tallies) {
+        if (t >= 0 && t < s_.frames) {
+            tally_at[size_t(t)] = 1;
+        }
+    }
     bool capture_end = false;
     for (int c : capture_frames(s_)) {
         if (c == END) {
@@ -719,7 +947,9 @@ bool Run::play()
         const float dt = dt_for(s_, f);
 
         uint64_t c0 = allocs.count.load(), b0 = allocs.bytes.load();
+        allocs.trace = alloc_[0][second].where.empty();
         allocs.on = true;
+        doing(PHASE_STEP, f);
         const Clock::time_point t0 = Clock::now();
         if (probed_) {
             StepCall call{game.get(), dt, &in};
@@ -729,7 +959,9 @@ bool Run::play()
         }
         const Clock::time_point t1 = Clock::now();
         allocs.on = false;
+        doing(PHASE_RUNNER, f);
         alloc_[0][second].add(allocs.count.load() - c0, allocs.bytes.load() - b0, f);
+        traced(alloc_[0][second]);
 
         const uint32_t ev = game->take_events();
         for (int b = 0; b < 32; ++b) {
@@ -740,10 +972,16 @@ bool Run::play()
                 }
             }
         }
+        if (tally_at[size_t(f)]) {
+            tallied_[f] = std::vector<int>(events_, events_ + 32);
+        }
+        doing(PHASE_OTHER, f);
         const bool still = game->still();
 
         c0 = allocs.count.load(), b0 = allocs.bytes.load();
+        allocs.trace = alloc_[1][second].where.empty();
         allocs.on = true;
+        doing(PHASE_RENDER, f);
         const Clock::time_point t2 = Clock::now();
         if (probed_) {
             RenderCall call{game.get(), frame_.data()};
@@ -753,10 +991,15 @@ bool Run::play()
         }
         const Clock::time_point t3 = Clock::now();
         allocs.on = false;
+        doing(PHASE_RUNNER, f);
         alloc_[1][second].add(allocs.count.load() - c0, allocs.bytes.load() - b0, f);
+        traced(alloc_[1][second]);
 
         const uint64_t hash = fnv1a(frame_.data(), frame_.size() * 2);
         fprintf(hashes, "%016llx\n", static_cast<unsigned long long>(hash));
+        if (f % HASH_FLUSH == HASH_FLUSH - 1) {
+            fflush(hashes);
+        }
         if (still && f > 0 && hash != last_hash && !warned("still")) {
             warn("still", "still_differs", f, "still() said the frame would be the last one again, but render() drew "
                  "a different one (a host keeping its last frame would show the wrong picture)");
@@ -764,9 +1007,12 @@ bool Run::play()
         last_hash = hash;
 
         hud_ = Hud();
+        doing(PHASE_HUD, f);
         game->hud(&hud_);
         check_hud(f);
+        doing(PHASE_OTHER, f);
         const Menu *menu = game->menu();
+        doing(PHASE_RUNNER, f);
         check_menu(menu, f);
         painted_ = frame_;
         const Clock::time_point t4 = Clock::now();
@@ -776,13 +1022,17 @@ bool Run::play()
         step_us_.push_back(micros(t0, t1)), render_us_.push_back(micros(t2, t3)), hud_us_.push_back(micros(t4, t5));
 
         if (fresh_) {
-            step_fresh(in, hash);
+            doing(PHASE_OTHER, f);
+            step_fresh(in, dt, hash);
+            doing(PHASE_RUNNER, f);
         }
         if (!after_frame(*game, f)) {
             ok = false;
             break;
         }
+        doing(PHASE_OTHER, f);
         const bool over = game->over();
+        doing(PHASE_RUNNER, f);
         if (over && over_frame_ < 0) {
             over_frame_ = f;
         }
@@ -800,6 +1050,11 @@ bool Run::play()
     if (!ok) {
         return false;
     }
+    for (int t : s_.tallies) {  // (asked for after the run ended: all there were)
+        if (!tallied_.count(t)) {
+            tallied_[t] = std::vector<int>(events_, events_ + 32);
+        }
+    }
     const int last = f - 1;
     if (capture_end) {
         if (!captures_.empty() && captures_.back().frame == last) {
@@ -808,25 +1063,45 @@ bool Run::play()
             return false;
         }
     }
+    doing(PHASE_OTHER, last);
     sample(*game, last, &end_);
     end_.end = true;
     score_ = game->score();
     progress_ = game->progress();
     const char *ending = game->ending();
     ending_ = ending ? ending : "";
+    doing(PHASE_RUNNER, -1);
     return write_sheet();
 }
 
-// A line of words on the sheet (sw pixels wide), its top left at x, y, in the engine's font: drawn into the scratch
-// frame's top rows, then copied over (at most W wide).
-void Run::words_at(std::vector<uint16_t> *sheet, int sw, int x, int y, const std::string &text, uint16_t color)
+// Keeps the call stack of a section's first allocation, when this call made it.
+void Run::traced(AllocPhase &a)
+{
+    allocs.trace = false;
+    if (allocs.where_n > 0) {
+        if (a.where.empty()) {
+            a.where = resolve_stack(allocs.where, allocs.where_n);
+        }
+        allocs.where_n = 0;
+    }
+}
+
+// Words on the sheet (sw pixels wide), their top left at x, y, in the engine's font, wrapped onto at most lines
+// lines: drawn into the scratch frame's top rows, then copied over (at most W wide).
+void Run::words_at(std::vector<uint16_t> *sheet, int sw, int x, int y, const std::string &text, uint16_t color,
+                   int lines)
 {
     std::fill(scratch_.begin(), scratch_.end(), SHEET_BG);
     TextInk ink;
     ink.color = color, ink.edge = TEXT_PLAIN;
-    draw_text_fit(Canvas(scratch_.data(), false), TEXT_SMALL, 1, 2, W - 2, TEXT_LEFT, text.c_str(), ink);
+    if (lines > 1) {
+        draw_text_box(Canvas(scratch_.data(), false), TEXT_SMALL, 1, 2, W - 2, lines, TEXT_LEFT, text.c_str(), ink);
+    } else {
+        draw_text_fit(Canvas(scratch_.data(), false), TEXT_SMALL, 1, 2, W - 2, TEXT_LEFT, text.c_str(), ink);
+    }
     const int sh = int(sheet->size()) / sw, width = std::min(W, sw - x);
-    for (int r = 0; r < SHEET_LABEL && y + r < sh; ++r) {
+    const int rows = SHEET_LABEL + (lines - 1) * text_pitch(TEXT_SMALL);
+    for (int r = 0; r < rows && r < H && y + r < sh; ++r) {
         memcpy(&(*sheet)[size_t(y + r) * size_t(sw) + size_t(x)], &scratch_[size_t(r) * W], size_t(width) * 2);
     }
 }
@@ -841,7 +1116,7 @@ bool Run::write_sheet()
     for (int i = 0; i < shown; ++i) {
         tiles.push_back(&captures_[size_t(shown > 1 ? i * (n - 1) / (shown - 1) : 0)]);
     }
-    constexpr int GAP = 4, HEAD = 14;
+    constexpr int GAP = 4, HEAD = 14 + 10;  // (the head: two lines, wrapped)
     constexpr uint16_t INK = 0xE71C, FAINT = 0x9CD3;
     const int cols = std::max(1, std::min(shown, int(ceil(sqrt(double(std::max(shown, 1)))))));
     const int rows = std::max(1, (shown + cols - 1) / cols);
@@ -853,7 +1128,7 @@ bool Run::write_sheet()
     if (over_frame_ >= 0) {
         head += " \xC2\xB7 over at " + fmt("%.2fs", double(over_frame_) / FPS);
     }
-    words_at(&sheet, sw, GAP, GAP, head, INK);
+    words_at(&sheet, sw, GAP, GAP, head, INK, 2);
     for (int i = 0; i < shown; ++i) {
         const Capture &c = *tiles[size_t(i)];
         const int x = GAP + (i % cols) * (W + GAP), y = GAP + HEAD + (i / cols) * (H + SHEET_LABEL + GAP);
@@ -1125,6 +1400,13 @@ bool Run::write_report()
                 j.integer(f);
             }
             j.end_array();
+            if (!tallied_.empty()) {
+                j.begin_object("by");
+                for (const auto &t : tallied_) {
+                    j.field(std::to_string(t.first).c_str(), t.second[size_t(b)]);
+                }
+                j.end_object();
+            }
             j.end_object();
         }
     }
@@ -1199,6 +1481,19 @@ bool Run::write_report()
                 j.integer(f);
             }
             j.end_array();
+            if (!a.where.empty()) {
+                j.begin_array("where");  // (the first allocation's call stack, innermost first)
+                for (const Where &w : a.where) {
+                    j.begin_object();
+                    j.field("address", hex_address(w.address)), j.field("base", hex_address(w.base));
+                    j.field("module", w.module);
+                    if (!w.symbol.empty()) {
+                        j.field("symbol", w.symbol);
+                    }
+                    j.end_object();
+                }
+                j.end_array();
+            }
             j.end_object();
         }
         j.end_object();
@@ -1330,6 +1625,7 @@ int run_main(int argc, char **argv, const GameInfo &info)
         fprintf(stderr, "%s: can't make the output directory %s\n", me, s.out.c_str());
         return 1;
     }
+    catch_crashes();
     Run run(s, info, s.out);
     if (!run.play() || !run.write_report()) {
         fprintf(stderr, "%s: %s\n", me, run.error().c_str());

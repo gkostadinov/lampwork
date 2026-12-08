@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The runner's script. One instruction a line, its words separated by spaces; '#' starts a comment; blank lines and
-// the order of lines don't matter. The CLI writes scripts from JSON scenarios, but they are plain enough to write by
+// The runner's script. One instruction a line, its words separated by spaces; a word starting with '#' starts a
+// comment (a '#' inside a word, as in a path, is kept); blank lines and the order of lines don't matter. The CLI writes scripts from JSON scenarios, but they are plain enough to write by
 // hand:
 //
 //     seed 7
@@ -49,8 +49,11 @@
 //   load <file>              start from a save: resume(seed, blob) instead of reset() (play or bot)
 //   roundtrip <t>            after that frame, save(); a fresh game resume()s from it and save()s again (the same
 //                            bytes?); then both step and draw the next frame (the same pixels?)
+//   tally <t> [<t> ...]      the events counted from the start up to and including these frames (report.json's
+//                            events.<name>.by; a run that ends sooner counts what it had)
 #include "script.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdlib.h>
 
@@ -64,14 +67,16 @@ namespace runner {
 
 namespace {
 
-bool parse_int(const std::string &s, long lo, long hi, long *out)
+// A whole number in lo..hi. long long, not long: long is 32 bits on Windows, too few for a seed.
+bool parse_int(const std::string &s, long long lo, long long hi, long long *out)
 {
     if (s.empty()) {
         return false;
     }
     char *end = nullptr;
-    const long v = strtol(s.c_str(), &end, 0);  // (0x... allowed: colours)
-    if (*end || v < lo || v > hi) {
+    errno = 0;
+    const long long v = strtoll(s.c_str(), &end, 0);  // (0x... allowed: colours)
+    if (*end || errno == ERANGE || v < lo || v > hi) {
         return false;
     }
     *out = v;
@@ -120,7 +125,7 @@ bool parse_time(const std::string &s, bool allow_end, int *out)
         *out = int(lround(double(sec) * FPS));
         return true;
     }
-    long f;
+    long long f;
     if (!parse_int(s, 0, MAX_FRAMES, &f)) {
         return false;
     }
@@ -175,7 +180,7 @@ bool parse_hold_field(const std::string &name, const std::string &v, Hold *h)
 bool parse_input_field(const std::string &name, const std::string &v, Script *s)
 {
     if (name == "day") {
-        long d;
+        long long d;
         if (!parse_int(v, 0, 1000000, &d)) {
             return false;
         }
@@ -206,7 +211,7 @@ bool fail(std::string *error, int line, const std::string &what)
 
 const char *const INSTRUCTIONS = "seed, mode, level, frames, seconds, after_demo, stop, dt, stack, view, dim, out, "
                                  "capture, input, hold, tap, action, shake, button, choice, scanned, debug, save, load, "
-                                 "roundtrip";
+                                 "roundtrip, tally";
 
 }  // namespace
 
@@ -223,9 +228,12 @@ bool parse_script(const std::string &text, Script *out, std::string *error)
     int n = 0;
     while (std::getline(lines, raw)) {
         ++n;
-        const size_t hash = raw.find('#');
-        if (hash != std::string::npos) {
-            raw.resize(hash);
+        // a comment: '#' at the start of a word, so a path such as "saves#1/a.bin" keeps its '#'
+        for (size_t i = 0; i < raw.size(); ++i) {
+            if (raw[i] == '#' && (i == 0 || raw[i - 1] == ' ' || raw[i - 1] == '\t')) {
+                raw.resize(i);
+                break;
+            }
         }
         std::istringstream words(raw);
         std::vector<std::string> w;
@@ -237,10 +245,10 @@ bool parse_script(const std::string &text, Script *out, std::string *error)
         }
         const std::string &op = w[0];
         const size_t args = w.size() - 1;
-        long v;
+        long long v;
         int t;
         if (op == "seed") {
-            if (args != 1 || !parse_int(w[1], 0, 0xFFFFFFFFL, &v)) {
+            if (args != 1 || !parse_int(w[1], 0, 0xFFFFFFFFLL, &v)) {
                 return fail(error, n, "seed takes a whole number, 0 to 4294967295");
             }
             s.seed = uint32_t(v);
@@ -321,6 +329,16 @@ bool parse_script(const std::string &text, Script *out, std::string *error)
                 return fail(error, n, "capture takes times, or every <time>");
             }
             s.captures_given = true;
+        } else if (op == "tally") {
+            if (args < 1) {
+                return fail(error, n, "tally takes times: frames or seconds (\"8s\")");
+            }
+            for (size_t i = 1; i <= args; ++i) {
+                if (!parse_time(w[i], false, &t)) {
+                    return fail(error, n, "tally takes times: frames or seconds (\"8s\"); not \"" + w[i] + "\"");
+                }
+                s.tallies.push_back(t);
+            }
         } else if (op == "input") {
             if (args < 1) {
                 return fail(error, n, "input takes name=value pairs: pad, camera, show_speed, module (0 or 1), day");
@@ -388,7 +406,7 @@ bool parse_script(const std::string &text, Script *out, std::string *error)
             if (args != kind->args || !parse_time(w[1], false, &o.frame)) {
                 return fail(error, n, std::string("expected ") + kind->usage);
             }
-            long a = 0, b = 0;
+            long long a = 0, b = 0;
             bool ok = true;
             switch (kind->cue) {
             case Cue::TAP:
@@ -404,7 +422,7 @@ bool parse_script(const std::string &text, Script *out, std::string *error)
                 ok = parse_int(w[2], -1, 0xFFFFFF, &a);
                 break;
             case Cue::DEBUG:
-                ok = parse_int(w[2], -2147483647L, 2147483647L, &a) && parse_int(w[3], -2147483647L, 2147483647L, &b);
+                ok = parse_int(w[2], -2147483647LL, 2147483647LL, &a) && parse_int(w[3], -2147483647LL, 2147483647LL, &b);
                 break;
             default:
                 break;

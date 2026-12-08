@@ -39,6 +39,7 @@ enum : uint32_t {
     FAULT_NAME = 4,         // Hud::meter_name in a buffer that moves
     FAULT_ALLOC = 8,        // step() allocates
     FAULT_STILL = 16,       // still() says so while the frame moves
+    FAULT_CRASH = 32,       // step() writes through a bad pointer
 };
 
 float height(void *, float x, float z)
@@ -98,6 +99,10 @@ public:
             junk_.assign(32, int(steps_));
             junk_.clear();
             junk_.shrink_to_fit();
+        }
+        if (faults_ & FAULT_CRASH) {
+            volatile uintptr_t bad = 16;  // (volatile: a real store, not one the compiler turns into a trap)
+            *reinterpret_cast<volatile int *>(bad) = 1;
         }
         float sx = in.x, sz = in.y;
         if (demo_ || bot_) {
