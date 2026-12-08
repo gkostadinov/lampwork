@@ -6,6 +6,23 @@ Work in progress: the first release (v0.1) is being put together. The engine's
 history comes from [Ridgeback](https://github.com/gkostadinov/ridgeback), the
 open-world off-road game it grew up in.
 
+## Make a game
+
+You need Python 3.9 or later, CMake 3.19 or later and a C++17 compiler (and SDL2 for a window). From this checkout:
+
+```sh
+bin/lampwork new ../my_game --name "My Game"   # a project from a template, next to the checkout
+cd ../my_game
+lampwork build                                 # with bin/ on PATH, or python3 <checkout>/tools/lampwork
+lampwork run                                   # then look at runs/smoke/sheet.png
+lampwork check                                 # the checks a finished game passes
+```
+
+Coding agents can use the same commands as MCP tools: configure an MCP client with
+`{"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}` (each new project
+gets one as `.mcp.json`). [tools/lampwork/README.md](tools/lampwork/README.md) describes the command line and the MCP
+server; `lampwork docs` lists the docs pages and the engine's headers, and `lampwork docs --query WORDS` searches them.
+
 ## Start here
 
 - [`examples/README.md`](examples/README.md): the example games on the
@@ -18,6 +35,8 @@ open-world off-road game it grew up in.
   the ESP32 runtime that runs a game on a chip.
 - [`components/lampwork/README.md`](components/lampwork/README.md): the
   engine as a component of your own project.
+- [`tools/lampwork/README.md`](tools/lampwork/README.md): the `lampwork`
+  command line and its MCP server, for people and coding agents.
 
 ## Where it stands
 

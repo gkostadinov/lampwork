@@ -1,0 +1,11 @@
+{
+  "description": "No input: the boat stays put while the daylight fades",
+  "seed": 1,
+  "seconds": 12,
+  "capture": [0, "6s", "end"],
+  "expect": [
+    {"at": "end", "hud": "score", "value": 0},
+    {"at": "end", "hud": "meter", "op": "<", "value": 1, "note": "the daylight runs down"},
+    {"over": false}
+  ]
+}

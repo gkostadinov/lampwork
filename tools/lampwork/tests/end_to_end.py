@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The lampwork command line end to end: new into a temporary folder, then build, run, check, and a build error read
+back as a diagnostic. Needs CMake and a C++17 compiler; takes well under a minute.
+
+    python3 tools/lampwork/tests/end_to_end.py [--work DIR] [--keep]
+
+--work is where the temporary project goes (default: the system's temporary folder); it is deleted when everything
+passed, and kept to look at when something failed (or with --keep).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+
+CHECKOUT = Path(__file__).resolve().parents[3]
+CLI = CHECKOUT / "tools" / "lampwork"
+GAME = "lantern_test"
+
+
+class Failed(Exception):
+    """A step didn't do what it should."""
+
+
+def lampwork(*args: str, want: int = 0) -> Tuple[Dict[str, Any], float]:
+    """Runs a command with --json; its result and how long it took. Fails unless it exits with want."""
+    cmd = [sys.executable, str(CLI), *args, "--json"]
+    start = time.monotonic()
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    took = time.monotonic() - start
+    if proc.returncode != want:
+        raise Failed(f"{' '.join(args)}: exit status {proc.returncode}, not {want}\n{proc.stdout}\n{proc.stderr}")
+    try:
+        return json.loads(proc.stdout), took
+    except ValueError:
+        raise Failed(f"{' '.join(args)}: stdout isn't one JSON document:\n{proc.stdout}") from None
+
+
+def expect(condition: bool, what: str, result: Any = None) -> None:
+    if not condition:
+        shown = "" if result is None else "\n" + json.dumps(result, indent=2)[:4000]
+        raise Failed(what + shown)
+
+
+def steps(root: Path) -> List[str]:
+    """The test itself; the lines it reports."""
+    done: List[str] = []
+    project = str(root / "lantern-test")
+
+    r, took = lampwork("new", project, "--name", "Lantern Test", "--id", GAME)
+    expect(r["ok"] and r["id"] == GAME and f"game/{GAME}.cpp" in r["files"], "new made the project", r)
+    lampwork("new", project, want=2)  # (not into a folder that isn't empty)
+    done.append(f"new: {len(r['files'])} files ({took:.1f} s)")
+
+    r, took = lampwork("build", "--project", project)
+    expect(r["ok"] and r["errors"] == 0 and r["targets"]["run"], "the template builds", r)
+    expect(not [d for d in r["diagnostics"] if (d["file"] or "").startswith("game/")], "no warnings in the game", r)
+    done.append(f"build: {r['targets']['run']} ({took:.1f} s)")
+
+    r, took = lampwork("run", "smoke", "--project", project)
+    expect(r["ok"] and r["expect_ok"] and r["frames_run"] > 0, "the smoke scenario's expectations hold", r)
+    expect((Path(project) / r["sheet"]).is_file(), "the run made a contact sheet", r)
+    done.append(f"run smoke: {len(r['expect'])} expectations held, score {r['score']} ({took:.1f} s)")
+
+    r, took = lampwork("run", "--input", "y=1@0s-2s; x=0.5@1s-2s; action@2s", "--seconds", "3", "--project", project)
+    expect(r["ok"] and r["frames_run"] == 90 and r["run_id"] == "input", "a run of --input alone", r)
+    done.append(f"run --input: {r['frames_run']} frames ({took:.1f} s)")
+
+    r, took = lampwork("check", "--project", project)
+    failed = [c for c in r.get("checks", []) if not c["ok"]]
+    expect(r["ok"] and not failed and len(r["checks"]) >= 10, "the template passes every check", failed or r)
+    done.append(f"check: {len(r['checks'])} passed ({took:.1f} s)")
+
+    # a mistake, read back as file:line: message
+    source = Path(project) / "game" / f"{GAME}.cpp"
+    text = source.read_text(encoding="utf-8").splitlines(keepends=True)
+    step = next(i for i, line in enumerate(text) if "void step(" in line)
+    at = next(i for i in range(step, len(text)) if text[i].rstrip().endswith("{")) + 1  # (inside its body)
+    text.insert(at, "        draw_cube();\n")
+    source.write_text("".join(text), encoding="utf-8")
+    r, took = lampwork("build", "--project", project, want=1)
+    first = r["diagnostics"][0] if r.get("diagnostics") else {}
+    expect(
+        not r["ok"] and first.get("file") == f"game/{GAME}.cpp" and first.get("line") == at + 1,
+        f"the error is reported at game/{GAME}.cpp:{at + 1}",
+        r,
+    )
+    expect("draw_cube" in first["message"] and "hint" in first, "the error names draw_cube, with a hint", r)
+    r2, _ = lampwork("run", "smoke", "--project", project, want=1)
+    expect(r2["error"] == "the build failed" and r2["build"]["errors"] >= 1, "run reports the failed build", r2)
+    done.append(f"build error: {first['file']}:{first['line']}: {first['message']} ({took:.1f} s)")
+
+    if os.name != "nt":
+        shim = subprocess.run(
+            [str(CHECKOUT / "bin" / "lampwork"), "docs", "--query", "Hud", "--limit", "1", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=dict(os.environ, PYTHON=sys.executable),
+        )
+        expect(shim.returncode == 0 and json.loads(shim.stdout)["ok"], "bin/lampwork runs the command line")
+        done.append("bin/lampwork: ok")
+    return done
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--work", help="where the temporary project goes")
+    ap.add_argument("--keep", action="store_true", help="keep the project afterwards")
+    args = ap.parse_args()
+    if args.work:
+        Path(args.work).mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="lampwork-e2e-", dir=args.work))
+    start = time.monotonic()
+    try:
+        for line in steps(root):
+            print(line, flush=True)
+    except (Failed, subprocess.TimeoutExpired) as e:
+        print(f"FAILED: {e}\n(the project is kept in {root})", file=sys.stderr)
+        return 1
+    print(f"end to end: passed in {time.monotonic() - start:.1f} s")
+    if args.keep:
+        print(f"(kept in {root})")
+    else:
+        shutil.rmtree(root, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
