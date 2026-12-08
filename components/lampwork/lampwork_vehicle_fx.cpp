@@ -24,7 +24,6 @@ void emit(Rng &r, float rate, float dt, F make)
 void VehicleFx::clear()
 {
     dirt = dust = snow = wet = tide = 0;
-    dirt_col = CLEAN_DIRT, dust_col = CLEAN_DUST;  // (as new: a run after a muddy one starts from the same colours)
     pedal_was_ = soot_ = 0;
     n_spots = 0;
     ant_x = ant_z = ant_vx_ = ant_vz_ = 0;

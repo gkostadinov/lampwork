@@ -189,7 +189,7 @@ public:
         looks_.forget();
         fx_.clear(), tracks_.clear(), splats_.clear();
         fx_.rng = Rng(seed + 1);
-        wear_.clear();
+        wear_.reset();  // (clean, and the mud's colours too: a run after a muddy one starts as a fresh game)
         frame_.forget_order();  // (the model drawer's kept order: made afresh for a new run)
         car_.ctl = VehicleControls{};
         car_.place({0, land_.ground(0, 0) + 1.1f, 0}, 0);

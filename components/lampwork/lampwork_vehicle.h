@@ -187,7 +187,7 @@ class VehicleFx {
 public:
     static constexpr int MAX_SPOTS = 24;
     float dirt = 0, dust = 0, snow = 0, wet = 0, tide = 0;  // tide: how high it waded (model y)
-    // the colours the dirt and dust on it took on from the ground, from these on a clean vehicle (clear())
+    // the colours the dirt and dust on it took on from the ground, from these on a new vehicle (reset())
     static constexpr C3 CLEAN_DIRT{90, 70, 50}, CLEAN_DUST{200, 170, 120};
     C3 dirt_col = CLEAN_DIRT, dust_col = CLEAN_DUST;
     BodySpot spots[MAX_SPOTS];
@@ -204,11 +204,18 @@ public:
         float cold = 0;  // the air: 0 mild, 1 freezing (its breath shows white)
     } breath;
 
-    // Clean and still, as new (a new run): no dirt, dust, snow, wet or scrapes, their colours the clean ones, the
-    // antenna at rest. What the game sets keeps: the body's size, the exhaust and the breath.
+    // Clean and still: no dirt, dust, snow, wet or scrapes, the antenna at rest. The colours the dirt and dust took on
+    // stay (the next mud starts from them, as Ridgeback has it), and so does what the game sets: the body's size, the
+    // exhaust and the breath.
     void clear();
-    // snowing: snow settles on the body; water_y: the water's level where it
-    // wades (when a wheel is in water).
+    // As new, for a new run: clear(), and the dirt's and dust's colours back to CLEAN_DIRT and CLEAN_DUST, so a run
+    // after a muddy one draws as a fresh game's does.
+    void reset()
+    {
+        clear();
+        dirt_col = CLEAN_DIRT, dust_col = CLEAN_DUST;
+    }
+    // snowing: snow settles on the body. Where a wheel is in water, world.water() gives the level it wades to.
     void step(float dt, const Vehicle &v, WheelFxWorld &world, Fx &fx, Tracks &tracks, Splats &splats, float now, bool snowing);
 
 private:
