@@ -22,8 +22,8 @@ idf.py size-components
 ```
 
 The settings are the glue's `sdkconfig.defaults` (listed first in `CMakeLists.txt`), then the app's own: the board's
-partition table (`partitions.csv`). The app goes in `main_app`, 0xdf0000 bytes (about 14 MB) at 0x210000. Built
-with ESP-IDF 6.2, the image is about 0.57 MB of it.
+partition table (the glue's `partitions.csv`). The app goes in `main_app`, 0xdf0000 bytes (about 14 MB) at
+0x210000. Built with ESP-IDF 6.2, the image is about 0.57 MB of it.
 
 ## On the board
 

@@ -1,6 +1,8 @@
 # Name,    Type, SubType, Offset,   Size,     Flags
 # The ESP-Mosaico's partition table as the board's own firmware lays it out
-# (Ridgeback's copy). An app is installed into main_app and keeps its saves in
+# (Ridgeback's copy), for every app on the board: an app names it in its
+# sdkconfig (CONFIG_PARTITION_TABLE_CUSTOM_FILENAME, a path from the app's
+# project folder). An app is installed into main_app and keeps its saves in
 # nvs; the other partitions belong to the board.
 otadata,   data, ota,     0x9000,   0x2000,
 phy_init,  data, phy,     0xb000,   0x1000,

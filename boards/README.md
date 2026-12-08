@@ -46,6 +46,15 @@ The settings (`sdkconfig.defaults`): 16 MB of QIO flash, PSRAM at 250 MHz with t
 paces with esp_timer, never with ticks) and the panel's TE output. The BSP's LVGL adapter stays on, because the
 BSP's display sources don't build without it. Lampwork never starts LVGL, and the linker drops it.
 
+The partition table (`partitions.csv`) is the board's own firmware's. An app goes in `main_app` (0xdf0000 bytes, about
+14 MB, at 0x210000) and keeps its saves in `nvs`; the other partitions are the board's. An app names the table in its
+settings, as a path from its project folder:
+
+```
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="<path to this glue>/partitions.csv"
+```
+
 The BSP is ESP-IDF 6.2 or later. The ESP32-S31 is a preview target there: `idf.py --preview set-target esp32s31`.
 
 `test_apps/smoke` is the on-board check: the runtime's build-check game on the board through this glue.
