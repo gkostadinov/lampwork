@@ -1,12 +1,22 @@
 # Spin: the lampwork_esp32 build check
 
-The smallest app on the runtime: a sky over hills and a box turning in front of it, with a score, a Save button
-and a save. It runs on a null board (no panel, speaker, touch panel or IMU), so frames are drawn but not sent. It
-sets the app hooks (`button_at`, `on_input`, `on_frame`), calls `start_audio()`, the store (`store_start`, `load`,
-`save`) and the sound policy (`sound()`) directly, and calls the rest of the API once after `start()` (`set_volume`,
-`set_sound_mode`, `brightness`, `level_tilt`, `profile_line`), all harmless on a null board. So every function is compiled and linked. The row hooks (`row_shade`, `row_hook`) and
-`swap565` are a panel's and aren't exercised here. CI and anyone changing the runtime can build it for a chip
-without a board package.
+The smallest app on the runtime: a sky over hills and a box turning in front of it, with a score, a save and the
+runtime's default HUD: a Save and a Menu button, and a menu (the box waits behind it, so the frame stands still)
+whose rows make the box turn faster or slower or count from 0, each saying so in a message. It runs on a null board
+(no panel, speaker or IMU), so frames are drawn but not sent, with a scripted finger instead of a touch panel.
+
+The finger taps the Menu button, the menu's Faster row twice and its close button, every twelve seconds. It finds
+them where the default HUD draws them: before `start()`, a `HudPainter` of the app's own, with the runtime's style,
+draws Spin's HUD and its menu into a scratch frame and its hit tests say where they are. So on any chip the
+runtime's hit tests, its menu and a still frame's HUD drawn again over its copy all run; the log shows each press
+(`spin: pressed: button 1`, `menu row 0`, `menu row -2`) and the HUD's draw time in the profile line.
+
+It sets the app hooks (`on_input`, `on_events`, `on_frame`), calls `start_audio()`, the store (`store_start`,
+`load`, `save`) and the sound policy (`sound()`) directly, and calls the rest of the API once after `start()`
+(`set_volume`, `set_sound_mode`, `brightness`, `level_tilt`, `profile_line`), all harmless on a null board. So every
+function is compiled and linked. The row hooks (`row_shade`, `row_hook`), `button_at` and `swap565` are an app's
+own HUD's and aren't exercised here. CI and anyone changing the runtime can build it for a chip without a board
+package.
 
 The game itself is in `main/spin_game.h`; `main/main.cpp` is the app around it. The board glues' on-board checks
 (`boards/*/test_apps`, such as the ESP-Mosaico's `smoke`) run the same game on their boards.
@@ -33,5 +43,5 @@ idf.py -B build_minimal -D SDKCONFIG=build_minimal/sdkconfig \
 
 Built for ESP32-S31 and ESP32-P4. Xtensa chips (ESP32, ESP32-S3) are not compiled yet.
 
-On any board with PSRAM it runs as it is. The log shows where the frame is drawn, the self-check, and a profile
-line every ten seconds.
+On any board with PSRAM it runs as it is. The log shows where the frame is drawn, the self-check, the finger's
+presses, and a profile line every ten seconds.

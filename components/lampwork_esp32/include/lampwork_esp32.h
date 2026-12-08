@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Lampwork ESP32 runtime: runs one lampwork::Game on an ESP32 at a steady frame rate. A board glue component
 // describes the hardware (lampwork_esp32_board.h); start() brings everything up in the order internal RAM wants and
-// starts the game task, which from then on reads the input, steps and draws the game, sends its frame to the panel
-// and its sound to the speaker, saves its progress and logs a profile line. The sound (lampwork_sound.h's
-// SoundPolicy) is the one every Lampwork host shares, so a game sounds on a board as it does on the desktop.
+// starts the game task, which from then on reads the input, steps and draws the game, draws its HUD over the frame,
+// sends the frame to the panel and its sound to the speaker, saves its progress and logs a profile line. The HUD
+// (lampwork_hud.h's HudPainter) and the sound (lampwork_sound.h's SoundPolicy) are the ones every Lampwork host
+// shares, so a game looks, plays and sounds on a board as it does on the desktop.
 //
 // Tasks (cores and priorities from Kconfig, "Lampwork ESP32 runtime"):
-// - the game task (lw_game: core 1, priority 3, 24 KB stack in PSRAM): Game::step(), render() and the app's hooks;
+// - the game task (lw_game: core 1, priority 3, 24 KB stack in PSRAM): Game::step(), render(), the HUD, the taps'
+//   hit tests, the sound policy's game side and the app's hooks;
 // - the panel's sender (lw_send: core 0, priority 8, 4 KB internal stack): the frame out in DMA chunks;
 // - the speaker worker (lw_audio: core 0, priority 9, 4 KB internal stack): the sound policy's audio side and the
 //   engine's mixer, 128 samples a block;
@@ -18,11 +20,13 @@
 //
 // Memory: the frame is lampwork::W x lampwork::H RGB565 (115,200 bytes at 240 x 240). Two of them are in PSRAM;
 // the game draws into a third in internal RAM when the frame plus Config::internal_reserve is free there as one
-// block after everything else has started (claimed last), else straight into the PSRAM ones. The DMA chunks, the
-// mixer, the sound policy and the internal stacks above come out of internal RAM, the rest out of PSRAM. On targets
-// without PSRAM everything is internal. Set CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0 so the game's own allocations go
-// to PSRAM. The stacks "in PSRAM" need CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM (on by default but on the classic
-// ESP32): without it they take internal RAM (about 31 KB), and the log says so.
+// block after everything else has started (claimed last), else straight into the PSRAM ones. With the HUD on (or
+// Config::on_frame set) one more copy in PSRAM keeps a still frame as the game drew it, so its HUD can be drawn
+// again alone. The DMA chunks, the mixer, the sound policy and the internal stacks above come out of internal RAM,
+// the rest out of PSRAM. On targets without PSRAM everything is internal (the still frame's copy only when the frame
+// plus Config::internal_reserve is free as one block). Set CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0 so the game's own
+// allocations go to PSRAM. The stacks "in PSRAM" need CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM (on by default but
+// on the classic ESP32): without it they take internal RAM (about 31 KB), and the log says so.
 //
 // Start order: call your board's speaker set-up and start_audio() first (its DMA buffers and task need internal
 // RAM, which Wi-Fi, Bluetooth and the internal frame take a lot of), then start the radios, then start().
@@ -34,6 +38,7 @@
 #include "esp_err.h"
 #include "lampwork.h"
 #include "lampwork_esp32_board.h"
+#include "lampwork_hud.h"
 #include "lampwork_sound.h"
 #include "sdkconfig.h"
 
@@ -77,8 +82,9 @@ struct Config {
     // Ease off when hot: warm (70 C) at 20 frames a second, hot (73 C) at 15, back a step 4 C under each (marks in
     // Kconfig). Needs the chip's temperature sensor (SOC_TEMP_SENSOR_SUPPORTED) or Board::battery_c.
     bool heat = defaults::HEAT;
-    // While Game::still() says the frame wouldn't change, it isn't drawn again and the task rests this long a turn
-    // instead (input is still read, and a still frame is still sent when on_frame says the HUD changed).
+    // While Game::still() says the frame wouldn't change, it isn't rendered again and the task rests this long a
+    // turn instead. Input is still read, and the frame is sent again when its HUD changes: drawn over a copy of the
+    // frame as the game drew it (a message fading in or out, a new score, the menu's words, on_frame's say).
     int still_rest_ms = CONFIG_LAMPWORK_ESP32_STILL_REST_MS;
 
     // ---- The game task -------------------------------------------------------------------------------------------
@@ -90,9 +96,19 @@ struct Config {
     // A doubled frame's odd panel rows at dim_rows/32 (32: as drawn; Ridgeback's ribbed look is 26).
     int dim_rows = 32;
     RowShade row_shade = nullptr;  // (null: the game as drawn)
-    RowHook row_hook = nullptr;    // (null: no HUD over the frame)
+    RowHook row_hook = nullptr;    // (null: nothing over the frame's rows)
     bool internal_frame = defaults::INTERNAL_FRAME;  // draw into internal RAM when there is room (see the top)
     size_t internal_reserve = CONFIG_LAMPWORK_ESP32_INTERNAL_FRAME_RESERVE;  // internal RAM left over (bytes)
+
+    // ---- The HUD -------------------------------------------------------------------------------------------------
+    // The game's Hud and its open Menu drawn into the frame on the game task after render() (and after on_frame), by
+    // the default HUD every Lampwork host shares (lampwork::HudPainter), and taps on its buttons and the menu's rows
+    // made into Input::button and Input::choice (the README's "The HUD"). Off: the app draws its own, into the frame
+    // in on_frame or at the panel's resolution with row_hook, and hit-tests it (button_at, on_input).
+    bool hud = true;
+    // Its look. corner: the display's rounded corners in frame pixels, which the HUD keeps clear of (40 by default,
+    // the ESP-Mosaico's; 0 for a square display).
+    HudStyle hud_style;
 
     // ---- Input ---------------------------------------------------------------------------------------------------
     bool tilt = true;        // with an IMU, tilting steers (Input::absolute); else a finger's drag does
@@ -110,25 +126,32 @@ struct Config {
     size_t save_capacity = 8192;  // (a PSRAM buffer of this size, with save_key set)
 
     // ---- The app's hooks (null: none) -----------------------------------------------------------------------------
-    // button_at, on_input and on_frame run on the game task, inside its frame time: keep them short. Its stack is in
-    // PSRAM, so never write flash from them (NVS, esp_partition, a file system: save() hands a copy to the store
-    // worker instead) and never hand a buffer on the stack to DMA.
+    // All run on the game task, inside its frame time, in this order each turn: button_at (while input is made),
+    // on_input, Game::step(), Game::render() (unless the frame is still), on_events, on_frame, then the sound, the
+    // save, the HUD and the frame sent. Keep them short. Its stack is in PSRAM, so never write flash from them (NVS,
+    // esp_partition, a file system: save() hands a copy to the store worker instead) and never hand a buffer on the
+    // stack to DMA.
     void *ctx = nullptr;  // handed to every hook (row_shade and row_hook too)
-    // Where the app drew the game's HUD buttons (Hud::button): the button at frame pixel (x, y), else -1. On the game
-    // task, as a finger goes down and as it lifts. A finger that goes down on a button presses it (Input::button on
-    // the lift, still on it; at once while the tilt steers) and never steers or taps.
+    // Where the app drew its own HUD buttons: the button at frame pixel (x, y), else -1 (null: the default HUD's, as
+    // it last drew them). As a finger goes down and as it lifts. A finger that goes down on a button presses it
+    // (Input::button on the lift, still on it; at once while the tilt steers) and never steers or taps. While the
+    // default HUD shows a menu it takes every finger, and this isn't asked.
     int (*button_at)(void *ctx, int x, int y) = nullptr;
-    // On the game task before each Game::step(): the input the runtime made, for the app to change. Menus are the
-    // app's: with Game::menu() open it hit-tests Input::tap_x and tap_y (a quick tap, in the frame's pixels, given
-    // once as the finger lifts) against the rows it drew, sets Input::choice (-2: closed) and clears Input::action
-    // (lampwork_esp32 README). The app also sets what only it knows: Input::level, pad, camera, show_speed, module.
+    // Before each Game::step(): the input the runtime made, for the app to change. The app sets what only it knows:
+    // Input::level, pad, camera, show_speed, module. With the default HUD off, menus are the app's too: with
+    // Game::menu() open it hit-tests Input::tap_x and tap_y (a quick tap, in the frame's pixels, given once as the
+    // finger lifts) against the rows it drew, sets Input::choice (-2: closed) and clears Input::action.
     void (*on_input)(void *ctx, Input &in) = nullptr;
-    // On the game task after each Game::render(): the frame drawn (W x H, native RGB565; null on a still frame not
-    // drawn again), the game's HUD and this step's events, before they are heard, saved and sent. The app may draw
-    // into the frame, change the HUD (a field zeroed is not heard) and the events (EV_SAVE cleared: not saved; which
-    // events and fields are heard: the README's "Sound"). Returns true when the app's own HUD changed, so that a
-    // still frame is sent again.
-    bool (*on_frame)(void *ctx, Game &game, uint16_t *frame, Hud &hud, uint32_t &events) = nullptr;
+    // After each step: its events (Game::take_events()) and the game's HUD, before they are heard, saved and drawn.
+    // For haptics (a motor's buzz on EV_PICKUP, a rumble by Hud::jolt), lights and the app's own reactions. The app
+    // may change both: an event cleared is not heard (EV_SAVE cleared: not saved), a HUD field changed is heard and
+    // drawn as changed (which events and fields are heard: the README's "Sound").
+    void (*on_events)(void *ctx, Game &game, uint32_t &events, Hud &hud) = nullptr;
+    // After on_events: the frame just rendered (W x H, native RGB565) for the app to draw into, before the default
+    // HUD goes over it; null on a still turn (Game::still(): not rendered again; what the app drew into the last one
+    // stays, kept with it). Returns true when the app's own HUD (row_hook's) changed, so that a still frame is sent
+    // again.
+    bool (*on_frame)(void *ctx, Game &game, uint16_t *frame, const Hud &hud) = nullptr;
 };
 
 // The speaker worker and its mixer (lampwork::Mixer), started ahead of everything else so its DMA buffers and its
@@ -139,9 +162,9 @@ struct Config {
 esp_err_t start_audio(const Board &board, int volume);
 
 // Brings the runtime up and starts the game task: the deferred log, the speaker (unless started), the store, the
-// panel and its sender, the input reader, the chip's temperature sensor, the internal frame (last) and the
-// self-check, logging free internal RAM after each. game must outlive the runtime; set it up (reset() or resume())
-// first. Once, from app_main.
+// panel and its sender, the input reader, the chip's temperature sensor, the internal frame (last), the still
+// frame's copy (PSRAM) and the self-check, logging free internal RAM after each. game must outlive the runtime; set
+// it up (reset() or resume()) first. Once, from app_main.
 // Checked before anything starts (nothing then is): ESP_ERR_INVALID_SIZE, the frame doesn't fit the panel;
 // ESP_ERR_INVALID_ARG, the panel's size isn't set, or Config::save_key or (with no store started)
 // Config::nvs_namespace isn't 1 to 15 characters.

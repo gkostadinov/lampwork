@@ -48,7 +48,8 @@ menu "Lampwork ESP32 runtime"
         default 30
         help
             While the game stands still (Game::still(): a card or a map up, nothing behind it moving), its frame isn't
-            drawn again and the game task rests at least this long a turn. It still reads the input every turn.
+            rendered again and the game task rests at least this long a turn. It still reads the input every turn, and
+            draws the HUD again over a copy of the frame when the HUD changes (a message fading in or out).
 
     config LAMPWORK_ESP32_INTERNAL_FRAME
         bool "Draw into internal RAM when there is room"

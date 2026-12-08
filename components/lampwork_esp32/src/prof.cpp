@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The profile line, every Kconfig period on the game task (and so through the deferred log): the frame rate, the
-// game's own sections (Game::profile), where the cores' time went, the panel's send and wait, the mixer's worst
-// block, the free memory's low-water marks and the chip's heat. The cores' share needs FreeRTOS's trace facility and
-// run-time stats (CONFIG_FREERTOS_USE_TRACE_FACILITY, CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS); without them it is
-// left out. The latest line is kept for profile_line().
+// game's own sections (Game::profile), where the cores' time went, the panel's send and wait, the default HUD's draw,
+// the mixer's worst block, the free memory's low-water marks and the chip's heat. The cores' share needs FreeRTOS's
+// trace facility and run-time stats (CONFIG_FREERTOS_USE_TRACE_FACILITY, CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS);
+// without them it is left out. The latest line is kept for profile_line().
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -149,6 +149,9 @@ bool tick(Game &game, const Turn &turn)
                        double(ps.wait_avg_us) / 1000);
     if (ps.refresh_us && len > 0 && size_t(len) < LINE) {
         len += snprintf(F.line + len, LINE - size_t(len), ", refresh %.1f ms", double(ps.refresh_us) / 1000);
+    }
+    if (turn.hud_us && len > 0 && size_t(len) < LINE) {
+        len += snprintf(F.line + len, LINE - size_t(len), "; hud %u us", unsigned(turn.hud_us));
     }
     if (audio::started() && len > 0 && size_t(len) < LINE) {
         len += snprintf(F.line + len, LINE - size_t(len), "; mix worst %u us", unsigned(audio::take_worst_us()));

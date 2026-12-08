@@ -12,6 +12,7 @@
 #include "freertos/task.h"
 #include "lampwork.h"
 #include "lampwork_esp32.h"
+#include "lampwork_hud.h"
 
 namespace lampwork::esp32 {
 
@@ -65,8 +66,15 @@ uint32_t take_worst_us();  // the longest block (the policy's apply() and the mi
 namespace input {
 // The reader task, if the board has touch or an IMU; frame placement from present (after present::start).
 esp_err_t start(const Board &board);
+// What a finger presses, as the default HUD was last drawn (on the game task, which draws it: the hit tests read
+// its layout there, between draws): its buttons (unless Config::button_at says where the app's are) and, while it
+// shows a menu, the menu's rows and its close button, which then take every finger.
+struct Targets {
+    const HudPainter *hud = nullptr;  // (null: the default HUD is off)
+    bool menu = false;                // a menu shown at its last draw
+};
 // The game's input for this step (game task). map: the game's full-screen map is up (every finger drags it).
-Input make(const Config &config, uint32_t wants, bool map, int64_t now);
+Input make(const Config &config, uint32_t wants, bool map, const Targets &targets, int64_t now);
 uint32_t take_skipped();  // touch reports that came late since the last take
 }  // namespace input
 
@@ -86,6 +94,7 @@ namespace prof {
 struct Turn {
     int64_t now;
     int frames;        // since the last line
+    uint32_t hud_us;   // the default HUD's draw, on average since the last line (0: none drawn)
     int fps_cap;       // the cap now (eased when hot)
     int heat;          // 0 cool, 1 warm, 2 hot
     float chip_c;      // (-1000: no sensor)

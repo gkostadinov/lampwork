@@ -7,8 +7,14 @@
 // The controls, as Glimdock's games had them: tilting steers (levelled where the board is held as a run starts or
 // resumes: level_tilt()), else a finger's drag does; a quick tap, a second finger or a shake is the action; a finger
 // held on either half is Input::left or right; a game that asks for two thumbs (WANT_TWO_THUMBS, the tilt off) is
-// steered by a thumb on the left half and driven by one on the right, a finger along the top looking round. HUD
-// buttons and menus are the app's (Config::button_at, on_input).
+// steered by a thumb on the left half and driven by one on the right, a finger along the top looking round.
+//
+// The HUD's buttons and the menu's rows: make() runs on the game task, which draws the default HUD, so it hit-tests
+// fingers against the HUD's layout as last drawn there (lampwork_hud.h: the hit tests read what draw() wrote, on the
+// same thread, between draws), never on the reader task. A finger that goes down on a button presses it on the lift
+// (Input::button, still on it; at once while the tilt steers); while a menu shows, every finger is the menu's: one
+// let go on the row (or the close button) it went down on chooses it (Input::choice; -2: closed), and nothing else
+// reaches the game. Config::button_at, when set, says where the app's own buttons are instead.
 #include <math.h>
 #include <stdlib.h>
 #include <time.h>
@@ -49,13 +55,14 @@ enum Role : uint8_t {
     STEER,   // two thumbs: the left one
     PEDAL,   // two thumbs: the right one
     BUTTON,  // went down on one of the game's HUD buttons
+    ROW,     // went down while a menu showed: on its row (or its close button), or on neither (it does nothing)
     EXTRA,   // a second finger: the action as it lands, nothing more
 };
 
 struct Finger {
     bool on = false, fired = false;
     Role role = DRAG;
-    int button = -1;
+    int button = -1;  // BUTTON: the button; ROW: the row, -2 the close button, -1 none
     int sx = 0, sy = 0, x = 0, y = 0;  // frame pixels: where it went down, where it is
     int64_t t0 = 0;
 };
@@ -190,17 +197,37 @@ void look(const Finger &f, Input &in)
     in.look_y = reach(f.sy - f.y, LOOK_REACH);
 }
 
-// A finger lifted: a HUD button let go on, a tap, or the end of a drag.
-void lifted(const Config &c, const Finger &f, bool thumbs, int64_t now, Input &in)
+using input::Targets;
+
+// The HUD's button at frame pixel x, y: the app's (Config::button_at) or the default HUD's as last drawn; -1: none.
+int button_at(const Config &c, const Targets &t, int x, int y)
+{
+    return c.button_at ? c.button_at(c.ctx, x, y) : t.hud ? t.hud->button_at(x, y) : -1;
+}
+
+// The menu's row at x, y as last drawn (-2: its close button; -1: none, or no menu shown now).
+int row_at(const Targets &t, int x, int y)
+{
+    return t.menu && t.hud ? t.hud->menu_row_at(x, y) : -1;
+}
+
+// A finger lifted: a HUD button or a menu's row let go on, a tap, or the end of a drag.
+void lifted(const Config &c, const Targets &t, const Finger &f, bool thumbs, int64_t now, Input &in)
 {
     if (f.role == BUTTON) {
-        if (!f.fired && c.button_at && c.button_at(c.ctx, f.x, f.y) == f.button) {  // (still on it)
+        if (!f.fired && button_at(c, t, f.x, f.y) == f.button) {  // (still on it)
             in.button = f.button;
         }
         return;
     }
-    if (f.role == EXTRA || now - f.t0 >= TAP_US || abs(f.x - f.sx) + abs(f.y - f.sy) >= TAP_MOVE) {
+    if (f.role == ROW) {
+        if (f.button != -1 && row_at(t, f.x, f.y) == f.button) {  // (still on it, the menu still up)
+            in.choice = f.button;
+        }
         return;
+    }
+    if (t.menu || f.role == EXTRA || now - f.t0 >= TAP_US || abs(f.x - f.sx) + abs(f.y - f.sy) >= TAP_MOVE) {
+        return;  // (a menu came up under it: no tap is the game's while one shows)
     }
     if (f.sx >= 0 && f.sx < W && f.sy >= 0 && f.sy < H) {
         in.tap_x = f.sx, in.tap_y = f.sy;
@@ -210,7 +237,7 @@ void lifted(const Config &c, const Finger &f, bool thumbs, int64_t now, Input &i
     }
 }
 
-void fingers(const Config &c, const Touch &t, uint32_t wants, bool tilt, bool map, int64_t now, Input &in)
+void fingers(const Config &c, const Targets &targets, const Touch &t, uint32_t wants, bool tilt, bool map, int64_t now, Input &in)
 {
     const int s = present::scale(), ox = present::x0(), oy = present::y0();
     int px[2] = {}, py[2] = {};
@@ -235,7 +262,7 @@ void fingers(const Config &c, const Touch &t, uint32_t wants, bool tilt, bool ma
             f.x = px[best], f.y = py[best];
             continue;
         }
-        lifted(c, f, thumbs, now, in);
+        lifted(c, targets, f, thumbs, now, in);
         f.on = false;
     }
     for (int i = 0; i < t.n; ++i) {  // the new ones
@@ -244,7 +271,7 @@ void fingers(const Config &c, const Touch &t, uint32_t wants, bool tilt, bool ma
         }
         int others = 0;
         for (const Finger &o : I.f) {
-            others += (o.on && o.role != BUTTON) ? 1 : 0;
+            others += (o.on && o.role != BUTTON && o.role != ROW) ? 1 : 0;
         }
         for (Finger &f : I.f) {
             if (f.on) {
@@ -252,8 +279,10 @@ void fingers(const Config &c, const Touch &t, uint32_t wants, bool tilt, bool ma
             }
             f = Finger{};
             f.on = true, f.sx = f.x = px[i], f.sy = f.y = py[i], f.t0 = now;
-            f.button = c.button_at ? c.button_at(c.ctx, px[i], py[i]) : -1;
-            if (f.button >= 0) {
+            if (targets.menu) {  // (a menu shows: every finger is its own, chosen on the lift)
+                f.role = ROW;
+                f.button = row_at(targets, px[i], py[i]);
+            } else if ((f.button = button_at(c, targets, px[i], py[i])) >= 0) {
                 f.role = BUTTON;
                 if (tilt) {  // (the tilt steers: a button acts as it is pressed, no wait for the lift)
                     in.button = f.button, f.fired = true;
@@ -272,7 +301,7 @@ void fingers(const Config &c, const Touch &t, uint32_t wants, bool tilt, bool ma
         }
     }
     for (const Finger &f : I.f) {  // what the fingers down do
-        if (!f.on || f.role == BUTTON) {
+        if (!f.on || f.role == BUTTON || f.role == ROW) {
             continue;
         }
         if (f.x < W / 2) {
@@ -328,7 +357,7 @@ esp_err_t start(const Board &board)
     return ESP_OK;
 }
 
-Input make(const Config &c, uint32_t wants, bool map, int64_t now)
+Input make(const Config &c, uint32_t wants, bool map, const Targets &targets, int64_t now)
 {
     Input in;
     Touch t;
@@ -363,7 +392,7 @@ Input make(const Config &c, uint32_t wants, bool map, int64_t now)
         in.action = !(wants & WANT_NO_SHAKE);
         I.shake_until = now + SHAKE_WAIT_US;
     }
-    fingers(c, t, wants, tilt, map, now, in);
+    fingers(c, targets, t, wants, tilt, map, now, in);
     const time_t secs = time(nullptr);
     if (secs > 1600000000) {  // (the board knows the date)
         in.day = uint32_t(secs / 86400);

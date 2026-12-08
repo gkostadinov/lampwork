@@ -25,7 +25,8 @@ into your app's `sdkconfig.defaults`, or list it first in the app's `SDKCONFIG_D
   - Bytes swapped (QSPI takes RGB565 high byte first), and DMA chunks of 16 panel rows (two of 15 KB).
   - Brightness through the panel's own command (`bsp_display_brightness_set()`).
   - **Rounded corners:** about `CORNER_RADIUS` (80) panel pixels of each corner don't show, which is 40 frame
-    pixels. Keep HUD buttons and text out of them.
+    pixels. The runtime's default HUD keeps clear of them (`Config::hud_style.corner`, 40 by default); keep an
+    app's own HUD buttons and text out of them too.
 - **The speaker:** the ES8311 codec, through the BSP's `bsp_audio_codec_speaker_init()` and esp_codec_dev, at
   16-bit stereo and 48 kHz. The codec stays at a fixed level and the runtime's volume scales the mix. It opens when
   a sound starts and powers down after a quiet spell.
@@ -35,7 +36,7 @@ into your app's `sdkconfig.defaults`, or list it first in the app's `SDKCONFIG_D
   one I2C transfer. Axis map 8: x to the screen's right, y up it.
 - **The battery:** the BQ27220 gauge's temperature, for heat easing. It is only read; the gauge is never written.
 - **The motor:** `esp_mosaico::motor(percent)` and `esp_mosaico::buzz(percent, ms)`, for the app to call. The
-  runtime has no haptics of its own: map `Hud::jolt` or the step's events to it in `Config::on_frame`.
+  runtime has no haptics of its own: map the step's events or `Hud::jolt` to it in `Config::on_events`.
 
 `init()` brings the speaker up first, because its I2S DMA buffers (about 12 KB) come out of internal RAM. Its
 `Options` leave out any part.
