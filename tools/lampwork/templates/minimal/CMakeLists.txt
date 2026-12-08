@@ -1,7 +1,7 @@
 # Template Title, a game made with the Lampwork 3D Engine. `lampwork build` builds it; by hand:
 #   cmake -S . -B build/desktop -G Ninja && cmake --build build/desktop
 # The game's id, title and sources are read from lampwork.json (add a new source file there). Lampwork is found
-# through LAMPWORK_DIR (a CMake or environment variable), else the checkout lampwork.json names.
+# through LAMPWORK_DIR (a CMake or environment variable), else the checkout lampwork.json names (relative to here).
 cmake_minimum_required(VERSION 3.19)
 project(template_id LANGUAGES CXX)
 
@@ -22,6 +22,8 @@ if(NOT LAMPWORK_DIR)
         set(LAMPWORK_DIR "$ENV{LAMPWORK_DIR}")
     else()
         string(JSON LAMPWORK_DIR GET "${project_json}" lampwork_dir)
+        # (written relative to this folder, so the project moves with its checkout)
+        get_filename_component(LAMPWORK_DIR "${LAMPWORK_DIR}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
 endif()
 if(NOT EXISTS "${LAMPWORK_DIR}/cmake/LampworkGame.cmake")

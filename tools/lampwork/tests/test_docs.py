@@ -122,6 +122,30 @@ class FakeCheckout(unittest.TestCase):
         with self.assertRaises(UsageError):
             docs.search(self.root, "  ")
 
+    def test_a_search_with_no_result_for_every_word_gives_the_closest(self):
+        r = docs.search(self.root, "how to light a lamp quickly")
+        self.assertTrue(r["closest"])
+        self.assertEqual(r["results"][0]["symbol"], "lampwork::Lamp::light")
+        self.assertIn("closest", docs.format_result(r))
+        self.assertNotIn("closest", docs.search(self.root, "lamp light"))
+
+    def test_a_header_s_overview(self):
+        (self.root / "components" / "lampwork" / "lampwork_land.h").write_text(
+            "// SPDX-License-Identifier: Apache-2.0\n// Land for scenes: hills.\n// - Hill: one hill.\n#pragma once\n"
+            "namespace lampwork {\nstruct Hill {\n    float h;\n};\n}\n",
+            encoding="utf-8",
+        )
+        listed = docs.docs(self.root)
+        self.assertEqual(listed["about"]["components/lampwork/lampwork_land.h"], "Land for scenes: hills.")
+        r = docs.search(self.root, "Hill")
+        self.assertIn("- Hill: one hill.", r["results"][0]["about"])
+        self.assertNotIn("about", r["results"][1:2] and r["results"][1] or {})
+        page = docs.docs(self.root, page="lampwork_land.h")
+        self.assertIn("struct Hill", page["text"])
+        self.assertEqual(page["file"], "components/lampwork/lampwork_land.h")
+        searched = docs.docs(self.root, page="lampwork_land.h", query="h")
+        self.assertEqual({x["file"] for x in searched["results"]}, {"components/lampwork/lampwork_land.h"})
+
     def test_pages_without_a_docs_folder(self):
         r = docs.docs(self.root)
         names = [p["name"] for p in r["pages"]]

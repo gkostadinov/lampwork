@@ -104,8 +104,9 @@ class Ids(unittest.TestCase):
     def test_check_id(self):
         for good in ("ab", "marble_hill", "a1", "x" * 24):
             self.assertIsNone(project.check_id(good), good)
-        for bad in ("a", "1abc", "Marble", "marble-hill", "x" * 25, "", "_ab", "ab cd"):
+        for bad in ("a", "1abc", "Marble", "marble-hill", "x" * 25, "", "_ab", "ab cd", "marble\n", None):
             self.assertIsNotNone(project.check_id(bad), bad)
+        self.assertIn('"marble\\n"', project.check_id("marble\n"))  # (shown as JSON: the newline visible)
 
     def test_names_made_from_a_folder(self):
         self.assertEqual(new.default_id(Path("Marble-Hill 2")), "marble_hill_2")
@@ -149,7 +150,18 @@ class New(unittest.TestCase):
                 self.assertNotIn(leftover, (root / f).read_text(encoding="utf-8"), f)
         mcp = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
         self.assertEqual(mcp["mcpServers"]["lampwork"]["args"][-1], "mcp")
-        self.assertIn("runs/", (root / ".gitignore").read_text(encoding="utf-8"))
+        ignored = (root / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("runs/", ignored)
+        self.assertIn(".mcp.json", ignored)  # (the one file that names this machine's folders)
+        # nothing else names this machine's folders: the checkout is recorded relative to the project
+        recorded = json.loads((root / "lampwork.json").read_text(encoding="utf-8"))["lampwork_dir"]
+        self.assertFalse(Path(recorded).is_absolute(), recorded)
+        self.assertEqual((root / recorded).resolve(), CHECKOUT.resolve())
+        for f in r["files"]:
+            if f != ".mcp.json":
+                self.assertNotIn(str(CHECKOUT.resolve()), (root / f).read_text(encoding="utf-8"), f)
+        self.assertNotIn("boat on a lake at dusk", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("(write this)", (root / "README.md").read_text(encoding="utf-8"))
 
     def test_refusals(self):
         full = self.base / "full"
@@ -163,16 +175,33 @@ class New(unittest.TestCase):
             (dict(folder=str(self.base / "x")), "pass --id"),
             (dict(folder=str(self.base / "bb"), name='"quoted"'), "--name"),
             (dict(folder=str(self.base / "cc"), template="fancy"), 'no template "fancy"'),
+            (dict(folder=str(self.base / "typo" / "game")), "typo doesn't exist"),
         ]
         for kwargs, words in cases:
             with self.subTest(kwargs=kwargs), self.assertRaises(UsageError) as e:
                 new.new(**kwargs)
             self.assertIn(words, str(e.exception))
         self.assertFalse((CHECKOUT / "games").exists())
+        self.assertFalse((self.base / "typo").exists())
         self.assertEqual(sorted(p.name for p in full.iterdir()), ["x.txt"])
 
     def test_the_minimal_template_is_listed(self):
         self.assertIn("minimal", new.templates())
+        self.assertIn("boat", new.templates()["minimal"])
+
+    def test_a_relative_checkout_is_read_from_the_project(self):
+        root = self.base / "games" / "marble"
+        root.mkdir(parents=True)
+        recorded = new.recorded_checkout(CHECKOUT, root)
+        write_project(root, lampwork_dir=recorded)
+        with mock.patch.dict(os.environ):
+            os.environ.pop("LAMPWORK_DIR", None)
+            cwd = os.getcwd()
+            try:
+                os.chdir(self.base)  # (not the project: the path is the project's, not the working folder's)
+                self.assertEqual(project.load(root).lampwork_dir, CHECKOUT.resolve())
+            finally:
+                os.chdir(cwd)
 
 
 if __name__ == "__main__":

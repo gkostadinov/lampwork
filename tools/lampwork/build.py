@@ -3,7 +3,8 @@
 
 Each kind of build has a folder of its own under build/: desktop (the one runs use), sanitize (AddressSanitizer and
 UndefinedBehaviorSanitizer) and w320 (the engine built for a 320 x 240 frame). The game's own sources are compiled
-with -Wall -Wextra -Werror (lampwork_add_game() with LAMPWORK_WERROR on).
+with -Wall -Wextra -Werror (lampwork_add_game() with LAMPWORK_WERROR on). A build holds build/<kind>.lock while it
+runs, so two (from two terminals, or a server restarted mid-build) never share a folder.
 """
 
 from __future__ import annotations
@@ -11,12 +12,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import subprocess
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
-from . import diagnostics
+from . import diagnostics, procs
 from .project import Project
 from .util import CommandError, exe_name, rel
 
@@ -24,6 +24,7 @@ KINDS = ("desktop", "sanitize", "w320")
 BUILD_TYPE = "RelWithDebInfo"
 SANITIZE = "-fsanitize=address,undefined -fno-omit-frame-pointer"
 LOG = "lampwork-build.log"
+CONFIGURE_FAILED = "lampwork-configure-failed"  # (in the build folder while its last configure failed)
 TIMEOUT = 1800  # seconds a build may take
 _SOURCE = re.compile(r"\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inc|ipp|cmake)$|^CMakeLists\.txt$|^lampwork\.json$")
 _SKIP_DIRS = {"build", "runs", ".git", "__pycache__", "node_modules", ".cache"}
@@ -104,23 +105,23 @@ def stale(project: Project, kind: str = "desktop") -> Optional[str]:
     return None
 
 
-def _run(cmd: List[str], cwd: Path, log: List[str]) -> int:
+def _run(cmd: List[str], cwd: Path, log: List[str], lock: Path) -> int:
     log.append("$ " + " ".join(cmd))
-    try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(cwd),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            timeout=TIMEOUT,
-        )
-    except subprocess.TimeoutExpired:
-        log.append(f"(stopped after {TIMEOUT} s)")
-        return 124
-    log.append(proc.stdout)
-    return proc.returncode
+    code, out, _ = procs.run(cmd, TIMEOUT, cwd=cwd, merge=True, started=lambda pid: procs.note_group(lock, pid))
+    log.append(out)
+    return code
+
+
+def _generated(build_dir: Path) -> bool:
+    """Whether a configure got as far as writing the build tool's files (Ninja's, a Makefile, a solution)."""
+    if (build_dir / "build.ninja").is_file() or (build_dir / "Makefile").is_file():
+        return True
+    return any(build_dir.glob("*.sln")) or any(build_dir.glob("*.xcodeproj"))
+
+
+def lock_file(project: Project, kind: str) -> Path:
+    """The lock a build of this kind holds (beside its folder, so --clean keeps it)."""
+    return project.root / "build" / f"{kind}.lock"
 
 
 def build(project: Project, kind: str = "desktop", clean: bool = False) -> Dict[str, Any]:
@@ -128,6 +129,12 @@ def build(project: Project, kind: str = "desktop", clean: bool = False) -> Dict[
     if kind not in KINDS:
         raise ValueError(kind)
     cmake = _cmake()
+    lock = lock_file(project, kind)
+    with procs.locked(lock, rel(project.build_dir(kind), project.root), TIMEOUT):
+        return _build(project, kind, clean, cmake, lock)
+
+
+def _build(project: Project, kind: str, clean: bool, cmake: str, lock: Path) -> Dict[str, Any]:
     started = time.monotonic()
     d = project.build_dir(kind)
     if clean and d.exists():
@@ -137,18 +144,29 @@ def build(project: Project, kind: str = "desktop", clean: bool = False) -> Dict[
     cache = _cache(d)
     configured = False
     status = 0
-    if not cache or cache.get("LAMPWORK_DIR") != project.lampwork_dir.as_posix():
+    failed_before = d / CONFIGURE_FAILED
+    # configured again when it never was, the checkout moved, or the last configure stopped short (a mistake in
+    # CMakeLists.txt, since fixed): building would only find no build files
+    if (
+        not cache
+        or cache.get("LAMPWORK_DIR") != project.lampwork_dir.as_posix()
+        or failed_before.exists()
+        or not _generated(d)
+    ):
         cmd = [cmake, "-S", str(project.root), "-B", str(d)]
         if not cache and shutil.which("ninja"):
             cmd += ["-G", "Ninja"]
-        status = _run(cmd + configure_args(project, kind), project.root, log)
+        failed_before.write_text("the last configure failed: the next build configures again\n", encoding="utf-8")
+        status = _run(cmd + configure_args(project, kind), project.root, log, lock)
         configured = True
         cache = _cache(d)
+        if status == 0:
+            failed_before.unlink()
     if status == 0 and kind == "sanitize" and cache.get("CMAKE_CXX_COMPILER_ID") == "MSVC":
         raise CommandError("the sanitize build needs GCC or Clang: MSVC has no UndefinedBehaviorSanitizer")
     if status == 0:
         jobs = str(os.cpu_count() or 2)
-        status = _run([cmake, "--build", str(d), "--parallel", jobs, "--config", BUILD_TYPE], project.root, log)
+        status = _run([cmake, "--build", str(d), "--parallel", jobs, "--config", BUILD_TYPE], project.root, log, lock)
     text = "\n".join(log)
     (d / LOG).write_text(text, encoding="utf-8")
     found = diagnostics.parse(text, build_dir=d, project=project.root)
@@ -194,6 +212,8 @@ def format_result(r: Dict[str, Any]) -> str:
         lines.append("  " + diagnostics.format_one(d).replace("\n", "\n  "))
     if r.get("truncated"):
         lines.append(f"  ... more in {r['log']}")
+    if r.get("environment_note"):
+        lines.append(f"  ({r['environment_note']})")
     for t in r.get("tail", []):
         lines.append("  | " + t)
     if r["ok"] and r.get("targets", {}).get("run"):

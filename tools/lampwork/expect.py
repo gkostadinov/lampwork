@@ -4,12 +4,14 @@
     {"at": "end", "hud": "score", "op": ">", "value": 0}   a HUD field at a time ("end", the default, or a time)
     {"at": "3s", "menu": "open", "value": true}             the game's menu card (open, title, rows.0.row, ...)
     {"event": "EV_PICKUP", "op": ">=", "count": 1}          how often an event happened ("pickup" works too)
-    {"event": "pickup", "count": 1, "by": "8s"}             ... by a time (counted up to 5 times)
+    {"event": "pickup", "count": 10, "by": "55s"}           ... from the start up to a time
     {"over": false}                                         whether the game ended ({"over": true, "by": "30s"})
     {"report": "progress", "op": ">=", "value": 500}        any report.json field, by its dotted path
 
-Fields are dotted paths ("buttons.0.label"). ops: == (the default), !=, <, <=, >, >=, contains (text or a list). A list
-compared with a number is compared by its length. "note" is shown with the result: say why it matters.
+Fields are dotted paths ("buttons.0.label"); report.json names them all. ops: ==, !=, <, <=, >, >= and contains (text
+in text, or an item in a list). The op is == by default, and >= for an event's count (so {"event": "pickup", "count":
+3} means at least 3). A list compared with a number is compared by its length. "note" is shown with the result: say
+why it matters.
 """
 
 from __future__ import annotations
@@ -67,8 +69,9 @@ def event_name(name: Any, where: str) -> str:
     return full
 
 
-def parse(entries: Any, where: str, frames: int) -> List[Dict[str, Any]]:
-    """A scenario's expect list, checked; each entry gets kind, path, frame, op, value, by, note and label."""
+def parse(entries: Any, where: str, frames: int, dropped: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+    """A scenario's expect list, checked; each entry gets kind, path, frame, op, value, by, note and label. dropped:
+    expectations about a time after the run's end are listed there (a run cut short) instead of refused."""
     if not isinstance(entries, list):
         raise UsageError(f"{where}: a list of expectations")
     out = []
@@ -99,9 +102,14 @@ def parse(entries: Any, where: str, frames: int) -> List[Dict[str, Any]]:
             if "value" not in e:
                 raise UsageError(f"{w}: give the value to compare with")
             x["path"], x["value"] = e[kind], e["value"]
+            if op == "contains" and (isinstance(e["value"], bool) or not isinstance(e["value"], (str, int, float))):
+                raise UsageError(f"{w}.value: contains looks for text in text, or an item (a number or text) in a list")
             if kind != "report":
                 x["frame"] = parse_time(e.get("at", "end"), w + ".at", allow_end=True)
                 if x["frame"] != END and x["frame"] >= frames:
+                    if dropped is not None:
+                        dropped.append(f"{w}: {e[kind]} at {when(x['frame'])}")
+                        continue
                     raise UsageError(f"{w}.at: frame {x['frame']} is after the run's {frames} frames")
             elif "at" in e:
                 raise UsageError(f'{w}: a report field has no "at" (it is the whole run\'s)')
@@ -120,6 +128,9 @@ def parse(entries: Any, where: str, frames: int) -> List[Dict[str, Any]]:
             if kind not in ("event", "over"):
                 raise UsageError(f'{w}: "by" is for events and over; use "at" for {kind} fields')
             x["by"] = parse_time(e["by"], w + ".by")
+            if dropped is not None and x["by"] >= frames:
+                dropped.append(f"{w}: {x['path']} by {when(x['by'])}")
+                continue
         x["label"] = label(x)
         out.append(x)
     return out
@@ -183,10 +194,27 @@ def _is_number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def compare(actual: Any, op: str, expected: Any) -> bool:
-    """actual op expected, as an expectation means it."""
+def mismatch(actual: Any, op: str, expected: Any) -> Optional[str]:
+    """Why actual can't be compared with expected this way (None: it can)."""
     if op == "contains":
-        return isinstance(actual, (str, list)) and expected in actual
+        if isinstance(actual, str) and not isinstance(expected, str):
+            return f"contains on text takes text: give {json.dumps(str(expected))}"
+        if not isinstance(actual, (str, list)):
+            return f"it is {json.dumps(actual)[:40]}: contains is for text and lists (use == or a comparison)"
+    return None
+
+
+def compare(actual: Any, op: str, expected: Any) -> bool:
+    """actual op expected, as an expectation means it (False when they can't be compared that way)."""
+    if op == "contains":
+        if isinstance(actual, str):
+            return isinstance(expected, str) and expected in actual
+        if isinstance(actual, list):
+            try:
+                return expected in actual
+            except TypeError:
+                return False
+        return False
     if isinstance(actual, (list, dict)) and _is_number(expected):
         actual = len(actual)
     if op in ("==", "!="):
@@ -197,6 +225,23 @@ def compare(actual: Any, op: str, expected: Any) -> bool:
     if not (_is_number(actual) and _is_number(expected)):
         return False
     return {"<": actual < expected, "<=": actual <= expected, ">": actual > expected, ">=": actual >= expected}[op]
+
+
+def _event_count(report: dict, name: str, by: Optional[int]) -> int:
+    """How often an event happened in the run, or (by) from its start up to and including frame by: the runner's
+    tally of that frame (a run that ended sooner tallies all it had)."""
+    ev = report.get("events", {}).get(name)
+    if ev is None:
+        return 0
+    if by is None:
+        return int(ev.get("count", 0))
+    tallied = ev.get("by", {}).get(str(by))
+    if tallied is not None:
+        return int(tallied)
+    first = ev.get("first", [])
+    if ev.get("count", 0) <= len(first) or any(f > by for f in first):  # (the frames listed hold the answer)
+        return len([f for f in first if f <= by])
+    raise LookupError(f"the run has no tally of frame {by}: build the game again (lampwork build), then run it")
 
 
 def _sample(report: dict, frame: int) -> Optional[dict]:
@@ -231,11 +276,7 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
             elif kind == "report":
                 r["actual"] = dig(report, x["path"])
             elif kind == "event":
-                ev = report.get("events", {}).get(x["path"], {"count": 0, "first": []})
-                count = ev.get("count", 0)
-                if x["by"] is not None:  # (from the first frames listed: counts up to 5)
-                    count = len([f for f in ev.get("first", []) if f <= x["by"]])
-                r["actual"] = count
+                r["actual"] = _event_count(report, x["path"], x["by"])
             else:
                 over = report.get("over", {})
                 ended = bool(over.get("over"))
@@ -243,10 +284,14 @@ def evaluate(expects: List[Dict[str, Any]], report: dict) -> List[Dict[str, Any]
                     ended = over["frame"] <= x["by"]
                 r["actual"] = ended
                 r["frame"] = over.get("frame")
-            r["ok"] = compare(r["actual"], "==" if kind == "over" else x["op"], x["value"])
+            op = "==" if kind == "over" else x["op"]
+            r["ok"] = compare(r["actual"], op, x["value"])
             shown = json.dumps(r["actual"])
+            why = mismatch(r["actual"], op, x["value"])
             if r["ok"]:
                 r["detail"] = f"{x['label']}: it was {shown}"
+            elif why:
+                r["detail"] = f"{x['label']} can't be checked: {why}"
             else:
                 r["detail"] = f"{x['label']} failed: it was {shown}"
         except Missing as e:

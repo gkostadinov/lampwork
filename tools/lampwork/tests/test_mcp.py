@@ -9,12 +9,13 @@ import random
 import struct
 import tempfile
 import threading
+import time
 import unittest
 import zlib
 from pathlib import Path
 from unittest import mock
 
-from lampwork import images, mcp_server, mcp_tools, schema_check
+from lampwork import images, mcp_server, mcp_tools, procs, schema_check
 
 MODERN = "2026-07-28"
 META = {
@@ -30,6 +31,27 @@ def request(rid, method, params=None, meta=True):
     return {"jsonrpc": "2.0", "id": rid, "method": method, "params": params}
 
 
+class Client:
+    """A client's end of the server's input: the lines (a function among them is waited on before the next line), then
+    (as a client that has read its answers closes its end) the end of input once the server has no call left to
+    answer; or at once, with hang_up."""
+
+    def __init__(self, lines, hang_up=False):
+        self.lines = list(lines)
+        self.hang_up = hang_up
+        self.server = None
+
+    def readline(self):
+        while self.lines and callable(self.lines[0]):
+            self.lines.pop(0)()
+        if self.lines:
+            return self.lines.pop(0)
+        deadline = time.monotonic() + 30
+        while not self.hang_up and self.server._pending and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return b""
+
+
 class Session(unittest.TestCase):
     """Plays lines into a server and reads back what it wrote."""
 
@@ -40,13 +62,17 @@ class Session(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def play(self, *messages, server_class=mcp_server.Server):
+    def play(self, *messages, server_class=mcp_server.Server, hang_up=False):
         """Every message the server wrote for these (dicts, or raw lines as str), to the end of input."""
-        lines = [(m if isinstance(m, str) else json.dumps(m)) + "\n" for m in messages]
+        lines = [
+            m if callable(m) else ((m if isinstance(m, str) else json.dumps(m)) + "\n").encode("utf-8")
+            for m in messages
+        ]
         out, notes = io.BytesIO(), io.StringIO()
+        client = Client(lines, hang_up)
         with contextlib.redirect_stderr(notes):  # (the server's notes for people)
-            server = server_class(out, self.place)
-            server.serve(io.BytesIO("".join(lines).encode("utf-8")))
+            server = client.server = server_class(out, self.place)
+            server.serve(client)
         written = out.getvalue().decode("utf-8")
         self.assertTrue(written == "" or written.endswith("\n"))
         return [json.loads(line) for line in written.splitlines()]
@@ -161,6 +187,49 @@ class Modern(Session):
                 server_class=Watched,
             )
         self.assertEqual([m["id"] for m in got], [2])
+
+    def test_cancel_stops_the_running_call(self):
+        seen = []
+        real_call = mcp_tools.call
+        building = threading.Event()
+
+        def call(tool, arguments, place):
+            if tool.name == "lampwork_build":  # (a build that runs until it is stopped)
+                building.set()
+                deadline = time.monotonic() + 10
+                while not procs.stopping() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+            seen.append((tool.name, procs.stopping()))
+            return real_call(tool, arguments, place)
+
+        build = request(1, "tools/call", {"name": "lampwork_build", "arguments": {}})
+        cancel = {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1}}
+        check = request(2, "tools/call", {"name": "lampwork_check", "arguments": {}})
+        started = time.monotonic()
+        with mock.patch.object(mcp_tools, "call", call):
+            got = self.play(build, lambda: building.wait(10), cancel, check)
+        self.assertLess(time.monotonic() - started, 8)
+        self.assertEqual([m["id"] for m in got], [2])
+        self.assertEqual(seen, [("lampwork_build", True), ("lampwork_check", False)])  # (the next call may run)
+
+    def test_end_of_input_drops_the_calls(self):
+        seen = []
+
+        def call(tool, arguments, place):
+            seen.append(arguments["n"])
+            deadline = time.monotonic() + 10
+            while not procs.stopping() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            return mcp_tools.Outcome({"ok": True}, "done")
+
+        calls = [request(n, "tools/call", {"name": "lampwork_build", "arguments": {"n": n}}) for n in (1, 2, 3)]
+        started = time.monotonic()
+        with mock.patch.object(mcp_tools, "call", call):
+            got = self.play(*calls, hang_up=True)
+        self.assertLess(time.monotonic() - started, 8)
+        self.assertEqual(got, [])  # (nobody is there to read an answer)
+        self.assertLessEqual(len(seen), 1)  # (the queued ones never start)
+        self.assertFalse(procs.stopping())
 
     def test_prompts(self):
         r = self.answer(request(1, "prompts/list"))["result"]
@@ -410,6 +479,13 @@ class Schemas(unittest.TestCase):
             {"n": 1, "s": "a", "z": 3},
         ):
             self.assertTrue(schema_check.check(wrong, schema), wrong)
+
+    def test_a_pattern_ends_at_the_end(self):
+        schema = {"type": "string", "pattern": "^[a-z]{2,4}$", "description": "2 to 4 letters"}
+        self.assertEqual(schema_check.check("abc", schema), [])
+        problems = schema_check.check("abc\n", schema, "arguments.id")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("2 to 4 letters", problems[0])
 
     def test_the_tools_schemas_take_their_failures(self):
         failure = {"ok": False, "error": "x", "usage": True}

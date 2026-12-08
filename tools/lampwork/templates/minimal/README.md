@@ -1,19 +1,19 @@
 # Template Title
 
-A game made with the Lampwork 3D Engine: a small boat on a lake at dusk, gathering floating lanterns before night
-falls. Steer with x, throttle with y, and use the action for a burst of speed; each lantern scores and gives back a
-little daylight.
+What the game is and how it plays (write this). Started from Lampwork's `minimal` template: a boat gathering lanterns
+on a lake.
 
 ## Build and play
 
-You need CMake 3.19 or later, a C++17 compiler, Python 3.9 or later and, for the window, SDL2.
+You need CMake 3.19 or later, a C++17 compiler, Python 3.9 or later and, for the window, SDL2. `lampwork` is
+`bin/lampwork` in your Lampwork checkout (put that folder on PATH), or `python3 <checkout>/tools/lampwork`.
 
 ```sh
-python3 @LAMPWORK_DIR@/tools/lampwork build   # build/desktop/
-python3 @LAMPWORK_DIR@/tools/lampwork run     # plays scenarios/smoke.json into runs/smoke/
-python3 @LAMPWORK_DIR@/tools/lampwork play    # opens a window
-python3 @LAMPWORK_DIR@/tools/lampwork check   # determinism, allocations, the HUD's limits and more
+lampwork build   # build/desktop/
+lampwork run     # plays scenarios/smoke.json into runs/smoke/
+lampwork play    # opens a window
+lampwork check   # determinism, allocations, the HUD's limits and more
 ```
 
-`lampwork.json` names the game's sources and the Lampwork checkout it builds against; the `LAMPWORK_DIR`
-environment variable overrides it.
+`lampwork.json` names the game's sources and the Lampwork checkout it builds against (`lampwork_dir`, relative to
+this folder); the `LAMPWORK_DIR` environment variable overrides it.

@@ -8,14 +8,15 @@ lampwork.json (written by ``lampwork new``; CMakeLists.txt reads the same file):
       "id": "marble",
       "title": "Marble Hill",
       "sources": ["game/marble.cpp"],
-      "lampwork_dir": "/path/to/lampwork"
+      "lampwork_dir": "../lampwork"
     }
 
 - id: lower-case letters, digits and '_', 2 to 24 characters, starting with a letter; the same id as the game's
   LAMPWORK_GAME(Class, "id", "Title") line. The executables are <id>_run and <id>_play.
 - title: what players see, at most 32 characters.
 - sources: the game's C++ files, relative to the project (add new ones here).
-- lampwork_dir: the Lampwork checkout the game builds against. The LAMPWORK_DIR environment variable overrides it.
+- lampwork_dir: the Lampwork checkout the game builds against, relative to the project (as lampwork new writes it,
+  so the project can move with its checkout) or absolute. The LAMPWORK_DIR environment variable overrides it.
 """
 
 from __future__ import annotations
@@ -31,7 +32,9 @@ from .util import CHECKOUT, UsageError
 
 PROJECT_FILE = "lampwork.json"
 FORMAT = 1
-ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,23}$")
+ID_PATTERN = re.compile(r"[a-z][a-z0-9_]{1,23}")  # (a whole id: fullmatch)
+ID_SCHEMA = f"^{ID_PATTERN.pattern}$"  # (JSON Schema's patterns aren't anchored)
+ID_RULE = '2 to 24 of a-z, 0-9 and "_", starting with a letter (e.g. "marble_hill")'
 TITLE_MAX = 32
 
 
@@ -65,11 +68,8 @@ class Project:
 
 def check_id(game_id: str) -> Optional[str]:
     """Why game_id can't be a game's id, or None when it can."""
-    if not ID_PATTERN.match(game_id or ""):
-        return (
-            f'"{game_id}" isn\'t a game id: 2 to 24 lower-case letters, digits and "_", starting with a letter '
-            '(e.g. "marble_hill")'
-        )
+    if not isinstance(game_id, str) or not ID_PATTERN.fullmatch(game_id):
+        return f"{json.dumps(game_id)} isn't a game id: {ID_RULE}"
     return None
 
 
@@ -95,13 +95,17 @@ def find_root(start: Path) -> Optional[Path]:
     return None
 
 
-def lampwork_checkout(recorded: Optional[str]) -> Path:
-    """The Lampwork checkout to build against: $LAMPWORK_DIR, else the project's lampwork_dir, else this one."""
+def lampwork_checkout(recorded: Optional[str], root: Optional[Path] = None) -> Path:
+    """The Lampwork checkout to build against: $LAMPWORK_DIR, else the project's lampwork_dir (relative to the project
+    root), else this one."""
     env = os.environ.get("LAMPWORK_DIR")
     if env:
         return Path(env).expanduser().resolve()
     if recorded:
-        return Path(recorded).expanduser().resolve()
+        path = Path(recorded).expanduser()
+        if not path.is_absolute() and root is not None:
+            path = root / path
+        return path.resolve()
     return CHECKOUT
 
 
@@ -144,7 +148,7 @@ def load(root: Path) -> Project:
     recorded = data.get("lampwork_dir")
     if recorded is not None and not isinstance(recorded, str):
         raise UsageError(f'{path}: "lampwork_dir" must be a path')
-    checkout = lampwork_checkout(recorded)
+    checkout = lampwork_checkout(recorded, root)
     if not is_checkout(checkout):
         raise UsageError(
             f"Lampwork isn't at {checkout}: set the LAMPWORK_DIR environment variable to a Lampwork checkout, or fix "

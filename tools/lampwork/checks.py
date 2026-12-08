@@ -11,13 +11,14 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import build, expect, run, scenario
+from . import build, docs, expect, procs, run, scenario
 from .project import Project
 from .util import UsageError, cli_words, command_line, rel
 
@@ -63,6 +64,17 @@ WARNING_FIX = {
     "menu_range": "Menu::rows must be 0..6",
     "still_differs": "still() said true while render() drew a different frame: say true only when nothing moves",
 }
+# What makes two runs of a game differ (in its code, comments and strings left out): (pattern, what to name).
+NOT_SEEDED = (
+    (re.compile(r"(?<![\w.>:])(?:std::)?s?rand\s*\("), "rand()"),
+    (re.compile(r"\brandom_device\b"), "std::random_device"),
+    (re.compile(r"\bstd::chrono\b|\bchrono::"), "std::chrono"),
+    (re.compile(r"(?<![\w.>:])(?:std::)?time\s*\(\s*(?:nullptr|NULL|0|&)"), "time()"),
+    (re.compile(r"(?<![\w.>:])(?:std::)?clock\s*\(\s*\)"), "clock()"),
+    (re.compile(r"\bgettimeofday\s*\(|\bclock_gettime\s*\("), "the clock"),
+    (re.compile(r"\besp_timer_get_time\s*\(|\bxTaskGetTickCount\s*\("), "the board's clock"),
+)
+
 # The runs each check needs.
 NEEDS = {
     "build_strict": (),
@@ -241,6 +253,30 @@ class Checker:
                 sizes[kind] = (int(g.get("frame_w", 240)), int(g.get("frame_h", 240)))
         return sizes
 
+    def _not_seeded(self) -> Optional[str]:
+        """The first place a game's code reads the clock or rand(), which makes its runs differ: "game/a.cpp:12:
+        rand()"."""
+        files: List[Path] = []
+        for src in self.project.sources:
+            path = self.root / src
+            files.append(path)
+            for pattern in ("*.h", "*.hpp"):
+                files += sorted(path.parent.glob(pattern))
+        seen = set()
+        for path in files:
+            if path in seen:
+                continue
+            seen.add(path)
+            try:
+                code = docs._clean(path.read_text(encoding="utf-8", errors="replace"))[0]
+            except OSError:
+                continue
+            for pattern, what in NOT_SEEDED:
+                m = pattern.search(code)
+                if m:
+                    return f"{rel(path, self.root)}:{code.count(chr(10), 0, m.start()) + 1}: {what}"
+        return None
+
     def play_all(self, wanted: List[str]) -> None:
         specs = self._specs(wanted)
         names = [n for n in specs if n in wanted or (n.startswith("scenario-") and "*scenarios" in wanted)]
@@ -260,7 +296,13 @@ class Checker:
                 continue
             jobs.append(n)
         with ThreadPoolExecutor(max_workers=max(1, min(8, os.cpu_count() or 2))) as pool:
-            list(pool.map(lambda n: self._play(n, specs[n], sizes.get(KIND_OF.get(n, "desktop"), (240, 240))), jobs))
+            try:
+                list(
+                    pool.map(lambda n: self._play(n, specs[n], sizes.get(KIND_OF.get(n, "desktop"), (240, 240))), jobs)
+                )
+            except BaseException:  # (an interrupt: the runs still going are stopped, not waited for)
+                procs.stop(wait=False)
+                raise
 
     def _get(self, name: str) -> Tuple[Optional[run.Played], str]:
         """A run that worked, or why not."""
@@ -322,6 +364,16 @@ class Checker:
                     )
         exe = build.executable(self.project)
         game = run.info(exe) if exe else {}
+        not_seeded = self._not_seeded()
+        if not_seeded:
+            return _result(
+                "build_strict",
+                False,
+                f"{not_seeded} makes runs differ (each must be the same for the same seed and input): use lampwork::Rng "
+                "(lampwork_common.h) seeded in reset(), and count time in frames or the dt step() gets",
+                evidence,
+                repro,
+            )
         if game.get("id") != self.project.id:
             return _result(
                 "build_strict",
@@ -354,8 +406,8 @@ class Checker:
             "deterministic",
             False,
             f"two runs of the same scenario differ from frame {diff}: something depends on more than the seed and the "
-            "input. Look for members reset() doesn't set, static or global state, the clock, rand(), or pointer "
-            "values used as numbers",
+            "input. Look for members reset() doesn't set, static or global state, or pointer values used as numbers; "
+            "don't use rand(), time() or a clock (use lampwork::Rng seeded in reset())",
             ev,
             self._repro("smoke"),
         )
@@ -464,8 +516,9 @@ class Checker:
             "reset_after_demo",
             False,
             f"after 10 s of demo, reset(seed, false) gave a different run from frame {diff}: reset() must set every "
-            "member again, including what the demo changed (the camera, timers, effects, particles, caches), and "
-            "keep no state in static or global variables",
+            "member again, including what the demo changed (the camera, timers, effects, particles, caches), keep "
+            "no state in static or global variables, and not use rand(), time() or a clock (use lampwork::Rng seeded "
+            "in reset())",
             ev,
             self._repro("after_demo"),
         )
@@ -483,9 +536,15 @@ class Checker:
         for call in ("step", "render"):
             rest = alloc[call]["rest"]
             if rest["count"] and rest.get("last") is not None and rest["last"] >= half:
+                site = run.allocation_site(rest)
+                where = (
+                    f", the first from {site}"
+                    if site
+                    else f" (to see where: a debugger's breakpoint on operator new from frame {(rest['frames'] or [0])[0]})"
+                )
                 late.append(
                     f"{call}() allocated {rest['count']} times ({rest['bytes']} bytes) after the first second, "
-                    f"the last at frame {rest['last']}"
+                    f"the last at frame {rest['last']}{where}"
                 )
             elif rest["count"]:
                 early.append(
@@ -573,7 +632,7 @@ class Checker:
         return _result("save_roundtrip", True, f"{t['size']} bytes saved, loaded and saved again the same{note}", ev)
 
     def expectations(self) -> Dict[str, Any]:
-        failed, held, problems, evidence = [], 0, [], []
+        failed, held, problems, evidence, again = [], 0, [], [], []
         names = ["smoke", "idle"] + sorted(n for n in self.played if n.startswith("scenario-"))
         for name in names:
             p = self.played.get(name)
@@ -592,8 +651,13 @@ class Checker:
                 else:
                     failed.append(f"{self.plans[name].source}: {r['detail']}")
                     evidence += self._evidence(name)
+                    command = command_line(
+                        cli_words("run", Path(self.plans[name].source).stem, "--project", str(self.root))
+                    )
+                    if command not in again:
+                        again.append(command)
         if problems or failed:
-            return _result("expectations", False, "; ".join(problems + failed), sorted(set(evidence)))
+            return _result("expectations", False, "; ".join(problems + failed), sorted(set(evidence)), "; ".join(again))
         if held == 0:
             return _result(
                 "expectations",

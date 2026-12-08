@@ -12,10 +12,11 @@ import argparse
 import json
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import VERSION, build, checks, docs, new, project, run
+from . import VERSION, build, checks, docs, new, procs, project, run
 from .util import CHECKOUT, CommandError, UsageError, rel
 
 EXAMPLES = """commands:
@@ -43,10 +44,11 @@ class _Parser(argparse.ArgumentParser):
         raise UsageError(f"{self.prog}: {message}")
 
 
-def _common() -> argparse.ArgumentParser:
+def _common(as_json: bool = True) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(add_help=False)
     p.add_argument("--project", metavar="DIR", default=argparse.SUPPRESS, help="the game project (default: here)")
-    p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print the result as JSON")
+    if as_json:
+        p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print the result as JSON")
     return p
 
 
@@ -78,7 +80,14 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
     p.add_argument("dir", help="the new project's folder (new or empty, outside the Lampwork checkout)")
     p.add_argument("--name", help='the title players see (default: from the folder\'s name), e.g. "Marble Hill"')
     p.add_argument("--id", dest="game_id", help="the game's id: 2-24 of a-z, 0-9 and _ (default: from the folder)")
-    p.add_argument("--template", default="minimal", help="the template to start from (default: minimal)")
+    found = new.templates()
+    p.add_argument(
+        "--template",
+        default="minimal",
+        choices=sorted(found) or None,
+        help="the template to start from (default: minimal): "
+        + "; ".join(f"{k} = {v}" for k, v in sorted(found.items())),
+    )
 
     p = sub.add_parser("build", parents=[common], help="build the game for the desktop")
     p.add_argument("--sanitize", action="store_true", help="the AddressSanitizer and UBSan build (build/sanitize)")
@@ -92,6 +101,11 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
     p.add_argument("--seconds", type=float, help="how long to play (overrides the scenario)")
     p.add_argument("--seed", type=int, help="the seed (overrides the scenario)")
     p.add_argument("--view", choices=("panel", "frame", "both"), help="the pictures: panel (with the HUD), frame, both")
+    p.add_argument(
+        "--capture",
+        metavar="SPEC",
+        help='when to take pictures (overrides the scenario): "every=0.5s", "0,1.8s,4.3s,end" or "every=1s,end"',
+    )
     p.add_argument("--out", metavar="DIR", help="where the run's files go (default: runs/<scenario name>)")
     p.add_argument("--sanitize", action="store_true", help="play with the sanitizer build (finds crashes' causes)")
 
@@ -102,22 +116,26 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
     p.add_argument("--only", metavar="NAMES", help="only these checks, comma-separated: " + ", ".join(checks.NAMES))
 
     p = sub.add_parser("docs", parents=[common], help="read the docs and search the engine's headers")
-    p.add_argument("--page", help="a page to read (no --page and no --query: the list)")
+    p.add_argument(
+        "--page",
+        help="a page, or a public header (lampwork_terrain.h), to read; with --query, the one to search (no --page "
+        "and no --query: the list)",
+    )
     p.add_argument("--query", help="words to look for in the headers' declarations and the pages")
     p.add_argument("--limit", type=int, default=docs.DEFAULT_LIMIT, help="the most results (default 8)")
 
     p = sub.add_parser("play", parents=[common], help="open the game in a window (SDL2)")
-    p.add_argument("--seed", type=int)
-    p.add_argument("--level", type=int, choices=(0, 1, 2))
+    p.add_argument("--seed", type=int, help="the seed (default 1)")
+    p.add_argument("--level", type=int, choices=(0, 1, 2), help="Input::level: 0 easy, 1 normal, 2 hard (default 1)")
     p.add_argument("--demo", action="store_true", help="the title demo")
     p.add_argument("--bot", action="store_true", help="the game's pilot plays a real run")
-    p.add_argument("--scale", type=int, choices=(2, 3, 4))
+    p.add_argument("--scale", type=int, choices=(2, 3, 4), help="window pixels per frame pixel")
     p.add_argument("--dim", action="store_true", help="dim the odd rows, as a board's panel")
     p.add_argument("--frames", type=int, help="quit after this many frames")
 
     sub.add_parser(
         "mcp",
-        parents=[common],
+        parents=[_common(as_json=False)],
         help="the MCP server on stdio: the commands as tools, for MCP clients (--project: the default project)",
     )
     return top, dict(sub.choices)
@@ -168,6 +186,7 @@ def _dispatch(args: argparse.Namespace) -> Dict[str, Any]:
             view=args.view,
             out=args.out,
             sanitize=args.sanitize,
+            capture=args.capture,
         )
     if c == "check":
         only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else None
@@ -230,8 +249,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     except CommandError as e:
         _fail(str(e), as_json, 1)
         return 1
+    except OSError as e:  # (a file or folder it couldn't read or write)
+        _fail(str(e), as_json, 1)
+        return 1
     except KeyboardInterrupt:
+        procs.stop(wait=True)
         return 130
+    except Exception as e:  # (a bug in lampwork: still one JSON document with --json)
+        traceback.print_exc(file=sys.stderr)
+        _fail(f"internal error ({e.__class__.__name__}: {e}): a bug in lampwork, not the game", as_json, 1)
+        return 1
     _print(result, as_json, command)
     return 0 if result.get("ok") else 1
 

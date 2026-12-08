@@ -114,6 +114,37 @@ class Evaluate(unittest.TestCase):
         )
         self.assertEqual([x["ok"] for x in r], [True, True, True, True, False], r)
         self.assertEqual(r[4]["actual"], 0)
+        self.assertIn("count >= 2", r[1]["detail"])  # (an event's count is at least, by default)
+
+    def test_events_by_a_frame_count_past_the_first_five(self):
+        tallied = dict(
+            REPORT, events={"EV_PICKUP": {"count": 14, "first": [75, 195, 366, 515, 635], "by": {"1650": 13}}}
+        )
+        r = check([{"event": "pickup", "count": 10, "by": "55s"}], frames=1800, report=tallied)
+        self.assertTrue(r[0]["ok"], r)
+        self.assertEqual(r[0]["actual"], 13)
+        # a report from a runner that kept no tally of that frame says so, not "it was 5"
+        r = check([{"event": "pickup", "count": 10, "by": "55s"}], frames=1800)
+        self.assertFalse(r[0]["ok"])
+        self.assertIn("build the game again", r[0]["detail"])
+
+    def test_contains_takes_text(self):
+        with self.assertRaises(UsageError) as e:
+            expect.parse([{"hud": "line", "op": "contains", "value": True}], "t.expect", 300)
+        self.assertIn("contains", str(e.exception))
+        r = check([{"hud": "line", "op": "contains", "value": 3}])  # (a number in a text: a result, not a crash)
+        self.assertFalse(r[0]["ok"])
+        self.assertIn('give "3"', r[0]["detail"])
+        self.assertTrue(check([{"hud": "line", "op": "contains", "value": "Lanterns"}])[0]["ok"])
+
+    def test_after_a_shortened_run_s_end(self):
+        dropped = []
+        parsed = expect.parse(
+            [{"at": "2s", "hud": "score", "value": 0}, {"at": "20s", "hud": "score", "value": 9}], "t", 90, dropped
+        )
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(len(dropped), 1)
+        self.assertIn("20s", dropped[0])
 
     def test_over(self):
         r = check([{"over": True}, {"over": True, "by": "10s"}, {"over": True, "by": "5s"}, {"over": False}])

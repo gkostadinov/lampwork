@@ -3,7 +3,9 @@
 first, at most 20, with a hint where a common mistake has an easy fix.
 
 Understands GCC's and Clang's "file:line:col: error: ...", MSVC's "file(line,col): error C1234: ...", CMake's
-"CMake Error at file:line (command):" blocks and the usual linker failures (undefined and duplicate symbols).
+"CMake Error at file:line (command):" blocks and the usual linker failures (undefined and duplicate symbols). Linker
+notes about the machine rather than the game (a -L folder in LDFLAGS that doesn't exist) are counted apart, as
+"environment", and left out of the diagnostics and the warnings count.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ _LD_SYMBOL_MAC = re.compile(r'^\s+"(?P<sym>.+)", referenced from:$')
 _LD_GNU = re.compile(r"^(?:.*?[/\\])?(?:ld|ld\.lld|ld\.gold|lld-link|link)(?:\.exe)?:\s*(?P<msg>.*)$")
 _GNU_UNDEFINED = re.compile(r"undefined reference to [`'](?P<sym>.+)'")
 _DUPLICATE = re.compile(r"(?:duplicate symbol|multiple definition of)\s+[`'\"]?(?P<sym>[^'`\"]+)")
+# Linker notes about the machine's set-up (LDFLAGS, the SDK), not the game's code.
+_ENVIRONMENT = re.compile(r"search path '[^']*' not found|directory not found for option '-L")
 
 # Common mistakes and what to do about them (matched against the message).
 _HINTS = (
@@ -45,7 +49,14 @@ _HINTS = (
     ),
     (
         re.compile(r"'(\S+\.h)' file not found|(\S+\.h): No such file"),
-        "the engine's headers: lampwork docs --page README",
+        "the engine's headers: lampwork docs (lists them)",
+    ),
+    (
+        re.compile(
+            r"conversion from '(?:const )?(?:uint32_t|unsigned int|int)'.{0,48}? to '(?:uint16_t|short unsigned int)'"
+        ),
+        "a 0xRRGGBB colour where an RGB565 one is wanted: wrap it in hex(...) (poly_world, glow_at, tint_world and "
+        "Particles take RGB565; draw_box, Mesh colours and Light take 0xRRGGBB)",
     ),
     (
         re.compile(r"lampwork_new_game|lampwork_game_id|lampwork_game_title"),
@@ -181,6 +192,8 @@ def parse(output: str, build_dir: Optional[Path] = None, project: Optional[Path]
         hint = _hint(d["message"])
         if hint:
             d["hint"] = hint
+        if d["file"] is None and d["severity"] == "warning" and _ENVIRONMENT.search(d["message"]):
+            d["environment"] = True
         found.append(d)
         last = d
     return found
@@ -200,14 +213,24 @@ def suggest(diags: List[Dict[str, Any]], names: List[str]) -> None:
 
 
 def summarize(diags: List[Dict[str, Any]], limit: int = LIMIT) -> Dict[str, Any]:
-    """The diagnostics to show: errors first (then warnings), at most limit, and the counts."""
+    """The diagnostics to show: errors first (then warnings), at most limit, and the counts; the environment's notes
+    only counted, with a line saying what they are."""
+    machine = [d for d in diags if d.get("environment")]
+    diags = [d for d in diags if not d.get("environment")]
     ordered = [d for d in diags if d["severity"] == "error"] + [d for d in diags if d["severity"] != "error"]
-    return {
+    out: Dict[str, Any] = {
         "diagnostics": ordered[:limit],
         "truncated": len(ordered) > limit,
         "errors": sum(1 for d in diags if d["severity"] == "error"),
         "warnings": sum(1 for d in diags if d["severity"] == "warning"),
     }
+    if machine:
+        out["environment"] = len(machine)
+        out["environment_note"] = (
+            f"{len(machine)} linker note{'' if len(machine) == 1 else 's'} about this machine's set-up, not the game "
+            f"(e.g. {machine[0]['message']}: a -L folder in LDFLAGS that doesn't exist): see the log"
+        )
+    return out
 
 
 def format_one(d: Dict[str, Any]) -> str:

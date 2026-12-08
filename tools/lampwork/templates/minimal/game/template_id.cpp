@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Template Title: a small boat on a lake at dusk, gathering floating lanterns before night falls. Made by `lampwork
-// new` from the minimal template: a starting point to turn into your own game.
+// Template Title: started from Lampwork's minimal template (a small boat on a lake at dusk, gathering floating lanterns
+// before night falls): change this to say what your game is.
 //
-// Controls: x steers, y is the throttle (back to reverse), the action is a burst of speed. Each lantern scores and
+// The template's controls: x steers, y is the throttle (back to reverse), the action is a burst of speed. Each lantern scores and
 // gives back a little daylight; when the daylight runs out, the run is over. The title demo (reset(seed, true)) and
 // the bot steer themselves to the nearest lantern.
 //

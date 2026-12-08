@@ -15,11 +15,11 @@ bin\lampwork.cmd <command> [options]          # the same (Windows)
 
 | Command | What it does |
 |---|---|
-| `new DIR [--name TITLE] [--id ID]` | makes a game project from a template in a new folder outside the checkout |
+| `new DIR [--name TITLE] [--id ID]` | makes a game project from a template in a new folder (in one that exists) outside the checkout |
 | `build [--sanitize] [--clean]` | compiles the game for the desktop; errors come back as `file:line: message`, with hints |
-| `run [SCENARIO] [--input STR] [--seconds S] [--seed N]` | plays a scenario headless: a report, PNGs and a contact sheet in `runs/<name>/` |
+| `run [SCENARIO] [--input STR] [--seconds S] [--seed N] [--capture SPEC]` | plays a scenario headless: a report, PNGs and a contact sheet in `runs/<name>/` |
 | `check [--full] [--only NAMES]` | the checks a finished game passes (`--full` adds the slow ones) |
-| `docs [--page NAME] [--query WORDS]` | the docs, and a search of the engine's public headers |
+| `docs [--page NAME] [--query WORDS]` | the docs and the public headers (`--page lampwork_3d.h`), and a search of the headers |
 | `play [--seed N] [--demo] [--scale 2-4]` | opens the game in a window |
 | `mcp [--project DIR]` | the MCP server on stdio (below) |
 
@@ -36,9 +36,15 @@ lampwork new ../marble --name "Marble Hill"
 cd ../marble
 lampwork build                         # fix the first error first
 lampwork run smoke                     # then look at runs/smoke/sheet.png
-lampwork run --input "y=1@0s-4s; action@5s" --seconds 6
+lampwork run --input "y=1@0s-4s; action@5s" --seconds 6 --capture every=0.5s
 lampwork check && lampwork check --full
 ```
+
+A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands
+as `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the
+project's `.gitignore`) holds the checkout's absolute path. Two builds of a project never share a build folder: the
+second waits for the first (`build/<kind>.lock` names who holds it), and a build, run or check stopped by a signal
+or a timeout stops the programs it started (each runs in a process group of its own).
 
 ## The MCP server
 
@@ -66,7 +72,7 @@ folder.
 |---|---|
 | `lampwork_new` | makes a project (`project`, `name`, `id`, `template`) |
 | `lampwork_build` | builds it (`sanitize`, `clean`) |
-| `lampwork_run` | plays a scenario (`scenario`, `input`, `seconds`, `seed`, `view`, `sanitize`, `image`) |
+| `lampwork_run` | plays a scenario (`scenario`, `input`, `seconds`, `seed`, `view`, `capture`, `sanitize`, `image`) |
 | `lampwork_check` | runs the checks (`full`, `only`, `image`) |
 | `lampwork_docs` | reads a page or searches the headers (`page`, `query`, `limit`); read-only |
 
@@ -102,9 +108,11 @@ docs as resources: `lampwork://docs/<page>` for each page and `lampwork://header
 - `ping` is answered for the older versions (2026-07-28 has none). `subscriptions/listen` is acknowledged with no
   notification types, since nothing the server lists changes while it runs.
 - Tool calls run one at a time, in order, on a worker thread, so the server keeps answering (a cancellation, a docs
-  search, the lists) while a build runs. `notifications/cancelled` drops a call that hasn't started and silences one
-  that has (its build or run finishes; it isn't stopped halfway). At the end of its input the server finishes the
-  calls it has, then exits.
+  search, the lists) while a build runs. `notifications/cancelled` drops a call that hasn't started, and stops one
+  that has, with the programs it started (the build tool and compilers, the runner); neither is answered.
+- Shutdown: the end of its input is the client going away: the server drops the calls that haven't started, stops
+  the running one and its programs, and exits. SIGTERM (and SIGHUP; CTRL_BREAK on Windows) does the same before the
+  server exits, so a client that escalates to signals leaves nothing building.
 - Not offered: logging, completions, resource subscriptions, list-changed notifications, progress notifications,
   pagination (every list fits on one page) and batches.
 

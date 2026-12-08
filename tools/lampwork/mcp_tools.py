@@ -10,6 +10,9 @@ crash, a failed expectation or check) is a result with isError true: the agent r
 from __future__ import annotations
 
 import json
+import re
+import sys
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -119,6 +122,8 @@ def _call_run(args: Dict[str, Any], place: Place) -> Called:
         seed=args.get("seed"),
         view=args.get("view"),
         sanitize=bool(args.get("sanitize")),
+        capture=args.get("capture"),
+        words="",
     )
     return r, proj.root
 
@@ -164,8 +169,11 @@ _TOOL_WORDS = (
     ("then lampwork build --clean", "then lampwork_build with clean: true"),
     ("run lampwork build", "call lampwork_build"),
     ("run it with --sanitize", "call lampwork_run with sanitize: true"),
+    ("lampwork run --sanitize finds", "lampwork_run with sanitize: true finds"),
     ("--project ", "project "),
 )
+# The command line's options an argument's error may name, as the tools' arguments are named.
+_OPTIONS = re.compile(r"(?<![\w-])--(input|seconds|seed|capture|view|sanitize|scenario|name|id|template|full|only)\b")
 
 
 def _for_tools(text: str) -> str:
@@ -197,6 +205,8 @@ def summary_build(r: Result, shown: Optional[str] = None) -> str:
             + (f"{r['warnings']} warnings:" if r["warnings"] else "no warnings.")
         ]
         lines += [_diag(d) for d in diags[:5]]
+        if r.get("environment_note"):
+            lines.append(f"({r['environment_note']}.)")
         if r.get("targets", {}).get("run"):
             lines.append(f"Runner: {r['targets']['run']}. Next: lampwork_run, and look at its contact sheet.")
         return "\n".join(lines)
@@ -222,9 +232,10 @@ def _hud_line(hud: Dict[str, Any]) -> str:
 def summary_run(r: Result, shown: Optional[str]) -> str:
     if "build" in r:
         return "Nothing ran: the build failed.\n" + summary_build(r["build"])
+    dropped = [f"Dropped (after the run's end): {d}." for d in r.get("dropped", [])]
     if "crash" in r:
         error = _for_tools(r["error"])
-        lines = [error[:1].upper() + error[1:] + "."]
+        lines = [error[:1].upper() + error[1:] + "."] + dropped
         lines += ["  " + s for s in (r.get("sanitizer") or r["crash"]["stderr"][-8:])[:8]]
         lines.append(f"Again (in a shell): {r['repro']}")
         return "\n".join(lines)
@@ -242,6 +253,7 @@ def summary_run(r: Result, shown: Optional[str]) -> str:
     over = r["over"]
     ended = f"over at {over['seconds']:g} s ({r['ending'] or 'no ending text'})" if over["over"] else "not over"
     lines.append(f"{r['run_id']}: {r['frames_run']} frames ({r['seconds_run']:g} s), score {r['score']}, {ended}.")
+    lines += dropped
     if r["events"]:
         lines.append("Events: " + ", ".join(f"{k} x{v}" for k, v in r["events"].items()) + ".")
     hud = _hud_line(r["hud"])
@@ -286,8 +298,10 @@ def summary_docs(r: Result, shown: Optional[str]) -> str:
     if "pages" in r:
         lines = ["Pages (lampwork_docs page: NAME, or the resource lampwork://docs/NAME):"]
         lines += [f"  {p['name']:<12} {p['title']} ({p['file']}, {p['lines']} lines)" for p in r["pages"]]
-        lines.append("Headers searched by lampwork_docs query: WORDS (resources lampwork://headers/NAME): ")
-        lines[-1] += ", ".join(r["headers"])
+        lines.append(
+            "Headers (searched by lampwork_docs query: WORDS; read with page: NAME, or lampwork://headers/NAME):"
+        )
+        lines += [f"  {Path(h).name}: {r.get('about', {}).get(h, '')}".rstrip(": ") for h in r["headers"]]
         return "\n".join(lines)
     return docs.format_result(r)
 
@@ -332,7 +346,9 @@ BUILD = {
     "diagnostics": {"type": "array", "items": DIAGNOSTIC, "description": "errors first, at most 20"},
     "truncated": {"type": "boolean"},
     "errors": {"type": "integer"},
-    "warnings": {"type": "integer"},
+    "warnings": {"type": "integer", "description": "the compiler's and linker's, not counting the environment's"},
+    "environment": {"type": "integer", "description": "linker notes about this machine's set-up (LDFLAGS)"},
+    "environment_note": {"type": "string"},
     "targets": {
         "type": "object",
         "properties": {"run": {"type": ["string", "null"]}, "play": {"type": ["string", "null"]}},
@@ -380,6 +396,11 @@ RUN_OUT = _output(
         "seed": {"type": "integer"},
         "mode": {"type": "string", "enum": ["play", "demo", "bot"]},
         "frames": {"type": "integer", "description": "the frames asked for (30 a second)"},
+        "dropped": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "inputs, captures and expectations a shorter run (seconds) left out, after its end",
+        },
         "game": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}}},
         "frames_run": {"type": "integer"},
         "seconds_run": {"type": "number"},
@@ -415,7 +436,11 @@ RUN_OUT = _output(
         "allocations": {"type": "object"},
         "stack": {"type": "object"},
         "sanitizer": {"type": "array", "items": {"type": "string"}},
-        "crash": {"type": "object", "description": "{how, frames_done, stderr}"},
+        "crash": {
+            "type": "object",
+            "description": "{how (SIGSEGV, ...), in (step(), render(), ...), frame, demo (in the title demo), "
+            "frames_done, stderr}",
+        },
         "repro": {"type": "string", "description": "the runner's command line, to play it again"},
         "built": {"type": "boolean", "description": "the game was built first (a source was newer)"},
         "build_warnings": {"type": "array", "items": DIAGNOSTIC},
@@ -452,6 +477,11 @@ DOCS_OUT = _output(
     {
         "pages": {"type": "array", "items": {"type": "object"}},
         "headers": {"type": "array", "items": {"type": "string"}},
+        "about": {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "description": "each header: what it holds, in a line",
+        },
         "hint": {"type": "string"},
         "page": {"type": "string"},
         "file": {"type": "string"},
@@ -459,6 +489,7 @@ DOCS_OUT = _output(
         "text": {"type": "string"},
         "query": {"type": "string"},
         "count": {"type": "integer"},
+        "closest": {"type": "boolean", "description": "nothing had every word: these have the most of them"},
         "truncated": {"type": "boolean"},
         "results": {
             "type": "array",
@@ -471,6 +502,7 @@ DOCS_OUT = _output(
                     "file": {"type": "string"},
                     "line": {"type": "integer"},
                     "snippet": {"type": "string"},
+                    "about": {"type": "string", "description": "the header's overview (its first result only)"},
                 },
                 "required": ["kind", "symbol", "signature", "file", "line", "snippet"],
             },
@@ -509,14 +541,15 @@ TOOLS: Tuple[Tool, ...] = (
                 },
                 "id": {
                     "type": "string",
-                    "pattern": project.ID_PATTERN.pattern,
-                    "description": "the game's id: 2-24 of a-z, 0-9 and _ (default: from the folder's name)",
+                    "pattern": project.ID_SCHEMA,
+                    "description": f"the game's id: {project.ID_RULE} (default: from the folder's name)",
                 },
                 "template": {
                     "type": "string",
                     "enum": sorted(new.templates()),
                     "default": "minimal",
-                    "description": "the template to start from",
+                    "description": "the template to start from: "
+                    + "; ".join(f"{k}: {v}" for k, v in sorted(new.templates().items())),
                 },
             }
         ),
@@ -588,6 +621,12 @@ TOOLS: Tuple[Tool, ...] = (
                     "enum": ["panel", "frame", "both"],
                     "description": "the pictures: panel (with the HUD, doubled), frame (240 x 240), or both",
                 },
+                "capture": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": 'when to take pictures (overrides the scenario\'s): "every=0.5s", "0,1.8s,4.3s,end" '
+                    'or "every=1s,end" (at most 120 a run)',
+                },
                 "sanitize": {
                     "type": "boolean",
                     "default": False,
@@ -638,8 +677,9 @@ TOOLS: Tuple[Tool, ...] = (
         description=(
             "Read Lampwork's docs and search its public headers, so the engine's API comes from its source, not "
             "from memory. query: words (e.g. draw_box, Camera poly, Hud meter_name) give declarations with "
-            "file:line, signature and the comment above them, and matching doc sections. page: a page (cli, "
-            "scenarios, checks, mcp, ...). Neither: the list of pages and headers."
+            "file:line, signature and the comment above them (and each header's overview with its first result), "
+            "and matching doc sections. page: a page (cli, scenarios, checks, mcp, ...) or a header "
+            "(lampwork_terrain.h); with query, the one to search. Neither: the list of pages and headers."
         ),
         input_schema=_input(
             {
@@ -648,7 +688,11 @@ TOOLS: Tuple[Tool, ...] = (
                     description="a game project: its Lampwork checkout's docs are read "
                     "(default: LAMPWORK_PROJECT, else the server's working folder; else this checkout)",
                 ),
-                "page": {"type": "string", "minLength": 1, "description": "a page to read, or to search within"},
+                "page": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "a page or a header (lampwork_3d.h) to read, or to search within",
+                },
                 "query": {"type": "string", "minLength": 1, "description": "words to look for"},
                 "limit": {
                     "type": "integer",
@@ -671,8 +715,8 @@ BY_NAME: Dict[str, Tool] = {t.name: t for t in TOOLS}
 
 
 def _failure(tool: str, message: str, usage: bool) -> Outcome:
-    text = f"{tool} failed: {_for_tools(message)}"
-    return Outcome({"ok": False, "error": message, "usage": usage}, text, is_error=True)
+    message = _OPTIONS.sub(r"\1", _for_tools(message))
+    return Outcome({"ok": False, "error": message, "usage": usage}, f"{tool} failed: {message}", is_error=True)
 
 
 def call(tool: Tool, arguments: Dict[str, Any], place: Place) -> Outcome:
@@ -686,6 +730,11 @@ def call(tool: Tool, arguments: Dict[str, Any], place: Place) -> Outcome:
         return _failure(tool.name, str(e), True)
     except (CommandError, OSError) as e:
         return _failure(tool.name, str(e), False)
+    except Exception as e:  # (a bug here, not in the game: the server goes on, the log has the trace)
+        traceback.print_exc(file=sys.stderr)
+        return _failure(
+            tool.name, f"internal error ({e.__class__.__name__}: {e}): a bug in lampwork, not the game", False
+        )
     picture = tool.picture(result, root) if tool.picture and root and arguments.get("image", True) else None
     png = images.small_png(picture) if picture else None
     shown = picture.relative_to(root).as_posix() if png and picture and root else None

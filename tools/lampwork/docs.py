@@ -4,7 +4,9 @@ this command line and its MCP server), and a search over the public headers that
 comments above them, so an agent reads the engine as it is rather than from memory.
 
 A search result: {kind, symbol, signature, file, line, snippet}. kind is struct, class, enum, enumerator, function,
-method, field, constant, variable, type or macro for a declaration; doc for a section of a page.
+method, field, constant, variable, type or macro for a declaration; doc for a section of a page. The first result from
+each header also has "about": the overview comment at the top of that header. A search needs every word; when nothing
+has them all, the results that have the most of them come back, marked "closest".
 """
 
 from __future__ import annotations
@@ -18,12 +20,15 @@ from .util import UsageError
 
 DEFAULT_LIMIT = 8
 SNIPPET_LINES = 10
+ABOUT_LINES = 12  # (of a header's overview, given with its first result)
 # The headers a game uses: the engine's, and the one that names a game to the tools.
 HEADER_GLOBS = ("components/lampwork/*.h", "tools/runner/lampwork_game.h")
 
 _ID = re.compile(r"[A-Za-z_]\w*")
 _QUALIFIERS = re.compile(r"^(?:\s|const\b|override\b|final\b|noexcept\b|volatile\b|&|->\s*[\w:<>*&\s]+)*$")
 _SKIP_START = ("static_assert", "friend", "using namespace", "template class", "extern template")
+# Words a question has that no declaration does (left out of a search that found nothing with every word).
+STOP_WORDS = {"a", "an", "and", "the", "to", "of", "in", "on", "for", "with", "how", "do", "i", "is", "can", "what"}
 
 
 @dataclass
@@ -375,16 +380,54 @@ class _Parser:
 _CACHE: Dict[Tuple[str, float], List[Decl]] = {}  # (path, mtime): declarations; headers rarely change
 
 
+def header_files(checkout: Path) -> List[Path]:
+    """The headers a game uses."""
+    return [path for pattern in HEADER_GLOBS for path in sorted(checkout.glob(pattern))]
+
+
 def declarations(checkout: Path) -> List[Decl]:
     """Every public declaration in the headers a game uses."""
     out: List[Decl] = []
-    for pattern in HEADER_GLOBS:
-        for path in sorted(checkout.glob(pattern)):
-            key = (str(path), path.stat().st_mtime)
-            if key not in _CACHE:
-                _CACHE[key] = _Parser(path, path.relative_to(checkout).as_posix()).parse()
-            out.extend(_CACHE[key])
+    for path in header_files(checkout):
+        key = (str(path), path.stat().st_mtime)
+        if key not in _CACHE:
+            _CACHE[key] = _Parser(path, path.relative_to(checkout).as_posix()).parse()
+        out.extend(_CACHE[key])
     return out
+
+
+def overview(path: Path) -> str:
+    """A header's overview: the comment at its top (after the licence line), as written."""
+    lines = []
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    for raw in text.split("\n"):
+        line = raw.strip()
+        if not line.startswith("//"):
+            break
+        if "SPDX-License-Identifier" in line:
+            continue
+        lines.append(line[2:].strip())
+    return "\n".join(lines).strip()
+
+
+def about(path: Path) -> str:
+    """What a header holds, in a line: its overview's first sentence (up to a list or a colon that opens one)."""
+    words: List[str] = []
+    for line in overview(path).split("\n"):
+        if not line or (words and line.startswith("- ")):
+            break
+        words.append(line)
+        if line.endswith((".", ":")):
+            break
+    text = " ".join(words)
+    m = re.search(r"(?<=[a-z0-9)])\. ", text)
+    if m:
+        text = text[: m.start() + 1]
+    text = text.rstrip(":")
+    return text if len(text) <= 160 else text[:157].rstrip() + "..."
 
 
 # ---- pages --------------------------------------------------------------------------------------------------------
@@ -453,7 +496,9 @@ def _terms(query: str) -> List[str]:
     return [t.lower() for t in re.findall(r"[A-Za-z0-9_:.]+", query) if t.strip(":.")]
 
 
-def _score_decl(d: Decl, q: str, terms: List[str]) -> int:
+def _score_decl(d: Decl, q: str, terms: List[str], loose: bool = False) -> int:
+    """How well a declaration matches: 0 when a word misses (loose: each word found is worth far more than the rest,
+    so the results with the most words come first)."""
     name = d.symbol.split("::")[-1].lower()
     sym, sig, com, file = d.symbol.lower(), d.signature.lower(), d.comment.lower(), d.file.lower()
     score = 0
@@ -475,47 +520,98 @@ def _score_decl(d: Decl, q: str, terms: List[str]) -> int:
             score, hit = score + 2 * min(3, com.count(t)), True
         if t in file:
             score, hit = score + 1, True
-        if not hit:
+        if hit:
+            score += 1000 if loose else 0
+        elif not loose:
             return 0
-    if d.kind in ("struct", "class", "function", "enum"):
+    if score and d.kind in ("struct", "class", "function", "enum"):
         score += 1
     return score
 
 
-def _score_section(heading: str, body: str, q: str, terms: List[str]) -> int:
+def _score_section(heading: str, body: str, q: str, terms: List[str], loose: bool = False) -> int:
     h, b = heading.lower(), body.lower()
     score = 30 if q and q in h else 0
     for t in terms:
         if t not in h and t not in b:
-            return 0
-        score += 8 * (t in h) + min(5, b.count(t))
+            if not loose:
+                return 0
+            continue
+        score += 8 * (t in h) + min(5, b.count(t)) + (1000 if loose else 0)
     return score
 
 
+def _header(checkout: Path, page: str) -> Optional[Path]:
+    """A public header named as a page: "lampwork_terrain.h" (or its path in the checkout)."""
+    for path in header_files(checkout):
+        if page in (path.name, path.relative_to(checkout).as_posix()):
+            return path
+    return None
+
+
 def search(checkout: Path, query: str, limit: int = DEFAULT_LIMIT, page: Optional[str] = None) -> Dict[str, Any]:
-    """Declarations and page sections that match query, best first."""
+    """Declarations and page sections that match query, best first (page: only that page's, or that header's)."""
     q = query.strip().lower()
     terms = _terms(query)
     if not terms:
         raise UsageError("--query: give a word to look for, e.g. draw_box or Hud meter")
+    all_pages = pages(checkout)
+    header = _header(checkout, page) if page is not None and page not in all_pages else None
+    if page is not None and page not in all_pages and header is None:
+        raise UsageError(_no_page(checkout, page, all_pages))
+    found = _search(checkout, q, terms, page, header, all_pages, loose=False)
+    closest = False
+    if not found:
+        kept = [t for t in terms if t not in STOP_WORDS] or terms
+        found = _search(checkout, q, kept, page, header, all_pages, loose=True)
+        closest = bool(found) and len(terms) > 1
+    found.sort(key=lambda x: (-x[0], x[1]))
+    results = [item for _, _, item in found[:limit]]
+    seen = set()
+    for item in results:
+        if item["kind"] != "doc" and item["file"] not in seen:
+            seen.add(item["file"])
+            text = overview(checkout / item["file"]).split("\n")
+            if text[0]:
+                cut = len(text) > ABOUT_LINES
+                item["about"] = "\n".join(text[:ABOUT_LINES]) + (
+                    "\n... (lampwork docs --page reads it all)" if cut else ""
+                )
+    out = {"ok": True, "query": query, "count": len(found), "truncated": len(found) > limit, "results": results}
+    if closest:
+        out["closest"] = True
+    return out
+
+
+def _search(
+    checkout: Path,
+    q: str,
+    terms: List[str],
+    page: Optional[str],
+    header: Optional[Path],
+    all_pages: Dict[str, Dict[str, Any]],
+    loose: bool,
+) -> List[Tuple[int, int, Dict[str, Any]]]:
     scored: List[Tuple[int, int, Dict[str, Any]]] = []
     order = 0
-    if page is None:
+    if page is None or header is not None:
+        shown = header.relative_to(checkout).as_posix() if header is not None else None
         for d in declarations(checkout):
-            s = _score_decl(d, q, terms)
+            if shown is not None and d.file != shown:
+                continue
+            s = _score_decl(d, q, terms, loose)
             if s:
                 item = asdict(d)
                 item.pop("comment")
                 scored.append((s, order, item))
                 order += 1
-    all_pages = pages(checkout)
-    if page is not None and page not in all_pages:
-        raise UsageError(f'no page "{page}" (pages: {", ".join(sorted(all_pages))})')
+    if header is not None:
+        return scored
     for name, p in all_pages.items():
         if page is not None and name != page:
             continue
         for line, heading, body in _sections(p["text"]):
-            s = _score_section(heading, body, q, terms)
+            s = _score_section(heading, body, q, terms, loose)
             if s:
                 text = "\n".join(body.strip("\n").split("\n")[:SNIPPET_LINES])
                 item = {
@@ -528,9 +624,13 @@ def search(checkout: Path, query: str, limit: int = DEFAULT_LIMIT, page: Optiona
                 }
                 scored.append((s, order, item))
                 order += 1
-    scored.sort(key=lambda x: (-x[0], x[1]))
-    results = [item for _, _, item in scored[:limit]]
-    return {"ok": True, "query": query, "count": len(scored), "truncated": len(scored) > limit, "results": results}
+    return scored
+
+
+def _no_page(checkout: Path, page: str, all_pages: Dict[str, Any]) -> str:
+    names = ", ".join(sorted(all_pages))
+    headers = ", ".join(p.name for p in header_files(checkout))
+    return f'no page "{page}" (pages: {names}; headers: {headers})'
 
 
 def docs(
@@ -544,10 +644,16 @@ def docs(
     all_pages = pages(checkout)
     if page:
         if page not in all_pages:
-            raise UsageError(f'no page "{page}" (pages: {", ".join(sorted(all_pages))})')
+            header = _header(checkout, page)
+            if header is None:
+                raise UsageError(_no_page(checkout, page, all_pages))
+            text = header.read_text(encoding="utf-8", errors="replace")
+            shown = header.relative_to(checkout).as_posix()
+            return {"ok": True, "page": page, "file": shown, "title": about(header) or header.name, "text": text}
         p = all_pages[page]
         return {"ok": True, "page": page, "file": p["file"], "title": p["title"], "text": p["text"]}
-    headers = sorted({d.file for d in declarations(checkout)})
+    files = header_files(checkout)
+    headers = sorted(p.relative_to(checkout).as_posix() for p in files)
     listed = [
         {"name": n, "file": p["file"], "title": p["title"], "lines": p["text"].count("\n") + 1}
         for n, p in sorted(all_pages.items(), key=lambda kv: kv[0].lower())
@@ -556,7 +662,9 @@ def docs(
         "ok": True,
         "pages": listed,
         "headers": headers,
-        "hint": "lampwork docs --page NAME reads a page; lampwork docs --query WORDS searches the headers and pages",
+        "about": {p.relative_to(checkout).as_posix(): about(p) for p in files},
+        "hint": "lampwork docs --page NAME reads a page or a header (lampwork_3d.h); lampwork docs --query WORDS "
+        "searches the headers and pages",
     }
 
 
@@ -565,8 +673,11 @@ def format_result(r: Dict[str, Any]) -> str:
     if "results" in r:
         if not r["results"]:
             return f"nothing found for {r['query']!r}"
-        out = []
+        out = [f"no result has all of {r['query']!r}; closest:"] if r.get("closest") else []
         for x in r["results"]:
+            if x.get("about"):
+                out.append(f"{x['file']}: what it holds:")
+                out.append("    " + x["about"].replace("\n", "\n    "))
             out.append(f"{x['file']}:{x['line']}: {x['kind']} {x['symbol']}")
             out.append("    " + x["snippet"].replace("\n", "\n    "))
         if r["truncated"]:
@@ -575,6 +686,7 @@ def format_result(r: Dict[str, Any]) -> str:
     if "text" in r:
         return r["text"].rstrip()
     lines = ["pages:"] + [f"  {p['name']:<12} {p['title']} ({p['file']})" for p in r["pages"]]
-    lines.append("headers searched: " + ", ".join(r["headers"]))
+    lines.append("headers (searched by --query, read with --page NAME):")
+    lines += [f"  {Path(h).name}: {r.get('about', {}).get(h, '')}".rstrip(": ") for h in r["headers"]]
     lines.append(r["hint"])
     return "\n".join(lines)

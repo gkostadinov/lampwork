@@ -3,12 +3,14 @@
 
 It checks: type (one or a list), enum, const, properties, required, additionalProperties (true, false or a schema),
 items, minItems, maxItems, uniqueItems, minLength, maxLength, pattern, minimum, maximum, exclusiveMinimum,
-exclusiveMaximum, anyOf and oneOf. Other keywords (description, default, title, ...) are ignored. It is enough for
-the tools' inputSchema and outputSchema, which are written to this subset; it isn't a general validator.
+exclusiveMaximum, anyOf and oneOf. Other keywords (default, title, ...) are ignored; a string's description is
+quoted when it doesn't match its pattern. It is enough for the tools' inputSchema and outputSchema, which are written
+to this subset; it isn't a general validator.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any, Dict, List
 
@@ -71,14 +73,37 @@ def _check_array(value: List[Any], schema: Dict[str, Any], path: str) -> List[st
     return errors
 
 
+def python_pattern(pattern: str) -> str:
+    """A JSON Schema (ECMA-262) pattern in Python's terms: its "$" ends the text, where Python's also matches before a
+    final newline."""
+    out, i, in_class = [], 0, False
+    while i < len(pattern):
+        c = pattern[i]
+        if c == "\\":
+            out.append(pattern[i : i + 2])
+            i += 2
+            continue
+        if c == "[":
+            in_class = True
+        elif c == "]":
+            in_class = False
+        out.append("\\Z" if c == "$" and not in_class else c)
+        i += 1
+    return "".join(out)
+
+
 def _check_string(value: str, schema: Dict[str, Any], path: str) -> List[str]:
     errors: List[str] = []
     if "minLength" in schema and len(value) < schema["minLength"]:
         errors.append(f"{_where(path)} needs at least {schema['minLength']} characters")
     if "maxLength" in schema and len(value) > schema["maxLength"]:
         errors.append(f"{_where(path)} takes at most {schema['maxLength']} characters")
-    if "pattern" in schema and not re.search(schema["pattern"], value):
-        errors.append(f"{_where(path)} must match {schema['pattern']}")
+    if "pattern" in schema and not re.search(python_pattern(schema["pattern"]), value):
+        if schema.get("description"):
+            shown = json.dumps(value, ensure_ascii=False)
+            errors.append(f"{_where(path)}: {shown} doesn't fit ({schema['description']})")
+        else:
+            errors.append(f"{_where(path)} must match {schema['pattern']}")
     return errors
 
 

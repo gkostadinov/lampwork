@@ -15,26 +15,31 @@ A scenario::
                 {"event": "EV_PICKUP", "op": ">=", "count": 1}]}
 
 Times are a frame number (75; 30 frames a second, counted from 0) or seconds as a string ("2.5s"); "end" where it
-says so. Settings (all optional):
+says so. A string time without the "s" is a frame number too, so a hold's "from" and "to" can't mix the two ("0s" to
+"4" is frame 4, a mistake: write "4s"). Settings (all optional):
 
 - seed (default 1), mode: play | demo (the title demo: reset(seed, true)) | bot (set_bot(true), then a played run),
-  level 0..2 (default 1), seconds or frames (default 10 s, at most 30 minutes), after_demo (that long of the title
+  level: Input::level, 0 easy, 1 normal, 2 hard (default 1), seconds or frames (default 10 s, at most 30 minutes;
+  lampwork run --seconds cuts a run short, dropping the inputs, captures and expectations after its end and listing
+  them in the result), after_demo (that long of the title
   demo first, on the same object, as a board plays it), stop: over (default: the run ends when over() turns true) |
   never, view: panel (default: doubled, with the HUD, as a board shows it) | frame | both, dim 0..32 (the panel's odd
   rows dimmed as on a board), device: {pad, camera, show_speed, module: true/false, day: days since 1970}, load: a save
   file to resume() from (relative to the scenario), dt: seconds a step or "jitter", measure_stack: true.
 - capture: {"every": "2s"}, a list of times, or {"at": [...], "every": ...}; default: 0, a quarter, a half, three
-  quarters and the end. Each expect's time is captured too.
+  quarters and the end. Each expect's time is captured too. At most 120 captures a run ("end" counts as one).
+  lampwork run --capture says the same for one run: "every=0.5s", "0,1.8s,4.3s,end" or "every=1s,end".
 - inputs: held input {"from", "to" (default "end"), "hold": {x, y (-1..1), turn (radians a step), absolute, left,
   right, module_left, module_right (true/false), look: [lx, ly]}} stays held up to, not including, "to"; one-frame
   input {"at", and any of "tap": [x, y] (frame pixels, through the HUD as a board takes a tap), "action": true,
   "shake": true, "button": 0..3, "choice": 0..5 or "close", "debug": [op, arg], "scanned": "#RRGGBB" or null,
   "save": true, "roundtrip": true}.
-- expect: see expect.py.
+- expect: what the run must show; see Expectations below.
 
 The compact --input string: items split by ";", each "<what>@<when>". Held: "y=1@0s-4s", "x=-0.6 absolute=1@8s-9s",
 "y=1@2s" (from 2 s to the end), "y=1" (the whole run). One frame: "tap=120,200@5s", "action@6s", "shake@1s",
-"button=0@3s", "choice=1@4s", "choice=close@4s", "debug=1,50@0", "scanned=#FF8000@2s", "save@3s", "roundtrip@3s".
+"button=0@3s", "choice=1@4s", "choice=close@4s", "debug=1,50@0", "scanned=#FF8000@2s", "save@3s", "roundtrip@3s". A
+range's two ends are both seconds or both frames: "0s-4s" or "0-120", never "0s-4".
 """
 
 from __future__ import annotations
@@ -96,6 +101,7 @@ class Plan:
     description: str = ""
     source: Optional[str] = None
     inputs: int = 0
+    dropped: List[str] = field(default_factory=list)  # what a shortened run left out (after its end)
 
     def text(self) -> str:
         return "\n".join(self.script) + "\n"
@@ -179,6 +185,24 @@ def _colour(value: Any, where: str) -> int:
     raise UsageError(f'{where}: a colour is "#RRGGBB", or null for none; not {json.dumps(value)}')
 
 
+def _seconds_string(value: Any) -> Optional[bool]:
+    """For a time written as a string: whether it is in seconds ("4s") or a frame number ("4"); None for others."""
+    if isinstance(value, str) and value.strip() and value.strip() != "end":
+        return value.strip().endswith("s")
+    return None
+
+
+def _same_units(start: Any, stop: Any, where: str) -> None:
+    """A hold's from and to, both written as strings, in the same units: "0s" to "4" is frame 4, not 4 s."""
+    a, b = _seconds_string(start), _seconds_string(stop)
+    if a is not None and b is not None and a != b:
+        frames = stop if a else start
+        raise UsageError(
+            f"{where}: {json.dumps(start)} to {json.dumps(stop)} mixes seconds and frames ({json.dumps(frames)} is a "
+            f"frame number): write {json.dumps(str(frames).strip() + 's')} for seconds, or give both as frames"
+        )
+
+
 def _hold_line(hold: Any, start: int, stop: int, where: str) -> str:
     if not isinstance(hold, dict) or not hold:
         raise UsageError(f'{where}: hold takes an object of held fields, e.g. {{"y": 1}}')
@@ -237,7 +261,11 @@ def _cue_lines(entry: dict, frame: int, where: str, size: Tuple[int, int]) -> Li
     return lines
 
 
-def _input_lines(entries: Any, frames: int, where: str, size: Tuple[int, int]) -> List[str]:
+def _input_lines(
+    entries: Any, frames: int, where: str, size: Tuple[int, int], dropped: Optional[List[str]] = None
+) -> List[str]:
+    """The script's lines for input entries. dropped: entries starting after the run's end are listed there (a run
+    cut short) instead of refused."""
     if not isinstance(entries, list):
         raise UsageError(f"{where}: inputs must be a list of entries")
     lines: List[str] = []
@@ -254,10 +282,14 @@ def _input_lines(entries: Any, frames: int, where: str, size: Tuple[int, int]) -
                 raise UsageError(f"{w}: hold and {cues[0]} in one entry: one-frame input goes in an entry of its own")
             if "at" in entry and "from" in entry:
                 raise UsageError(f'{w}: a hold takes "from" (and "to"), not "at" too')
+            _same_units(entry.get("from", entry.get("at", 0)), entry.get("to", "end"), w)
             start = parse_time(entry.get("from", entry.get("at", 0)), w + ".from")
             stop = parse_time(entry.get("to", "end"), w + ".to", allow_end=True)
             if stop != END and stop <= start:
                 raise UsageError(f'{w}: "to" (frame {stop}) must come after "from" (frame {start})')
+            if start >= frames and dropped is not None:
+                dropped.append(f"{w}: the hold from {_at(start)}")
+                continue
             if start >= frames:
                 raise UsageError(f"{w}: the hold starts at frame {start}, after the run's {frames} frames")
             lines.append(_hold_line(entry["hold"], start, min(stop, frames) if stop != END else END, w + ".hold"))
@@ -267,6 +299,9 @@ def _input_lines(entries: Any, frames: int, where: str, size: Tuple[int, int]) -
             if "from" in entry or "to" in entry:
                 raise UsageError(f'{w}: {cues[0]} happens on one frame: "at", not "from" and "to"')
             frame = parse_time(entry["at"], w + ".at")
+            if frame >= frames and dropped is not None:
+                dropped.append(f"{w}: {', '.join(cues)} at {_at(frame)}")
+                continue
             if frame >= frames:
                 raise UsageError(f"{w}: frame {frame} is after the run's {frames} frames (the last is {frames - 1})")
             lines.extend(_cue_lines(entry, frame, w, size))
@@ -280,8 +315,13 @@ def default_captures(frames: int) -> List[int]:
     return [0, frames // 4, frames // 2, frames * 3 // 4, END]
 
 
-def _captures(value: Any, frames: int, where: str) -> Tuple[List[int], int]:
-    """The capture setting: (times, every)."""
+def _at(frame: int) -> str:
+    """A frame for people: "20s (frame 600)"."""
+    return f"{frame / FPS:g}s (frame {frame})"
+
+
+def _captures(value: Any, frames: int, where: str, dropped: Optional[List[str]] = None) -> Tuple[List[int], int]:
+    """The capture setting: (times, every). dropped: times after the run's end are listed there instead of refused."""
     if value is None:
         return [], 0
     times, every = value, None
@@ -293,15 +333,38 @@ def _captures(value: Any, frames: int, where: str) -> Tuple[List[int], int]:
     if not isinstance(times, list):
         raise UsageError(f'{where}: capture is a list of times, {{"every": "2s"}} or {{"at": [...], "every": ...}}')
     out = [parse_time(t, f"{where}[{i}]", allow_end=True) for i, t in enumerate(times)]
-    for t in out:
-        if t != END and t >= frames:
-            raise UsageError(f'{where}: frame {t} is after the run\'s {frames} frames ("end" is its last)')
+    late = [t for t in out if t != END and t >= frames]
+    if late and dropped is not None:
+        dropped += [f"{where}: the capture at {_at(t)}" for t in late]
+        out = [t for t in out if t not in late]
+    elif late:
+        raise UsageError(f'{where}: frame {late[0]} is after the run\'s {frames} frames ("end" is its last)')
     step = 0
     if every is not None:
         step = parse_time(every, where + ".every")
         if step < 1:
             raise UsageError(f"{where}.every: at least one frame")
     return out, step
+
+
+def capture_count(times: List[int], every: int, frames: int) -> int:
+    """How many captures the runner makes of these (as its capture_frames() counts them): each frame once, whether
+    listed or every so often, and "end" once more when asked for."""
+    listed = {t for t in times if t != END}
+    if every:
+        listed |= set(range(0, frames, every))
+    return len(listed) + (1 if END in times else 0)
+
+
+def _safe_path(path: Path, where: str) -> str:
+    """A path as a script line can hold it: the rest of the line, so no line breaks, and no '#' starting a word."""
+    text = str(path)
+    if "\n" in text or "\r" in text or re.search(r"\s#", text) or text != text.strip():
+        raise UsageError(
+            f"{where}: the path {text!r} can't be given to the runner (a line break, a space before a "
+            "'#', or a space at an end): move the file"
+        )
+    return text
 
 
 def plan(
@@ -314,9 +377,12 @@ def plan(
     view: Optional[str] = None,
     extra_inputs: Optional[list] = None,
     size: Tuple[int, int] = (FRAME_W, FRAME_H),
+    capture: Any = None,
+    extra_where: str = "--input",
 ) -> Plan:
     """Checks a scenario (a dict from JSON) and makes its script. where names it in messages; base is the folder its
-    relative paths start from; seconds, seed and view override its own; extra_inputs are added to its inputs."""
+    relative paths start from; seconds, seed, view and capture override its own (a shorter run drops what comes after
+    its end, listed in the plan's dropped); extra_inputs (named extra_where in messages) are added to its inputs."""
     from . import expect as expectations
 
     if not isinstance(data, dict):
@@ -349,8 +415,10 @@ def plan(
     if not isinstance(description, str):
         raise UsageError(f"{where}.description: text")
 
+    dropped: Optional[List[str]] = [] if seconds is not None else None
+    header = re.sub(r"[\r\n]+", " ", f"# {name}: written by lampwork run from {where}")
     lines = [
-        f"# {name}: written by lampwork run from {where}",
+        header,
         f"seed {run_seed}",
         f"mode {mode}",
         f"level {level}",
@@ -392,31 +460,41 @@ def plan(
             raise UsageError(f"{where}.load: no save file at {path}")
         if mode == "demo":
             raise UsageError(f"{where}.load: a save starts a played run: mode play or bot, not demo")
-        lines.append(f"load {path.resolve()}")
+        lines.append(f"load {_safe_path(path.resolve(), where + '.load')}")
 
     entries = list(data.get("inputs", []) or [])
     if not isinstance(data.get("inputs", []), list):
         raise UsageError(f"{where}.inputs: a list of entries")
     n_scenario = len(entries)
-    inputs = _input_lines(entries, frames, where + ".inputs", size)
+    inputs = _input_lines(entries, frames, where + ".inputs", size, dropped)
     if extra_inputs:
-        inputs += _input_lines(extra_inputs, frames, "--input", size)
+        inputs += _input_lines(extra_inputs, frames, extra_where, size)
     lines.extend(inputs)
 
-    expect = expectations.parse(data.get("expect", []), where + ".expect", frames)
-    times, every = _captures(data.get("capture"), frames, where + ".capture")
+    expect = expectations.parse(data.get("expect", []), where + ".expect", frames, dropped)
+    capture_where = where + ".capture"
+    if capture is not None:
+        capture_where = "--capture" if extra_where == "--input" else "capture"
+    asked_capture = capture if capture is not None else data.get("capture")
+    times, every = _captures(asked_capture, frames, capture_where, dropped)
     asked = sorted({e["frame"] for e in expect if e.get("frame") not in (None, END)})
-    if data.get("capture") is None and asked:
+    if asked_capture is None and asked:
         times = default_captures(frames)  # (any capture line drops the runner's defaults: keep them)
     times = times + [t for t in asked if t not in times]
-    frames_listed = sorted({t for t in times if t != END})
-    count = len(frames_listed) + (len(range(0, frames, every)) if every else 0)
+    count = capture_count(times, every, frames)
     if count > MAX_CAPTURES:
-        raise UsageError(f"{where}.capture: {count} captures; at most {MAX_CAPTURES} a run")
+        frames_part = count - (1 if END in times else 0)
+        end_part = ' and "end"' if END in times else ""
+        raise UsageError(
+            f"{capture_where}: {count} captures ({frames_part} frames{end_part}); at most {MAX_CAPTURES} a run"
+        )
     if times:
         lines.append("capture " + " ".join("end" if t == END else str(t) for t in times))
     if every:
         lines.append(f"capture every {every}")
+    tallies = sorted({e["by"] for e in expect if e["kind"] == "event" and e.get("by") is not None})
+    if tallies:
+        lines.append("tally " + " ".join(str(t) for t in tallies))
     return Plan(
         name=name,
         frames=frames,
@@ -428,6 +506,7 @@ def plan(
         description=description,
         source=where,
         inputs=n_scenario + len(extra_inputs or []),
+        dropped=dropped or [],
     )
 
 
@@ -467,14 +546,35 @@ def _value(text: str, where: str) -> Any:
         raise UsageError(f"{where}: {text!r} isn't a number") from None
 
 
-def parse_input(text: str) -> List[dict]:
-    """The compact --input string as scenario input entries."""
+def parse_capture(text: str, name: str = "--capture") -> Dict[str, Any]:
+    """A run's --capture: "every=0.5s", "0,1.8s,4.3s,end" or both ("every=1s,end"), as a scenario's capture."""
+    at: List[str] = []
+    every: Optional[str] = None
+    for word in (w for w in re.split(r"[,;\s]+", text or "") if w):
+        if word.startswith("every="):
+            if every is not None:
+                raise UsageError(f"{name}: every= given twice")
+            every = word[len("every=") :]
+            parse_time(every, f"{name} every")
+        else:
+            parse_time(word, name, allow_end=True)
+            at.append(word)
+    if not at and every is None:
+        raise UsageError(f'{name}: give times ("0,1.8s,end") or every=<time> ("every=0.5s")')
+    out: Dict[str, Any] = {"at": at} if at else {}
+    if every is not None:
+        out["every"] = every
+    return out
+
+
+def parse_input(text: str, name: str = "--input") -> List[dict]:
+    """The compact --input string as scenario input entries (name: what to call it in messages)."""
     entries: List[dict] = []
     items = [s.strip() for s in re.split(r"[;\n]", text or "")]
     for n, item in enumerate(items, 1):
         if not item:
             continue
-        where = f"--input item {n} ({item!r})"
+        where = f"{name} item {n} ({item!r})"
         what, at, when = item.rpartition("@") if "@" in item else (item, "", "")
         what, when = what.strip(), when.strip()
         terms = what.split()
@@ -534,5 +634,6 @@ def parse_input(text: str) -> List[dict]:
             entry: Dict[str, Any] = {"from": start.strip() or "0", "hold": holds}
             if dash and stop.strip():
                 entry["to"] = stop.strip()
+                _same_units(entry["from"], entry["to"], where)
             entries.append(entry)
     return entries

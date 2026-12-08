@@ -12,8 +12,10 @@ Both eras of the protocol are served:
 
 A version the server doesn't know is answered with UnsupportedProtocolVersionError (-32022) and the supported list.
 Tool calls run one at a time on a worker thread, in the order they came, so the server keeps reading (a cancellation,
-a docs search) while a build runs; a cancelled call that hasn't started is dropped, and one that has finishes without
-an answer. At the end of input the calls already received are finished, then the server exits.
+a docs search) while a build runs. A cancelled call that hasn't started is dropped; one that has is stopped, with the
+programs it started (the build tool and compilers, the runner), and isn't answered. The end of input is the client
+going away: the calls not started are dropped, the running one is stopped, and the server exits. So does SIGTERM
+(and SIGHUP, or CTRL_BREAK on Windows), after stopping those programs.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import base64
 import json
 import os
 import queue
+import signal
 import sys
 import threading
 import traceback
@@ -29,7 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO, Dict, List, Optional, Tuple
 
-from . import VERSION, mcp_prompts, mcp_resources, mcp_tools, schema_check
+from . import VERSION, mcp_prompts, mcp_resources, mcp_tools, procs, schema_check
 from .mcp_tools import Place, Tool
 from .util import cli_words
 
@@ -147,6 +150,8 @@ class Server:
         self._closed = False
         self._pending: Dict[Tuple[str, Any], Job] = {}
         self._cancelled: set = set()
+        self._running: Optional[Tuple[str, Any]] = None  # the call on the worker now
+        self._closing = False
         self._subscriptions: Dict[Tuple[str, Any], Any] = {}  # open subscriptions/listen requests: key -> id
         self._queue: "queue.Queue[Optional[Job]]" = queue.Queue()
         self._worker = threading.Thread(target=self._work, name="lampwork-mcp-tools", daemon=True)
@@ -186,14 +191,24 @@ class Server:
         self.send({"jsonrpc": "2.0", "id": rid, "result": result})
 
     def serve(self, stdin: BinaryIO) -> None:
-        """Reads messages until the end of input, then finishes the calls already received."""
+        """Reads messages until the end of input, then stops (see close)."""
         while True:
             line = stdin.readline()
             if not line:
                 break
             self.handle(line)
+        self.close()
+
+    def close(self) -> None:
+        """The client has gone: the calls not started are dropped, the running one is stopped (with its programs) and
+        not answered, and open subscriptions end."""
+        with self._state_lock:
+            self._closing = True
+            self._cancelled.update(self._pending)
+        procs.stop(wait=True)
         self._queue.put(None)
         self._worker.join()
+        procs.reset()  # (nothing runs now; the process exits, or, in a test, another server starts)
         with self._state_lock:
             open_subscriptions = list(self._subscriptions.values())
             self._subscriptions.clear()
@@ -246,7 +261,8 @@ class Server:
         # (notifications/initialized and the rest need nothing; unknown ones are ignored, as notifications are)
 
     def cancel(self, rid: Any, reason: Any = None) -> None:
-        """Stops answering a request: a subscription ends, a call that hasn't started is dropped."""
+        """Stops answering a request: a subscription ends, a call that hasn't started is dropped, and the running one
+        is stopped."""
         key = _key(rid)
         with self._state_lock:
             if self._subscriptions.pop(key, None) is not None:
@@ -254,6 +270,8 @@ class Server:
             if key not in self._pending:
                 return  # (unknown, or already answered)
             self._cancelled.add(key)
+            if self._running == key:  # (under the lock: the worker can't move on to the next call meanwhile)
+                procs.stop(wait=False)
         log(f"request {rid!r} cancelled" + (f": {reason}" if isinstance(reason, str) and reason else ""))
 
     def _era(self, params: Dict[str, Any]) -> Era:
@@ -423,6 +441,7 @@ class Server:
                 return
             with self._state_lock:
                 dropped = job.key in self._cancelled
+                self._running = None if dropped else job.key
             answer: Any = None
             if not dropped:
                 try:
@@ -434,6 +453,9 @@ class Server:
                 dropped = job.key in self._cancelled
                 self._cancelled.discard(job.key)
                 self._pending.pop(job.key, None)
+                self._running = None
+                if not self._closing:
+                    procs.reset()  # (a cancellation stopped only that call: the next one may start programs)
             if dropped:
                 continue
             if isinstance(answer, RpcError):
@@ -477,6 +499,12 @@ def docs_page() -> str:
         f"Protocol versions: {', '.join(MODERN)} (stateless: protocol version and client capabilities in each "
         f"request's _meta) and {', '.join(LEGACY)} (the initialize handshake). Notes go to stderr.",
         "",
+        "Tool calls run one at a time, in the order they came. A cancelled call (notifications/cancelled) is "
+        "dropped if it hasn't started, else stopped with the programs it started (the build, the runner), and isn't "
+        "answered. Closing the server's input ends it the same way: calls not started are dropped, the running one "
+        "is stopped, and the server exits; SIGTERM does too. Two builds never share a build folder: a second one "
+        "waits (build/<kind>.lock says who holds it).",
+        "",
         "## Tools",
     ]
     for tool in mcp_tools.TOOLS:
@@ -517,9 +545,28 @@ def main(project: Optional[str] = None) -> int:
         default = Path.cwd() / default
     stdin, stdout = _protocol_streams()
     log(f"lampwork {VERSION}, protocol {', '.join(SUPPORTED)} on stdio; default project {default}")
+    _on_signals()
     server = Server(stdout, Place(default))
     try:
         server.serve(stdin)
     except KeyboardInterrupt:
+        procs.stop(wait=True)
         return 130
     return 0
+
+
+def _on_signals() -> None:
+    """A client that stops the server with a signal (after closing its input, or instead) leaves nothing running: the
+    programs a call started are stopped, then the server exits at once."""
+
+    def handler(signum: int, frame: object) -> None:
+        log(f"signal {signum}: stopping")
+        procs.stop(wait=True)
+        os._exit(128 + signum)  # (not SystemExit: the worker may be waiting on a program)
+
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), handler)
+            except (ValueError, OSError):
+                pass

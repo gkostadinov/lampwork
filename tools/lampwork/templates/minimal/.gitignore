@@ -1,3 +1,5 @@
 # Build folders and the runs' output (lampwork build, lampwork run)
 build/
 runs/
+# This machine's path to the Lampwork checkout, for MCP clients (lampwork new writes it)
+.mcp.json

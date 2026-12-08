@@ -16,8 +16,10 @@ def _main() -> int:
     sys.path[:] = [p for p in sys.path if os.path.abspath(p or ".") != here]
     if tools not in sys.path:
         sys.path.insert(0, tools)
+    from lampwork import procs
     from lampwork.cli import main
 
+    procs.on_signals()  # (a SIGTERM stops the build or run it started, not only this process)
     return main()
 
 

@@ -110,7 +110,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(d[0]["line"], 120)
         self.assertEqual(d[0]["notes"][0]["line"], 121)
         self.assertIsNone(d[1]["col"])
-        self.assertIn("lampwork docs --page README", d[2]["hint"])
+        self.assertIn("lampwork docs (lists them)", d[2]["hint"])
 
     def test_msvc(self):
         d = diagnostics.parse(MSVC)
@@ -153,6 +153,31 @@ class Parse(unittest.TestCase):
 
     def test_nothing_in_plain_output(self):
         self.assertEqual(diagnostics.parse("[1/2] Building CXX object x.o\n-- Build files written\n"), [])
+
+
+class Hints(unittest.TestCase):
+    def test_a_0xrrggbb_colour_for_rgb565(self):
+        for message in (
+            "implicit conversion from 'const uint32_t' (aka 'const unsigned int') to 'uint16_t' (aka 'unsigned short') "
+            "changes value from 16765770 to 54090 [-Werror,-Wconstant-conversion]",
+            "conversion from 'uint32_t' {aka 'unsigned int'} to 'uint16_t' {aka 'short unsigned int'} changes value "
+            "from '16765770' to '54090' [-Werror=overflow]",
+        ):
+            d = diagnostics.parse(f"/p/game/a.cpp:3:4: error: {message}\n")[0]
+            self.assertIn("hex(", d["hint"])
+
+    def test_the_machine_s_linker_notes_are_apart(self):
+        out = (
+            "ld: warning: search path '/usr/local/opt/zlib/lib' not found\n"
+            "ld: warning: directory not found for option '-L/opt/nothing'\n"
+            "/p/game/a.cpp:3:4: warning: unused variable 'x' [-Wunused-variable]\n"
+        )
+        s = diagnostics.summarize(diagnostics.parse(out))
+        self.assertEqual(s["warnings"], 1)
+        self.assertEqual([d["message"] for d in s["diagnostics"]], ["unused variable 'x' [-Wunused-variable]"])
+        self.assertEqual(s["environment"], 2)
+        self.assertIn("LDFLAGS", s["environment_note"])
+        self.assertNotIn("environment", diagnostics.summarize(diagnostics.parse(out.split("\n", 2)[2])))
 
 
 class Summarize(unittest.TestCase):

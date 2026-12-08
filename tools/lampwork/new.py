@@ -3,13 +3,15 @@
 
 A template is a folder under tools/lampwork/templates/ with a template.json ({"description", "sources"}) and the
 project's files. Its text is written with these words replaced: template_id (the game's id), Template Title (its
-title), TemplateGame (its class) and @LAMPWORK_DIR@ (this checkout); template_id in a file's name too. lampwork.json
-and .mcp.json are written here.
+title), TemplateGame (its class) and @LAMPWORK_DIR@ (this checkout, relative to the project where it can be);
+template_id in a file's name too. lampwork.json and .mcp.json (this machine's command line for MCP clients) are
+written here.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -51,6 +53,15 @@ def class_name(game_id: str) -> str:
     return camel if camel.endswith("Game") else camel + "Game"
 
 
+def recorded_checkout(checkout: Path, target: Path) -> str:
+    """The checkout as lampwork.json records it: relative to the project (so neither names this machine's folders,
+    and the two can move together), or absolute where no relative path leads there (another drive)."""
+    try:
+        return Path(os.path.relpath(checkout.resolve(), target)).as_posix()
+    except ValueError:
+        return checkout.resolve().as_posix()
+
+
 def _inside(path: Path, folder: Path) -> bool:
     try:
         path.relative_to(folder)
@@ -77,6 +88,8 @@ def new(
             f"{target} is inside the Lampwork checkout: make game projects outside it (e.g. ../{target.name}); "
             "they build against the checkout from there"
         )
+    if not target.parent.is_dir():
+        raise UsageError(f"{target.parent} doesn't exist: make it first, or give a folder in one that does")
     found = templates()
     if template not in found:
         raise UsageError(f'no template "{template}" (templates: {", ".join(found) or "none"})')
@@ -91,7 +104,8 @@ def new(
     cls = class_name(gid)
     src = TEMPLATES / template
     manifest = json.loads((src / MANIFEST).read_text(encoding="utf-8"))
-    words = {"template_id": gid, "Template Title": title, "TemplateGame": cls, "@LAMPWORK_DIR@": checkout.as_posix()}
+    recorded = recorded_checkout(checkout, target)
+    words = {"template_id": gid, "Template Title": title, "TemplateGame": cls, "@LAMPWORK_DIR@": recorded}
 
     def fill(text: str) -> str:
         for k, v in words.items():
@@ -99,7 +113,7 @@ def new(
         return text
 
     written: List[str] = []
-    target.mkdir(parents=True, exist_ok=True)
+    target.mkdir(exist_ok=True)
     for path in sorted(p for p in src.rglob("*") if p.is_file() and p.name != MANIFEST):
         if "__pycache__" in path.parts:
             continue
@@ -113,7 +127,7 @@ def new(
         "id": gid,
         "title": title,
         "sources": [fill(s) for s in manifest.get("sources", [])],
-        "lampwork_dir": checkout.as_posix(),
+        "lampwork_dir": recorded,
     }
     (target / PROJECT_FILE).write_text(json.dumps(project, indent=2) + "\n", encoding="utf-8")
     exe, cli = cli_words()[0], cli_words()[1]

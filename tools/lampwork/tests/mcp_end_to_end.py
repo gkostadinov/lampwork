@@ -3,7 +3,8 @@
 client (initialize, 2025-11-25) and once as a stateless one (2026-07-28 requests): tools/list, then lampwork_new into a
 temporary folder, lampwork_build, lampwork_run, lampwork_check and lampwork_docs, with the results' shapes checked
 against the tools' outputSchema and the contact sheets read back as PNGs. The stateless pass also breaks the game to
-see the build error come back as a tool result. Needs CMake and a C++17 compiler; takes well under a minute.
+see the build error come back as a tool result. Then (POSIX) the shutdown: the end of input and SIGTERM in the middle
+of a build leave nothing building. Needs CMake and a C++17 compiler; takes well under a minute.
 
     python3 tools/lampwork/tests/mcp_end_to_end.py [--work DIR] [--keep]
 
@@ -19,6 +20,7 @@ import json
 import os
 import queue
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -340,6 +342,65 @@ def modern_pass(root: Path) -> List[str]:
     return [f"stateless {MODERN}: {line}" for line in done]
 
 
+def _building(project: Path) -> List[str]:
+    """The processes whose command lines name the project's folder (its build tool and compilers)."""
+    ps = subprocess.run(["ps", "-ax", "-o", "pid=,command="], capture_output=True, text=True, check=True).stdout
+    me = str(os.getpid())
+    return [line.strip() for line in ps.splitlines() if str(project) in line and line.split()[0] != me]
+
+
+def _gone(project: Path, seconds: float) -> List[str]:
+    """What still builds in the project after up to seconds (an empty list: nothing)."""
+    deadline = time.monotonic() + seconds
+    left = _building(project)
+    while left and time.monotonic() < deadline:
+        time.sleep(0.1)
+        left = _building(project)
+    return left
+
+
+def shutdown_pass(root: Path) -> List[str]:
+    """A client going away mid-build: closing the input, then SIGTERM. Nothing may go on building."""
+    if os.name != "posix":
+        return ["shutdown: skipped (POSIX only)"]
+    project = root / "legacy_game"
+    done = []
+    client = Client(MODERN, root)
+    build = {"name": "lampwork_build", "arguments": {"project": str(project), "clean": True}}
+    calls = [client.start("tools/call", build) for _ in range(3)]
+    deadline = time.monotonic() + 60
+    while not _building(project) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    started = time.monotonic()
+    status = client.close()
+    took = time.monotonic() - started
+    answered = [m for m in client.seen if m.get("id") in calls]
+    expect(status == 0 and took < 15, f"the server exits soon after its input ends ({took:.1f} s, status {status})")
+    expect(not answered and not _gone(project, 5), "nothing answered, nothing left building", _building(project))
+    done.append(f"end of input mid-build: exited in {took:.1f} s, nothing left building")
+
+    client = Client(MODERN, root)
+    client.start("tools/call", {"name": "lampwork_build", "arguments": {"project": str(project), "clean": True}})
+    deadline = time.monotonic() + 60
+    while not _building(project) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    expect(bool(_building(project)), "a build started")
+    client.proc.send_signal(signal.SIGTERM)
+    status = client.proc.wait(timeout=30)
+    expect(status != 0, "SIGTERM ends the server", status)
+    left = _gone(project, 5)
+    expect(not left, "SIGTERM leaves nothing building", left)
+    done.append(f"SIGTERM mid-build: status {status}, nothing left building")
+
+    client = Client(MODERN, root)  # (its lock, left by the killed server, is taken over)
+    tools = tools_list(client)
+    sc, _, _, took = call_tool(client, tools, "lampwork_build", {"project": str(project)})
+    expect(sc["ok"], "the next build works", sc)
+    client.close()
+    done.append(f"the next build: ok ({took:.1f} s)")
+    return [f"shutdown: {line}" for line in done]
+
+
 def _raw(client: Client, method: str, params: Dict[str, Any]) -> int:
     """Sends a request with exactly these params (no _meta added); its id."""
     rid = client.next_id
@@ -358,7 +419,7 @@ def main() -> int:
     root = Path(tempfile.mkdtemp(prefix="lampwork-mcp-e2e-", dir=args.work)).resolve()
     start = time.monotonic()
     try:
-        for step in (legacy_pass, modern_pass):
+        for step in (legacy_pass, modern_pass, shutdown_pass):
             for line in step(root):
                 print(line, flush=True)
     except (Failed, subprocess.TimeoutExpired) as e:

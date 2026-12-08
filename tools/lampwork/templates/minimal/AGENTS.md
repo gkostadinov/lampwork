@@ -1,13 +1,15 @@
 # Template Title: notes for coding agents
 
 A game made with the Lampwork 3D Engine: C++17, a 240 x 240 RGB565 frame drawn in software, made to run on an ESP32
-board (33 ms a frame there). The game is `game/template_id.cpp` (class `TemplateGame`); `lampwork.json` lists its
-sources and the Lampwork checkout it builds against (`@LAMPWORK_DIR@`).
+board (33 ms a frame there). The game is `game/template_id.cpp` (class `TemplateGame`), started from the `minimal`
+template (a boat gathering lanterns on a lake): change it, and its README.md, into your game. `lampwork.json` lists its
+sources and the Lampwork checkout it builds against (`lampwork_dir`, relative to this folder).
 
 ## The loop
 
+`lampwork` is `bin/lampwork` in that checkout (put the folder on PATH), or `python3 <checkout>/tools/lampwork`.
+
 ```sh
-lampwork() { python3 "@LAMPWORK_DIR@/tools/lampwork" "$@"; }
 lampwork build              # compile; errors come back as file:line: message, with hints
 lampwork run smoke          # play scenarios/smoke.json headless into runs/smoke/
                             # then look at runs/smoke/sheet.png (the captures, labelled) and report.json
@@ -21,11 +23,17 @@ it, and look at its sheet. A game is done when `lampwork check` passes.
 
 With an MCP client, this folder's `.mcp.json` starts `lampwork mcp`, which offers the same commands as tools:
 `lampwork_build`, `lampwork_run` (it returns the contact sheet as an image), `lampwork_check` and `lampwork_docs`.
+`.mcp.json` holds this machine's path to the checkout, so it isn't committed (`.gitignore`); elsewhere write one:
+
+```json
+{"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}
+```
 
 ## What the board asks of a game
 
 - No allocation in `step()` or `render()`: fixed arrays and members, sized up front.
-- `reset(seed, demo)` sets every member: the same seed and input must give the same frames. No clock, no `rand()`.
+- `reset(seed, demo)` sets every member: the same seed and input must give the same frames. No clock, no `rand()`: use `lampwork::Rng`
+  seeded in `reset()` (`lampwork check` refuses `rand()`, `time()` and clocks).
 - `render()` draws all W x H pixels each frame; use `lampwork::W` and `H`, not 240.
 - Little stack: the board's game task has 24 KB, so no big local arrays.
 - Held input (`x`, `y`, `left`, ...) lasts while held; `action`, taps, `button` and `choice` last one frame.

@@ -193,6 +193,53 @@ class Plan(unittest.TestCase):
             self.assertIn(words, str(e.exception))
             self.assertIn("s.json", str(e.exception))
 
+    def test_mixed_units_are_refused(self):
+        with self.assertRaises(UsageError) as e:
+            scenario.parse_input("y=1@0s-4")
+        self.assertIn("mixes seconds and frames", str(e.exception))
+        self.assertIn('"4s"', str(e.exception))
+        self.assertEqual(scenario.parse_input("y=1@0-4")[0]["to"], "4")  # (frames both ends: fine)
+        with self.assertRaises(UsageError):
+            scenario.plan({"inputs": [{"from": "0s", "to": "4", "hold": {"y": 1}}]}, "s.json", "s")
+        # a JSON number is a frame, so it can go with either
+        scenario.plan({"inputs": [{"from": "1s", "to": 60, "hold": {"y": 1}}]}, "s.json", "s")
+
+    def test_capture_option(self):
+        self.assertEqual(scenario.parse_capture("every=0.5s"), {"every": "0.5s"})
+        self.assertEqual(scenario.parse_capture("0,1.8s,4.3s,end"), {"at": ["0", "1.8s", "4.3s", "end"]})
+        self.assertEqual(scenario.parse_capture("every=1s,end"), {"every": "1s", "at": ["end"]})
+        for bad in ("every=", "every=x", "", "1x", "every=1s,every=2s"):
+            with self.subTest(bad=bad), self.assertRaises(UsageError):
+                scenario.parse_capture(bad)
+        p = scenario.plan({"seconds": 4}, "t", "t", capture=scenario.parse_capture("every=0.5s"))
+        self.assertEqual(body(p)[-1], "capture every 15")
+
+    def test_the_capture_count_is_the_runner_s(self):
+        # every 1 s over 120 s, and the end: 121 pictures, one more than a run takes
+        with self.assertRaises(UsageError) as e:
+            scenario.plan({"seconds": 120, "capture": {"every": "1s", "at": ["end"]}}, "s.json", "s")
+        self.assertIn("at most 120", str(e.exception))
+        self.assertEqual(scenario.capture_count([], 30, 3600), 120)
+
+    def test_seconds_drop_what_comes_after_the_end(self):
+        data = {
+            "seconds": 10,
+            "inputs": [{"at": "2s", "action": True}, {"at": "8s", "action": True}],
+            "capture": ["1s", "9s", "end"],
+            "expect": [{"at": "9s", "hud": "score", "value": 1}],
+        }
+        p = scenario.plan(data, "s.json", "s", seconds=5)
+        self.assertEqual(p.frames, 150)
+        self.assertEqual(len(p.dropped), 3, p.dropped)
+        self.assertTrue(all("(frame" in d for d in p.dropped), p.dropped)
+        with self.assertRaises(UsageError):  # (without --seconds, an input after the end is a mistake)
+            scenario.plan(dict(data, seconds=5), "s.json", "s")
+
+    def test_paths_the_script_can_t_hold_are_refused(self):
+        for bad in ("a\nb.bin", "my #1.bin", " lead.bin"):
+            with self.subTest(bad=bad), self.assertRaises(UsageError):
+                scenario.plan({"load": bad}, "s.json", "s")
+
 
 class Files(unittest.TestCase):
     def setUp(self):
