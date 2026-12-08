@@ -544,10 +544,12 @@ TOOLS: Tuple[Tool, ...] = (
         name="lampwork_new",
         title="Make a game project",
         description=(
-            "Make a Lampwork game project in a new or empty folder, outside the Lampwork checkout, from a template: "
-            "a small working game (game/<id>.cpp), CMakeLists.txt, lampwork.json, scenarios/smoke.json and idle.json, "
-            "AGENTS.md (the rules a game follows) and .mcp.json. Nothing is overwritten. Then read game/<id>.cpp and "
-            "AGENTS.md, and change the game toward the idea."
+            "Make a Lampwork game project in a new or empty folder, outside the Lampwork checkout, from a template ("
+            + ", ".join(sorted(new.templates()))
+            + ": pick the one nearest the idea; the template argument says what each is): a small working game "
+            "(game/<id>.cpp), CMakeLists.txt, lampwork.json, scenarios (smoke.json, idle.json and the template's own), "
+            "README.md, AGENTS.md (the rules a game follows, and what to change first) and .mcp.json. Nothing is "
+            "overwritten. Then read game/<id>.cpp and AGENTS.md, and change the game toward the idea."
         ),
         input_schema=_input(
             {

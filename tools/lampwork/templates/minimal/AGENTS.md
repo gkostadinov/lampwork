@@ -33,6 +33,16 @@ With an MCP client, this folder's `.mcp.json` starts `lampwork mcp`, which offer
 {"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}
 ```
 
+## What to change first
+
+- The goal: `gather()` says what a lantern gives and `place()` where the next one floats; the daylight (`DAYLIGHT`,
+  `LANTERN_LIGHT`) is the run's clock, its meter on the HUD.
+- The boat: the constants at the top (`SPEED`, `TURN`, `BURST`), `step()` for how it moves and `boat()` for how it
+  looks.
+- The look: `water()` draws the lake row by row, `lantern()` and `wake()` the rest; `reset()` sets the sky.
+- A game of another kind may be nearer another template (a vehicle on hills, a tilted marble, a walk with no score):
+  `lampwork new --help` lists them.
+
 ## What the board asks of a game
 
 - No allocation in `step()` or `render()`: fixed arrays and members, sized up front.

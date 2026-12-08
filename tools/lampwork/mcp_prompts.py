@@ -46,9 +46,10 @@ Lampwork games are plain C++17 that draw a 240 x 240 RGB565 frame in software, m
 a frame has 33 ms. Work with the lampwork tools, in this loop:
 
 1. Make the project: lampwork_new with project set to a new, empty folder outside the Lampwork checkout \
-(e.g. {folder}){name_arg}. It copies a small game that works (the template); you change it into this one.
+(e.g. {folder}){name_arg}, and template set to the one nearest the idea: {templates}. It copies a small game that \
+works (the template); you change it into this one.
 2. Read what it made: game/<id>.cpp (the whole game: reset, step, render, hud), AGENTS.md (the rules a game \
-follows) and scenarios/smoke.json. Look the engine's API up with lampwork_docs (query: "draw_box", "Camera", \
+follows, and what to change first in this template) and scenarios/smoke.json. Look the engine's API up with lampwork_docs (query: "draw_box", "Camera", \
 "Hud", "Input", ...; page: "scenarios") or the lampwork://docs/ and lampwork://headers/ resources. Don't guess a \
 signature.
 3. Change the game toward the idea a step at a time. After each step: lampwork_build (fix the first error first; \
@@ -106,6 +107,7 @@ def get(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     else:
         naming = "Choose a short title for it (at most 32 characters) and give it as lampwork_new's name."
         folder, name_arg = "../<short_name>", ""
-    text = LOOP.format(idea=idea, naming=naming, folder=folder, name_arg=name_arg)
+    templates = "; ".join(f"{k} ({v.split(':')[0]})" for k, v in sorted(new.templates().items()))
+    text = LOOP.format(idea=idea, naming=naming, folder=folder, name_arg=name_arg, templates=templates)
     messages: List[Dict[str, Any]] = [{"role": "user", "content": {"type": "text", "text": text}}]
     return {"description": f"Make a Lampwork game: {idea[:80]}", "messages": messages}
