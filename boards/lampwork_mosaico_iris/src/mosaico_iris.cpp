@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // The board's contract for an app, written against ESP-Iris's public API (esp_iris.h): the platform hooks ESP-Iris
 // calls (the install accepted; the boot target of its crash-loop recovery), the system inventory the installer reads,
-// the call that sends the board back to Vibe Mode, and the worker that accepts the install and leaves
-// (lampwork_mosaico_iris.h). The values below (partitions, NVS namespaces and keys, the boot intent, the update
-// record) are the ESP-Mosaico's Recovery ABI 2, as the board's utilities define them
-// (mosaico-tools/include/mosaico_recovery_contract.h); the installer checks the rest in the build's sdkconfig.
+// the call that sends the board back to Vibe Mode, the screen the installer's screenshots and mirror read, and the
+// worker that accepts the install and leaves (lampwork_mosaico_iris.h). The values below (partitions, NVS namespaces
+// and keys, the boot intent, the update record) are the ESP-Mosaico's Recovery ABI 2, as the board's utilities
+// define them (mosaico-tools/include/mosaico_recovery_contract.h); the installer checks the rest in the build's
+// sdkconfig.
 //
 // The hooks are strong definitions of ESP-Iris's weak ones. They live here, with start(), so that an app calling
 // start() links them in: without them ESP-Iris would accept nothing and recover into a factory partition the board
@@ -14,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <atomic>
 
 #include "esp_app_desc.h"
@@ -79,6 +81,10 @@ struct {
     Options options;
     std::atomic<bool> accepted{false};
     bool leaving = false;  // the restart into Vibe Mode scheduled (under lock)
+    // The installer's screenshot or mirror open (ESP-Iris's service task): the frame copied in PSRAM, and whether the
+    // copy begin made is still to be read (a mirror's later frames are copied as their first bytes are read).
+    uint16_t *shot = nullptr;
+    bool shot_unread = false;
 } S;
 
 bool is_ota(const esp_partition_t *p)
@@ -291,6 +297,61 @@ esp_err_t on_enter_vibe_mode(const esp_iris_rpc_request_t *request, uint8_t *, s
     return err;
 }
 
+// ---- The installer's screenshots and screen mirror: the frame shown last, as the game drew it (240 x 240) ----------
+// ESP-Iris's own task (esp_iris) calls these: begin as a screenshot or a mirror opens, read for its bytes in order
+// (a mirror reads frame after frame, each from offset 0, at the rate the installer asked for), end as it closes. Only
+// while one is open is there a copy (115,200 bytes of PSRAM); the game never waits for it (copy_shown_frame()).
+constexpr size_t SHOT_BYTES = size_t(lampwork::W) * lampwork::H * sizeof(uint16_t);
+
+esp_err_t shot_begin(const esp_iris_media_desc_t *, esp_iris_media_desc_t *actual, uint32_t *total, void *)
+{
+    if (!actual || !total) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!S.shot) {
+        S.shot = static_cast<uint16_t *>(heap_caps_malloc(SHOT_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (!S.shot) {
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    const esp_err_t err = lampwork::esp32::copy_shown_frame(S.shot);
+    if (err != ESP_OK && err != ESP_ERR_TIMEOUT) {  // (timed out: rows of two frames, taken all the same)
+        heap_caps_free(S.shot);
+        S.shot = nullptr;
+        return err;  // (nothing drawn yet, or nothing kept to copy)
+    }
+    S.shot_unread = true;
+    *actual = {};
+    actual->width = uint16_t(lampwork::W);
+    actual->height = uint16_t(lampwork::H);
+    actual->stride = uint32_t(lampwork::W) * sizeof(uint16_t);
+    actual->format = ESP_IRIS_PIXEL_FORMAT_RGB565;
+    *total = uint32_t(SHOT_BYTES);
+    return ESP_OK;
+}
+
+esp_err_t shot_read(uint32_t offset, uint8_t *out, size_t capacity, size_t *out_size, void *)
+{
+    if (!out || !out_size || capacity == 0 || !S.shot || offset >= SHOT_BYTES) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (offset == 0 && !S.shot_unread) {
+        lampwork::esp32::copy_shown_frame(S.shot);  // (a mirror's next frame; timed out: rows of two frames)
+    }
+    S.shot_unread = false;
+    const size_t size = std::min<size_t>(capacity, SHOT_BYTES - offset);
+    memcpy(out, reinterpret_cast<const uint8_t *>(S.shot) + offset, size);
+    *out_size = size;
+    return ESP_OK;
+}
+
+void shot_end(void *)
+{
+    heap_caps_free(S.shot);
+    S.shot = nullptr;
+    S.shot_unread = false;
+}
+
 void worker(void *)
 {
     const Options o = S.options;
@@ -370,6 +431,13 @@ esp_err_t start()
     err = esp_iris_system_inventory_register(&provider);
     if (err == ESP_OK) {
         err = esp_iris_rpc_register(ESP_IRIS_RECOVERY_SERVICE_ID, ESP_IRIS_ENTER_RECOVERY_METHOD_ID, on_enter_vibe_mode, nullptr);
+    }
+    if (err == ESP_OK) {  // (none: the installer's screenshots fail, the rest works)
+        const esp_iris_screen_backend_t screen = {shot_begin, shot_read, shot_end, nullptr};
+        const esp_err_t shots = esp_iris_screen_register(&screen);
+        if (shots != ESP_OK) {
+            ESP_LOGW(TAG, "no screenshots for the installer: %s", esp_err_to_name(shots));
+        }
     }
     if (err == ESP_OK) {
         err = esp_iris_start();

@@ -88,6 +88,10 @@ struct State {
     portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
     uint32_t sent = 0, shown = 0;
     int64_t send_total = 0, send_worst = 0, wait_total = 0;
+    // The frame shown last, for copy_shown() on another task, in one word: a count of the frames shown times 4, plus 2
+    // when it was drawn transposed, plus which of frame[] it is (0: none shown yet). A frame is drawn over only once
+    // the one after it is shown, so a copy made while the word stood still is whole.
+    std::atomic<uint32_t> shown_word{0};
 } P;
 
 // TE marks the panel's vertical blanking. The shorter of its two phases is the blank; the edge that ends it is where
@@ -136,6 +140,19 @@ bool IRAM_ATTR chunk_sent(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data
 void timer_done(void *)
 {
     xSemaphoreGive(P.woken);
+}
+
+// frame[which] is the one shown now (the game task's alone). The word moves before the game can draw over the one
+// shown before: the store publishes the frame's pixels, and the fence keeps the next frame's writes behind it, for
+// copy_shown() on the other core.
+void mark_shown(int which, bool transposed)
+{
+    uint32_t count = (P.shown_word.load(std::memory_order_relaxed) & ~3u) + 4;
+    if (count == 0) {
+        count = 4;  // (after 2^30 frames: never the "none shown yet" word)
+    }
+    P.shown_word.store(count | uint32_t(transposed) << 1 | uint32_t(which), std::memory_order_seq_cst);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
 }
 
 // Sleeps (esp_timer: not the tick's 1 or 10 ms steps) to about 300 us before target, spins the rest.
@@ -600,6 +617,9 @@ Shown show(bool transposed)
 {
     Shown out;
     if (!P.panel) {  // (no panel: the frames take turns, as they would going out)
+        if (!P.render) {  // (drawn into internal RAM, never copied out: nothing is kept for copy_shown())
+            mark_shown(P.back, transposed);
+        }
         P.back ^= 1;
         taskENTER_CRITICAL(&P.lock);
         ++P.shown;
@@ -623,10 +643,36 @@ Shown show(bool transposed)
     P.last_send_us = 0;
     P.src = P.frame[P.back];
     P.src_transposed = transposed;
+    mark_shown(P.back, transposed);
     P.back ^= 1;
     P.busy = true;
     xSemaphoreGive(P.job);
     return out;
+}
+
+esp_err_t copy_shown(uint16_t *out)
+{
+    for (int tries = 0; tries < 3; ++tries) {
+        const uint32_t word = P.shown_word.load(std::memory_order_acquire);
+        if (word == 0) {
+            return !P.panel && P.render ? ESP_ERR_NOT_SUPPORTED : ESP_ERR_INVALID_STATE;
+        }
+        const uint16_t *src = P.frame[word & 1];
+        if (word & 2) {  // (drawn column by column: turned back)
+            for (int x = 0; x < W; ++x) {
+                for (int y = 0; y < H; ++y) {
+                    out[size_t(y) * W + x] = src[size_t(x) * H + y];
+                }
+            }
+        } else {
+            memcpy(out, src, FRAME_BYTES);
+        }
+        std::atomic_thread_fence(std::memory_order_seq_cst);  // (the copy's reads before the word's second look)
+        if (P.shown_word.load(std::memory_order_relaxed) == word) {
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_TIMEOUT;
 }
 
 void take_stats(Stats *out)
@@ -681,5 +727,10 @@ namespace lampwork::esp32 {
 void brightness(int percent)
 {
     present::brightness(percent);
+}
+
+esp_err_t copy_shown_frame(uint16_t *out)
+{
+    return out ? present::copy_shown(out) : ESP_ERR_INVALID_ARG;
 }
 }  // namespace lampwork::esp32

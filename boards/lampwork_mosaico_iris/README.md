@@ -15,6 +15,8 @@ With it, an app:
 - **accepts its own install** (`confirm()`) once the game is drawing and settled. An install that is never accepted
   is rolled back.
 - **joins the Wi-Fi network** named in Vibe Mode's settings (`join_wifi()`).
+- **shows the installer its screen** (`start()`): the installer's screenshots and screen mirror read the frame the
+  game showed last.
 - **goes back to Vibe Mode** when the app asks (`leave()`), when the installer asks, or after a crash loop.
 
 It follows the board's contract for an app: Recovery ABI 2, partition layout `mosaico-retained-test-2m-v2`, product
@@ -171,6 +173,18 @@ Call it after `start_audio()`, because Wi-Fi takes a lot of internal RAM, and be
 that Wi-Fi has its internal RAM before the runtime looks for room for its internal frame. An app that brings up its own Wi-Fi doesn't need
 it: ESP-Iris listens on any network interface the app creates. The install then doesn't wait for that network.
 
+## The screen
+
+`start()` registers the display with ESP-Iris, so that the installer's screenshots and its screen mirror (the
+Gateway's screen view) show the game. They read the frame the game showed last, 240 x 240 RGB565, as the game drew it
+with the default HUD over it (`lampwork::esp32::copy_shown_frame()`, the runtime's README): not doubled to the
+panel's 480 x 480, and without what the runtime adds on the way to the panel (the dimmed rows, an app's `row_shade`
+and `row_hook`). A screenshot copies the frame once; a mirror copies each frame it sends again, as it starts
+reading it. The copy is 115,200 bytes of PSRAM, held only while a screenshot or a mirror is open, and made on
+ESP-Iris's own task: the game never waits for it, though a mirror's copies share PSRAM's bandwidth with the game.
+Before the game's first frame a screenshot fails (`ESP_ERR_INVALID_STATE`). If ESP-Iris can't take the display,
+`start()` logs `no screenshots for the installer: ...` and the rest goes on.
+
 ## Threads and memory
 
 | What | Runs on | Stack |
@@ -178,6 +192,7 @@ it: ESP-Iris listens on any network interface the app creates. The install then 
 | `start()`, `join_wifi()` | `app_main`. `start()` may wait up to 1.5 s for a console host on USB (ESP-Iris's `CONFIG_ESP_IRIS_USB_CONSOLE_HOST_WAIT_MS`) | its own (internal) |
 | the acceptance and `leave()`'s steps | `lw_iris`, started by `confirm()`, on either core at priority 2 (under the game task's 3) | 4 KB, internal |
 | the installer's calls and its inventory | ESP-Iris's service task | 4 KB, internal (this component's settings) |
+| the screenshot's and the mirror's copies of the frame | ESP-Iris's own task (`esp_iris`), between its link's reads and writes | its own (3.3 KB, internal) |
 | the crash-loop recovery | `app_main`, in `start()` | its own |
 | Wi-Fi's events, the rejoin | the default event loop, the esp_timer task | theirs |
 
@@ -211,7 +226,6 @@ is the app's to lower; the log's `lw_present: drawn in ...` line says where the 
 
 ## Not covered
 
-- Screenshots and mirroring of the display through ESP-Iris (the Gateway's screen view).
 - mDNS discovery: the installer finds a Wi-Fi board at an address it has seen before.
 - Publishing to the board's Ideas store: the `mosaico-ideas.json` package, system-update bundles and the project
   identity record the board's own templates embed.

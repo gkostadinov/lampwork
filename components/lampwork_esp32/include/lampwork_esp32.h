@@ -242,6 +242,19 @@ esp_err_t load(const char *key, void *out, size_t capacity, size_t *len);
 // on the game having drawn (an installer's health check). Any task.
 uint32_t frames_shown();
 
+// The frame shown last (handed to the panel's sender; with the null board, the last one drawn) as the game drew it,
+// the default HUD over it: lampwork::W x lampwork::H native RGB565 pixels, row by row (a transposed frame turned
+// back), copied into out, in any memory. For a screenshot or a mirror of the display, as the board's installer's
+// screen view takes it (lampwork_mosaico_iris). Not in it: what the sender adds on the way out, the doubling,
+// row_shade and the dimmed rows, and row_hook's HUD.
+// The game never waits for it: a frame is drawn over only once the next one is shown, and a copy that a newer frame
+// overtook meanwhile is made again, three times at most. The game task's part is a store and a memory fence a frame;
+// the copy (115,200 bytes out of PSRAM at 240 x 240, strided when transposed) is the caller's.
+// ESP_OK; ESP_ERR_TIMEOUT: each copy was overtaken (out holds the last, which may mix two frames' rows);
+// ESP_ERR_INVALID_STATE: no frame shown yet, or no runtime; ESP_ERR_NOT_SUPPORTED: no panel and the game drawing into
+// internal RAM (its frames are never copied out); ESP_ERR_INVALID_ARG: out is null. Any task.
+esp_err_t copy_shown_frame(uint16_t *out);
+
 // The latest profile line (Kconfig's period, 10 s unless changed): frame rate, the game's own sections, per-core
 // idle and the busiest tasks, the panel's send and wait, the mixer's worst block, the least free internal RAM and
 // PSRAM, the chip's temperature. Copied into out (NUL-terminated); returns its length (0: none yet). Any task.

@@ -335,6 +335,21 @@ scenes, timed this way, one JSON line each.
 `frames_shown()` counts the frames handed to the sender since `start()`, from any task. It is for whatever waits on
 the game having drawn, such as the ESP-Mosaico installer's health check (`boards/lampwork_mosaico_iris`).
 
+## The frame shown, for a screenshot
+
+`copy_shown_frame(out)` copies the frame shown last (handed to the sender; with the null board, the last one drawn)
+into `out`: `lampwork::W` x `lampwork::H` native RGB565 pixels, row by row (a transposed frame turned back), as the
+game and `on_frame` drew it, with the default HUD over it. What the sender adds on the way to the panel isn't in it:
+the doubling, the dimmed rows, `row_shade` and `row_hook`'s drawing. It is for a screenshot or a mirror of the
+display, as the ESP-Mosaico installer's screen view takes it (`boards/lampwork_mosaico_iris`). Any task.
+
+The game never waits for it. A frame is drawn over only once the one after it is shown, so a copy made while no newer
+frame was shown is whole; one that a newer frame overtook is made again, three times at most (then
+`ESP_ERR_TIMEOUT`, and `out` may mix two frames' rows). The game task's part is a store and a memory fence a frame;
+the copy (115,200 bytes out of PSRAM, strided when the frame is transposed) is the caller's, on its own task. With
+no panel and the frame drawn in internal RAM there is nothing kept to copy (`ESP_ERR_NOT_SUPPORTED`); before the
+first frame, `ESP_ERR_INVALID_STATE`. An app that never calls it pays only that store and fence.
+
 ## The boot self-check
 
 - The frame is checked against the panel before anything is allocated.

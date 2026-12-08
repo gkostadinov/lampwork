@@ -6,7 +6,8 @@
 // It keeps the board's contract for an app (Recovery ABI 2, layout mosaico-retained-test-2m-v2):
 // - start(): ESP-Iris's boot probe, then ESP-Iris over USB (and over Wi-Fi once the board is on a network), with
 //   what the installer asks of a running app: the hashes of the bootloader and the partition table, the last system
-//   update's result, and the call that sends the board back to Vibe Mode;
+//   update's result, the call that sends the board back to Vibe Mode, and the screen its screenshots and mirror
+//   read (the frame shown last: lampwork::esp32::copy_shown_frame());
 // - confirm(): the install accepted once the game is drawing and settled (else the board rolls it back);
 // - join_wifi(): the network Vibe Mode's settings name (Settings > Shared information);
 // - leave(): back to Vibe Mode, as the board's own apps go.
@@ -36,9 +37,10 @@ struct Options {
 };
 
 // The boot probe (a crash loop goes back to Vibe Mode from here), NVS (the app's and the board's sysmeta partition,
-// never erased: a damaged one is logged, and the rest goes on), the installer's records and calls, then ESP-Iris
-// itself. First in app_main, before the board's glue: a build that fails later in its start-up stays reachable to the
-// installer. It may wait up to 1.5 s for a console host on USB (ESP-Iris's USB_CONSOLE_HOST_WAIT_MS; not an error).
+// never erased: a damaged one is logged, and the rest goes on), the installer's records, calls and screen, then
+// ESP-Iris itself. First in app_main, before the board's glue: a build that fails later in its start-up stays
+// reachable to the installer. It may wait up to 1.5 s for a console host on USB (ESP-Iris's
+// USB_CONSOLE_HOST_WAIT_MS; not an error).
 // ESP_OK: ESP-Iris is up. Else ESP-Iris's error (the game can still run; the board then goes back to Vibe
 // Mode by its AI button held at power-on); called again: ESP_ERR_INVALID_STATE. Once, from app_main.
 esp_err_t start();

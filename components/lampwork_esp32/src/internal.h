@@ -49,6 +49,9 @@ struct Shown {
     uint32_t wait_us = 0, send_us = 0;  // (send_us 0: none sent before, given up, or no panel)
 };
 Shown show(bool transposed);      // hands it to the sender (game task)
+// The frame shown last, as the game drew it, copied into out (W x H, row by row), retried while the game moves on to
+// the next (any task: copy_shown_frame()). None with no panel and the frame drawn in internal RAM.
+esp_err_t copy_shown(uint16_t *out);
 void take_stats(Stats *out);
 void brightness(int percent);
 // Where the frame sits on the panel (panel pixels) and how much it is enlarged: for the touch's frame pixels.
