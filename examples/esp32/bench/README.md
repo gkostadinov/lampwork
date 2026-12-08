@@ -1,8 +1,8 @@
 # bench
 
 Lampwork's bench: fixed scenes, run back to back on a chip, each summed up in one JSON line on the console. Numbers
-Lampwork publishes (a platform table in a README, a release note) are to come from these lines, as printed. None are
-published yet: on the bench's one run, on the ESP-Mosaico, its lines didn't reach the host (see "Run").
+Lampwork publishes (a platform table in a README, a release note) come from these lines, as printed. The numbers
+in the README are from its second run, on the ESP-Mosaico (see "Run").
 
 ## What it runs
 
@@ -105,10 +105,10 @@ Built with ESP-IDF 6.2 (the ldgen mapping check on, no warnings in Lampwork's so
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) | Internal RAM (DIRAM) used |
 |---|---|---|---|
-| esp32s31, on the ESP-Mosaico | 683,664 B | 4.7% | 151,752 B of 503,744 |
-| esp32s31, on the ESP-Mosaico, for the board's installer | 1,465,296 B | 10.0% | 199,988 B of 503,744 |
-| esp32s31, headless | 452,304 B | 3.1% | 133,663 B of 503,744 |
-| esp32p4, headless | 462,208 B | (a 1 MB app partition) | 140,546 B of 655,360 |
+| esp32s31, on the ESP-Mosaico | 683,536 B | 4.7% | 151,752 B of 503,744 |
+| esp32s31, on the ESP-Mosaico, for the board's installer | 1,465,168 B | 10.0% | 199,988 B of 503,744 |
+| esp32s31, headless | 452,176 B | 3.1% | 133,663 B of 503,744 |
+| esp32p4, headless | 462,096 B | (a 1 MB app partition) | 140,546 B of 655,360 |
 
 In each, the engine's hot code (`LAMPWORK_HOT_IN_IRAM`: `lampwork_common`, `lampwork_3d`, `lampwork_terrain`,
 `lampwork_sky`, `lampwork_audio`) is all in IRAM in the map file, about 40 KB of it.

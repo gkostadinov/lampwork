@@ -18,8 +18,8 @@ lampwork build --board --clean             # the app and its ESP-IDF build made 
 
 | `--target` | Board | ESP-IDF | State |
 |---|---|---|---|
-| `esp32s31` (the default) | the ESP-Mosaico (`boards/lampwork_board_esp_mosaico`) | 6.2 or later; a preview target there | Lampwork's `drive` example and the bench have run on one. The templates build this way with no warnings; no game built this way has run on a board yet |
-| `esp32p4` | none: headless, on a null board | 5.4 or later (built with 6.2) | the templates build with no warnings; nothing has run on an ESP32-P4 yet |
+| `esp32s31` (the default) | the ESP-Mosaico (`boards/lampwork_board_esp_mosaico`) | 6.2 or later; a preview target there | Lampwork's `drive` example and the bench have run on one. The `minimal` and `roll` templates build this way with no warnings (the other two have not been built for a board); no game built this way has run on a board yet |
+| `esp32p4` | none: headless, on a null board | 5.4 or later (built with 6.2) | the `minimal` and `roll` templates build with no warnings; nothing has run on an ESP32-P4 yet |
 | `esp32s3` | the ESP32-S3-BOX-3 (`boards/lampwork_board_esp_box_3`) | 5.4 or later | its glue has never been compiled, so the build may fail in it |
 
 Other chips get no board build: the ESP32-S2 and the C-series have no floating-point unit (and most of them no
@@ -51,8 +51,9 @@ PSRAM), and the original ESP32 is untested.
    `lampwork-build.log`.
 
 Without ESP-IDF in the shell, it makes the app and prints the commands to build it. A first build compiles all of
-ESP-IDF's parts: the templates' first builds took 66 to 98 s for the ESP-Mosaico and 22 to 33 s for the ESP32-P4 on
-the machine they were measured on, with nothing to fetch, and a rebuild with nothing changed 0.7 s.
+ESP-IDF's parts: the `minimal` and `roll` templates' first builds took 66 to 98 s for the ESP-Mosaico and 22 to 33 s
+for the ESP32-P4 on the machine they were measured on, with nothing to fetch, and a rebuild with nothing changed
+0.7 s.
 
 ## The app, file by file
 

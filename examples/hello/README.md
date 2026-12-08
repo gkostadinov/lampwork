@@ -1,6 +1,6 @@
 # hello
 
-The smallest complete Lampwork scene, in about 120 lines: a sky with the sun,
+The smallest complete Lampwork scene, in about 100 lines: a sky with the sun,
 clouds and far ridges, hills of value noise that fade into the haze, and a
 camera flying over them.
 

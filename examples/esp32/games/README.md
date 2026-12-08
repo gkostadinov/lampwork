@@ -33,7 +33,7 @@ idf.py build
 On the ESP32-S3-BOX-3, `idf.py set-target esp32s3`, then `idf.py build flash monitor`: plain ESP-IDF flashing is
 right there. Its glue has never been compiled, so expect to fix the calls marked `unverified` in it.
 
-Built with ESP-IDF 6.2 for the ESP-Mosaico, the image is 678,448 bytes, 4.6% of the board's `main_app` partition
+Built with ESP-IDF 6.2 for the ESP-Mosaico, the image is 678,320 bytes, 4.6% of the board's `main_app` partition
 (0xdf0000). It takes 151,200 bytes of the chip's 503,744 of internal RAM (DIRAM) before it starts, about 40 KB of it
 the engine's hot code in IRAM.
 
@@ -149,7 +149,7 @@ it. The board's NVS stays, with Vibe Mode's settings and the app's saves. The lo
 (...)` once the example has drawn for 1.5 s, or once the network has been up for 1.5 s. `python3 mosaico.py iris
 test enter-recovery` sends the board back to Vibe Mode, and so does holding the AI button while switching it on.
 
-Built so with ESP-IDF 6.2, the image is 1,459,952 bytes, 10.0% of `main_app`, and takes 199,452 bytes of internal RAM
+Built so with ESP-IDF 6.2, the image is 1,459,824 bytes, 10.0% of `main_app`, and takes 199,452 bytes of internal RAM
 (DIRAM) before it starts: ESP-Iris, its USB stack (TinyUSB), Wi-Fi and the glue add 781,504 bytes of image and 48,252
 bytes of internal RAM. The engine's hot code stays in IRAM. The build passes the installer's own checks of a build (its
 artifacts, the contract's settings), and its partition table is byte for byte the board's.

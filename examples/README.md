@@ -36,5 +36,5 @@ ctest --test-dir build                                                       # t
 - [`esp32/games`](esp32/games/README.md): one of the examples on a board (the ESP-Mosaico; the ESP32-S3-BOX-3
   written but not built yet), steered by tilt or touch, with its HUD and sounds.
 - [`esp32/bench`](esp32/bench/README.md): the examples as fixed scenes, timed as fast as the chip goes, on a board
-  or headless on any chip, a JSON line per scene. Lampwork's numbers will come from it (none yet: on its one run, on
-  the ESP-Mosaico, its lines didn't reach the host).
+  or headless on any chip, a JSON line per scene. Lampwork's numbers come from it: on its second run, on the
+  ESP-Mosaico, hello 25.7, model 26.1 and drive 29.9 frames a second.

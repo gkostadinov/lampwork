@@ -6,7 +6,7 @@ sources, unchanged:
 | Project | What it is |
 |---|---|
 | [`games`](games/README.md) | One of the examples on a board, as a game: steered by the board's tilt or a finger, with its HUD and sounds. Kconfig picks which |
-| [`bench`](bench/README.md) | Fixed scenes of the examples, run back to back as fast as the chip goes, each summed up in a JSON line on the console. On a board, or headless on any chip. Lampwork's numbers will come from it (none yet: on its one run its lines didn't reach the host) |
+| [`bench`](bench/README.md) | Fixed scenes of the examples, run back to back as fast as the chip goes, each summed up in a JSON line on the console. On a board, or headless on any chip. Lampwork's numbers come from it (on its second run, on the ESP-Mosaico: below) |
 | `components/lampwork_examples` | The desktop examples' sources as an ESP-IDF component, for the two projects (no project of its own) |
 
 Both run on the ESP32 runtime (`components/lampwork_esp32`) and pick the board by the target:
@@ -37,12 +37,12 @@ Built with ESP-IDF 6.2, from a fresh build directory each, with the ldgen mappin
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) |
 |---|---|---|
-| `games`, esp32s31 (drive) | 678,448 B | 4.6% |
-| `games`, esp32s31 (drive), for the board's installer | 1,459,952 B | 10.0% |
-| `bench`, esp32s31 on the ESP-Mosaico | 683,664 B | 4.7% |
-| `bench`, esp32s31 on the ESP-Mosaico, for the board's installer | 1,465,296 B | 10.0% |
-| `bench`, esp32s31 headless | 452,304 B | 3.1% |
-| `bench`, esp32p4 headless | 462,208 B | (a 1 MB app partition) |
+| `games`, esp32s31 (drive) | 678,320 B | 4.6% |
+| `games`, esp32s31 (drive), for the board's installer | 1,459,824 B | 10.0% |
+| `bench`, esp32s31 on the ESP-Mosaico | 683,536 B | 4.7% |
+| `bench`, esp32s31 on the ESP-Mosaico, for the board's installer | 1,465,168 B | 10.0% |
+| `bench`, esp32s31 headless | 452,176 B | 3.1% |
+| `bench`, esp32p4 headless | 462,096 B | (a 1 MB app partition) |
 
 None has warnings in Lampwork's sources, and in each the engine's hot code is in IRAM in the map file.
 
