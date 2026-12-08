@@ -63,9 +63,10 @@ struct Board {
 
     // ---- The speaker (audio_write null: none) -------------------------------------------------------------------
     // 16-bit PCM at 48 kHz in audio_channels channels (interleaved), on the speaker worker task (lampwork_esp32.h).
-    // audio_open readies it to play (false: not now; tried again with the next sound); audio_write plays frames
-    // (samples a channel) and returns once its DMA has taken them, which paces the worker (false: closed, as after
-    // a quiet spell); audio_close powers it down after about 0.6 s of quiet. Open and close may be null.
+    // audio_open readies it to play (false: not now; tried again a second later at the soonest, while there is
+    // something to hear); audio_write plays frames (samples a channel) and returns once its DMA has taken them, which
+    // paces the worker (false: closed, as after a quiet spell); audio_close powers it down after about 0.6 s of quiet.
+    // Open and close may be null.
     bool (*audio_open)(void *ctx) = nullptr;
     bool (*audio_write)(void *ctx, const int16_t *pcm, int frames) = nullptr;
     void (*audio_close)(void *ctx) = nullptr;

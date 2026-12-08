@@ -176,7 +176,7 @@ Every callback gets `ctx` first and runs on the runtime task named here, never i
 | Callback | Runs on | Must |
 |---|---|---|
 | `set_brightness(ctx, percent)` | the task that called `lampwork::esp32::brightness()`, once the frame going out has gone | set the backlight or the panel's brightness, 0..100. The panel's link is free: a panel command may be sent |
-| `audio_open(ctx)` | `lw_audio` (internal stack, core 0, priority 9) | ready the codec for 16-bit PCM at 48 kHz in `audio_channels` channels, and return false if it can't (the next sound tries again) |
+| `audio_open(ctx)` | `lw_audio` (internal stack, core 0, priority 9) | ready the codec for 16-bit PCM at 48 kHz in `audio_channels` channels, and return false if it can't (it is tried again a second later at the soonest, while there is something to hear) |
 | `audio_write(ctx, pcm, frames)` | `lw_audio` | play `frames` samples a channel, interleaved, and return once the DMA has taken them: that paces the worker. Return false when the codec has stopped |
 | `audio_close(ctx)` | `lw_audio` | power the codec down; called after about 0.6 s of quiet |
 | `read_touch(ctx, out)` | `lw_input` (stack in PSRAM, 100 times a second) | fill the fingers (0..2) in panel pixels and return `ESP_OK`. Return `ESP_ERR_NOT_FINISHED` when the controller has no new report, so the runtime keeps the last fingers (for up to 150 ms) instead of seeing a lift |

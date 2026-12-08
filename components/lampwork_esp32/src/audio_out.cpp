@@ -26,6 +26,7 @@ const char *TAG = "lw_audio";
 constexpr int RATE = 48000, BLOCK = 128;
 constexpr int QUIET_BLOCKS = RATE * 6 / 10 / BLOCK;  // (about 0.6 s)
 constexpr int STACK = 4096;
+constexpr int RETRY_MS = 1000;  // a speaker that didn't open: tried again this long after, at the soonest
 
 struct {
     bool (*open)(void *ctx) = nullptr;
@@ -36,7 +37,8 @@ struct {
     TaskHandle_t task = nullptr;
     std::atomic<int> volume{30};                  // 0..100 (0: silent)
     std::atomic<uint8_t> mode{SOUND_PLAY};
-    std::atomic<bool> live{false};                // the speaker open: the worker mixing (the game task wakes it when not)
+    // The worker opening the speaker, mixing, or waiting to try again (the game task wakes it when not).
+    std::atomic<bool> live{false};
     std::atomic<uint32_t> worst_us{0};
     SoundPolicy sound;                            // (its game side the game task's, its audio side the worker's)
     int volume_set = -1;                          // (the game task's: the volume its level was last made from)
@@ -48,6 +50,7 @@ struct {
 
 void worker(void *)
 {
+    bool failing = false;  // (the last open failed: said once, until one succeeds)
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);  // (the game task: something to be heard)
         if (A.volume.load(std::memory_order_relaxed) == 0) {
@@ -55,9 +58,18 @@ void worker(void *)
         }
         A.live = true;  // (first: the game task wakes it no more while it opens)
         if (A.open && !A.open(A.ctx)) {
+            if (!failing) {
+                ESP_LOGW(TAG, "the speaker didn't open: tried again each second while there is something to hear");
+                failing = true;
+            }
+            // Still live for a second, so the game task doesn't wake it every frame; then tried at its next wake.
+            vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
             A.live = false;
-            ESP_LOGW(TAG, "the speaker didn't open");
-            continue;  // (tried again at the next wake: the game task's next frame with something to be heard)
+            continue;
+        }
+        if (failing) {
+            ESP_LOGI(TAG, "the speaker opened");
+            failing = false;
         }
         bool ok = true;
         int idle = 0;
