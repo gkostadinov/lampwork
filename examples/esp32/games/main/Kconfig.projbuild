@@ -1,0 +1,35 @@
+menu "Lampwork games"
+
+    choice LAMPWORK_GAMES_WHICH
+        prompt "The example to run"
+        default LAMPWORK_GAMES_DRIVE
+        help
+            One of the desktop examples (examples/README.md), built from the same sources.
+
+        config LAMPWORK_GAMES_HELLO
+            bool "hello: a sky, hills in the haze and a flying camera"
+        config LAMPWORK_GAMES_MODEL
+            bool "model: a cottage built from parts, turning in the sun"
+        config LAMPWORK_GAMES_DRIVE
+            bool "drive: a four-wheel vehicle on open land, with engine sound"
+    endchoice
+
+    config LAMPWORK_GAMES_EXAMPLE
+        string
+        default "hello" if LAMPWORK_GAMES_HELLO
+        default "model" if LAMPWORK_GAMES_MODEL
+        default "drive"
+
+    config LAMPWORK_GAMES_DEMO
+        bool "The example plays itself (its demo)"
+        default n
+        help
+            Each example has a demo: hello's camera flies slowly by itself, model's cottage turns, drive's pilot
+            drives a weaving loop. Off, the board's tilt (or a finger's drag) steers.
+
+    config LAMPWORK_GAMES_VOLUME
+        int "Volume (0: silent)"
+        range 0 100
+        default 30
+
+endmenu

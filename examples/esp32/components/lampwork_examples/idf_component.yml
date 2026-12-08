@@ -1,0 +1,8 @@
+# The engine, from this repository (the projects that use this component name the same folder, so the build
+# downloads nothing). Public: the examples' headers include lampwork.h.
+dependencies:
+  idf: ">=5.4"
+  gkostadinov/lampwork:
+    version: "*"
+    override_path: "../../../../components/lampwork"
+    require: public

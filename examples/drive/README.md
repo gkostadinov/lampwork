@@ -27,3 +27,5 @@ it on the desktop:
 cmake -S . -B build -G Ninja && cmake --build build
 build/tools/play/lampwork-play drive --seconds 12 --every 2 --input weave
 ```
+
+To run it on a board, steered by tilt or touch: [`examples/esp32/games`](../esp32/games/README.md).

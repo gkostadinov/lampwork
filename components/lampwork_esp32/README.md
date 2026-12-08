@@ -324,7 +324,8 @@ The cores' share needs `CONFIG_FREERTOS_USE_TRACE_FACILITY` and `CONFIG_FREERTOS
 
 With `Config::fps` at 0 there is no cap: each turn follows the last at once, and the turns' times say what the board
 can sustain. The task still rests 1 ms every 100 ms, so the lower tasks on its core run. Turn heat easing off
-(`Config::heat`) for that too, or a warm chip caps the rate at 20.
+(`Config::heat`) for that too, or a warm chip caps the rate at 20. `examples/esp32/bench` is built on these: fixed
+scenes, timed this way, one JSON line each.
 
 ## The boot self-check
 

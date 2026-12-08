@@ -1,0 +1,3 @@
+# The games' own settings, after the board's (its glue's sdkconfig.defaults, which CMakeLists.txt picks by target)
+# and before the board's partition table (sdkconfig.defaults.<target>, which ESP-IDF adds by target). The board's
+# settings are all the examples need; an app of your own adds its own here.

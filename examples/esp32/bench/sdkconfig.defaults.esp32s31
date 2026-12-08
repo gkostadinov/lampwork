@@ -1,0 +1,4 @@
+# The ESP-Mosaico's partition table, from its glue: the app goes in main_app, 0xdf0000 bytes at 0x210000. The other
+# partitions are the board's own firmware's. (Headless too: the bench's own sdkconfig.ci.headless.)
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../../../boards/lampwork_board_esp_mosaico/partitions.csv"

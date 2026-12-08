@@ -1,0 +1,3 @@
+# Headless on a target with a board here (the ESP-Mosaico's esp32s31): a null board, no panel, speaker or input.
+# Built on top of sdkconfig.defaults (README.md).
+CONFIG_LAMPWORK_BENCH_HEADLESS=y

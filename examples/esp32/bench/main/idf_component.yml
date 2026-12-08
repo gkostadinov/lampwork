@@ -1,0 +1,25 @@
+# The engine, the runtime and the board's glue from this repository, through override_path (the ESP Component
+# Registry's way for examples: a copy of this project outside the repository drops override_path and gets the
+# versions named here). The glue is the target's board's, and only a board's: other targets run headless.
+dependencies:
+  idf: ">=5.4"
+  gkostadinov/lampwork:
+    version: "0.1.*"
+    override_path: "../../../../components/lampwork"
+  gkostadinov/lampwork_esp32:
+    version: "0.1.*"
+    override_path: "../../../../components/lampwork_esp32"
+  # The desktop examples' sources, as a component (../../components/lampwork_examples).
+  lampwork_examples:
+    path: "../../components/lampwork_examples"
+  # The board, by target (CMakeLists.txt picks its settings by the same rule).
+  gkostadinov/lampwork_board_esp_mosaico:
+    version: "0.1.*"
+    override_path: "../../../../boards/lampwork_board_esp_mosaico"
+    rules:
+      - if: "target == esp32s31"
+  gkostadinov/lampwork_board_esp_box_3:
+    version: "0.1.*"
+    override_path: "../../../../boards/lampwork_board_esp_box_3"
+    rules:
+      - if: "target == esp32s3"

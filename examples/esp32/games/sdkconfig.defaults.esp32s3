@@ -1,0 +1,3 @@
+# The ESP32-S3-BOX-3 (16 MB of flash): one app partition of 1.5 MB, ESP-IDF's larger single-app table. (Not built
+# yet, as the board's glue.)
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y

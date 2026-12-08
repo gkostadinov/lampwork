@@ -23,3 +23,5 @@ it on the desktop:
 cmake -S . -B build -G Ninja && cmake --build build
 build/tools/play/lampwork-play model --seconds 8 --every 2 --demo
 ```
+
+To run it on a board, steered by tilt or touch: [`examples/esp32/games`](../esp32/games/README.md).

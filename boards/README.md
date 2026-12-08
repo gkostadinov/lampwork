@@ -57,7 +57,8 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="<path to this glue>/partitions.csv"
 
 The BSP is ESP-IDF 6.2 or later. The ESP32-S31 is a preview target there: `idf.py --preview set-target esp32s31`.
 
-`test_apps/smoke` is the on-board check: the runtime's build-check game on the board through this glue.
+`test_apps/smoke` is the on-board check: the runtime's build-check game on the board through this glue. The
+examples run on it too (`examples/esp32`).
 
 ## ESP32-S3-BOX-3
 

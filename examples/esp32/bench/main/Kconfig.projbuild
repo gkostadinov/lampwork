@@ -1,0 +1,18 @@
+menu "Lampwork bench"
+
+    config LAMPWORK_BENCH_HAS_BOARD
+        bool
+        default y if IDF_TARGET_ESP32S31 || IDF_TARGET_ESP32S3
+
+    config LAMPWORK_BENCH_HEADLESS
+        bool "Headless: a null board, no panel, speaker or input" if LAMPWORK_BENCH_HAS_BOARD
+        default n if LAMPWORK_BENCH_HAS_BOARD
+        default y
+        help
+            Off, the board's glue brings up its panel, speaker, touch and IMU, and a turn is timed as a game runs
+            there: the frame's send to the panel and the wait for it included. On, the runtime runs on a null board:
+            frames are drawn and the HUD over them, but not sent, nothing is heard and nothing read. A turn is then
+            the CPU's work alone, which any chip can measure. A target with no board here (the ESP32-P4, say) is
+            always headless.
+
+endmenu
