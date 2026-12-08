@@ -31,8 +31,20 @@ a game does, with these differences:
 
 Every turn is timed by the runtime (`Config::on_turn`; see the runtime's README, "Timing each turn"). After the last
 frame of a scene its line is made, between two turns, and the next scene's example is made. The first scene starts a
-second after the runtime does, once the boot's log lines are out. When the last line is printed, the log says
-`bench: done`, and on a board the last frame stays on the glass with a message. Reset the chip to run it again.
+second after the runtime does, once the boot's log lines are out. The log says as each scene begins and ends, and
+the scene's line follows its end at once:
+
+```text
+I (6012) bench: scene 1 of 3 (hello, 10 s of its time) begins
+I (15873) bench: scene 1 of 3 (hello) ends: 300 frames in 9.9 s; its line:
+{"bench":"lampwork","format":3,"scene":"hello",...}
+```
+
+A scene begun and never ended is a stall, in that scene. When the last line is printed, the log says `bench: done: 3
+scenes; their lines again every 30 s`, and on a board the last frame stays on the glass with a message. Then every
+30 s the log says `bench: the 3 scenes' lines again:` and prints the three lines again, unchanged: a console that
+comes later still gets them whole (the board's installer passes the log on only while a host is reading it, and
+lines from before may be lost). Reset the chip to run it again.
 
 ## On a board, or headless
 
@@ -93,9 +105,9 @@ Built with ESP-IDF 6.2 (the ldgen mapping check on, no warnings in Lampwork's so
 
 | Build | Image | Of the ESP-Mosaico's `main_app` (0xdf0000) | Internal RAM (DIRAM) used |
 |---|---|---|---|
-| esp32s31, on the ESP-Mosaico | 681,552 B | 4.7% | 151,340 B of 503,744 |
-| esp32s31, on the ESP-Mosaico, for the board's installer | 1,462,352 B | 10.0% | 199,568 B of 503,744 |
-| esp32s31, headless | 450,176 B | 3.1% | 133,251 B of 503,744 |
+| esp32s31, on the ESP-Mosaico | 682,512 B | 4.7% | 151,384 B of 503,744 |
+| esp32s31, on the ESP-Mosaico, for the board's installer | 1,464,144 B | 10.0% | 199,620 B of 503,744 |
+| esp32s31, headless | 451,152 B | 3.1% | 133,295 B of 503,744 |
 | esp32p4, headless | 460,096 B | (a 1 MB app partition) | 140,132 B of 655,360 |
 
 In each, the engine's hot code (`LAMPWORK_HOT_IN_IRAM`: `lampwork_common`, `lampwork_3d`, `lampwork_terrain`,
@@ -112,7 +124,7 @@ from its root):
 
 ```sh
 python3 mosaico.py iris app-update --project <path to this folder> --skip-build --timeout 300
-python3 mosaico.py iris logs     # the lines, over USB
+python3 mosaico.py iris logs     # the log and the lines, over USB or Wi-Fi
 ```
 
 The bench accepts its install once its first frame is on the panel (the lead-in's frames count) and the board's
@@ -140,7 +152,7 @@ The bench has not been run on a chip yet, and these ways of putting it there hav
 
 ## Reading a line
 
-A line for each scene, as soon as it ends:
+A line for each scene, as soon as it ends, and all of them again every 30 s once the last has ended:
 
 ```json
 {"bench":"lampwork","format":3,"scene":"drive","target":"esp32s31","board":"ESP-Mosaico","iris":"off",
@@ -150,7 +162,8 @@ A line for each scene, as soon as it ends:
  "psram_min":...,"iram":true,"chip_c":...}
 ```
 
-(Shown on several lines here; the bench prints each on one line, so `grep '^{"bench"'` picks them out of the log.)
+(Shown on several lines here; the bench prints each on one line, so `grep '^{"bench"'` picks them out of the log.
+A line printed again is the same line: `grep '^{"bench"' | awk '!seen[$0]++'` keeps each once, in order.)
 
 | Field | What it is |
 |---|---|

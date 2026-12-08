@@ -7,8 +7,10 @@
 // board is a null board: no panel, speaker or input, so a turn is the game's step, its render and the HUD: the CPU's
 // cost on any chip.
 //
-// Threads: the scenes are timed and summed up on the game task (on_turn), between turns; app_main prints the lines as
-// they come (a queue), so the console's UART never holds the game task.
+// Threads: the scenes are timed and summed up on the game task (on_turn), between turns; app_main says each scene's
+// beginning and end and prints its line as they come (a queue), so the console's UART never holds the game task. Once
+// all are done, app_main prints the lines again every 30 s: a console that comes later (the board's installer's log
+// only reaches the host once its link is up) still gets them whole.
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -22,6 +24,7 @@
 #include "esp_memory_utils.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 #include "lampwork_3d.h"
 #include "lampwork_common.h"
 #include "lampwork_esp32.h"
@@ -42,6 +45,15 @@ const char *TAG = "bench";
 // A second after start() before the first scene: the boot's log lines printed, the panel's first frames out.
 constexpr int64_t LEAD_IN_US = 1000000;
 constexpr int LINE = 1024;  // a scene's JSON line, at most
+constexpr int AGAIN_MS = 30000;  // the lines printed again this often once all are done
+
+// What the game task tells app_main, as it happens: scene i begun, scene i's line made (it ended, or couldn't start),
+// or all done.
+enum class Said : uint8_t { BEGUN, LINE, DONE };
+struct News {
+    Said said;
+    int8_t scene;
+};
 
 // The parts of a turn timed, by the names in the JSON line.
 enum Part { STEP, RENDER, HUD, WAIT, SEND, TURN, PARTS };
@@ -63,10 +75,19 @@ struct {
     int64_t turn_total = 0, wait_total = 0;
     float chip_c = -1000;
     bool internal_frame = false;
-    // The lines: written by the game task, then their scene's index queued for app_main to print.
+    // The lines: written by the game task, then the news queued for app_main to print (the queue hands them over).
     char *lines = nullptr;  // SCENE_COUNT x LINE (PSRAM)
-    QueueHandle_t ready = nullptr;
+    int frames_done[bench::SCENE_COUNT] = {};
+    float wall_done[bench::SCENE_COUNT] = {};
+    QueueHandle_t news = nullptr;  // a scene's beginning and its line each, then the end: never full
 } B;
+
+// To app_main (game task; never waits: the queue holds all there is to say).
+void tell(Said said, int scene)
+{
+    const News n = {said, int8_t(scene)};
+    xQueueSend(B.news, &n, 0);
+}
 
 // A JSON line made a piece at a time (cut short at LINE, which no line comes near).
 struct Line {
@@ -137,7 +158,8 @@ void sum_up(int i)
     } else {
         line.add(",\"chip_c\":null}");
     }
-    xQueueSend(B.ready, &i, 0);
+    B.frames_done[i] = frames, B.wall_done[i] = float(double(B.last_us - B.first_us) / 1e6);
+    tell(Said::LINE, i);
 }
 
 // Scene i, its memory's low-water marks counted from now (the example before's freed first). One that can't start
@@ -151,14 +173,17 @@ void begin(int i)
         B.game.begin(-1);  // (the example before freed, before the marks start)
         heap_caps_monitor_local_minimum_free_size_start();
         if (B.game.begin(i)) {
+            tell(Said::BEGUN, i);
             return;
         }
         Line line{B.lines + i * LINE};
         opening(line, i);
         line.add(",\"error\":\"no example %s\"}", bench::SCENES[i].example);
-        xQueueSend(B.ready, &i, 0);
+        B.frames_done[i] = -1;
+        tell(Said::LINE, i);
     }
     B.game.finish();
+    tell(Said::DONE, -1);
 }
 
 // Where the game draws: internal RAM or PSRAM (the runtime's choice, at start()).
@@ -206,6 +231,17 @@ void on_turn(void *, lampwork::Game &, const lampwork::esp32::TurnTimes &t)
         sum_up(g.scene());
         begin(g.scene() + 1);
     }
+}
+
+// Scene i's line, whole: under stdout's lock, which every printf and log line takes, so another task's line (Wi-Fi's,
+// the installer's worker's, the runtime's log printer's) can't land inside it or between it and its newline.
+void print_line(int i)
+{
+    flockfile(stdout);
+    fputs(B.lines + i * LINE, stdout);
+    fputc('\n', stdout);
+    fflush(stdout);
+    funlockfile(stdout);
 }
 
 // The engine's hot code is in IRAM (LAMPWORK_HOT_IN_IRAM): a function from three of its objects in IRAM.
@@ -263,8 +299,8 @@ extern "C" void app_main(void)
             B.lines = static_cast<char *>(heap_caps_calloc(bench::SCENE_COUNT, LINE, c));
         }
     }
-    B.ready = xQueueCreate(bench::SCENE_COUNT, sizeof(int));
-    if (!B.samples[0] || !B.lines || !B.ready) {
+    B.news = xQueueCreate(2 * bench::SCENE_COUNT + 1, sizeof(News));
+    if (!B.samples[0] || !B.lines || !B.news) {
         ESP_LOGE(TAG, "no memory for the samples and the lines");
         return;
     }
@@ -291,16 +327,29 @@ extern "C" void app_main(void)
         ESP_ERROR_CHECK_WITHOUT_ABORT(iris::confirm());  // the install accepted once the scenes are drawing and settled
     }
 #endif
-    for (int k = 0; k < bench::SCENE_COUNT; ++k) {
-        int i = 0;
-        xQueueReceive(B.ready, &i, portMAX_DELAY);
-        // The line and its newline under stdout's lock, which every printf and log line takes: another task's line
-        // (Wi-Fi's, the installer's worker's) can't land between them and break it.
-        flockfile(stdout);
-        fputs(B.lines + i * LINE, stdout);
-        fputc('\n', stdout);
-        fflush(stdout);
-        funlockfile(stdout);
+    // Each scene's beginning and end as the game task tells them (a stall shows as a scene begun that never ends),
+    // with its line.
+    const int n = bench::SCENE_COUNT;
+    for (News news = {Said::BEGUN, 0}; news.said != Said::DONE;) {
+        xQueueReceive(B.news, &news, portMAX_DELAY);
+        const int i = news.scene;
+        if (news.said == Said::BEGUN) {
+            ESP_LOGI(TAG, "scene %d of %d (%s, %d s of its time) begins", i + 1, n, bench::SCENES[i].example, bench::SCENES[i].seconds);
+        } else if (news.said == Said::LINE && B.frames_done[i] < 0) {
+            ESP_LOGW(TAG, "scene %d of %d (%s) can't begin: no such example; its line:", i + 1, n, bench::SCENES[i].example);
+            print_line(i);
+        } else if (news.said == Said::LINE) {
+            ESP_LOGI(TAG, "scene %d of %d (%s) ends: %d frames in %.1f s; its line:", i + 1, n, bench::SCENES[i].example,
+                     B.frames_done[i], double(B.wall_done[i]));
+            print_line(i);
+        }
     }
-    ESP_LOGI(TAG, "done: %d scenes", bench::SCENE_COUNT);
+    ESP_LOGI(TAG, "done: %d scenes; their lines again every %d s", n, AGAIN_MS / 1000);
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(AGAIN_MS));
+        ESP_LOGI(TAG, "the %d scenes' lines again:", n);
+        for (int i = 0; i < n; ++i) {
+            print_line(i);
+        }
+    }
 }
