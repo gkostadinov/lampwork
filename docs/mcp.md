@@ -418,7 +418,9 @@ from them.
 
 **A board build says ESP-IDF isn't set up.** `lampwork_build` with `board: true` builds only when `idf.py` is on the
 server's `PATH`: start the client from a shell where ESP-IDF's `export.sh` has run, or build the app from such a
-shell with `lampwork build --board`. Without ESP-IDF it still makes the app and says how to build it.
+shell with `lampwork build --board`. Without ESP-IDF it still makes the app and says how to build it. A lampwork
+started by uvx (or installed in an environment of its own) starts `idf.py` with its own environment's folder taken off
+`PATH`, since uvx puts that folder first there, so ESP-IDF's Python runs `idf.py` and not uvx's.
 
 **A project made through uvx has no `.mcp.json`.** That is on purpose ([above](#which-project-the-tools-work-on)): set
 the client up once, as on this page, and pass `project` to the tools.

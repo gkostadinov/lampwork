@@ -85,6 +85,28 @@ def installed_command() -> Optional[str]:
     return found if found and not in_cache(Path(found)) else None
 
 
+def own_bin() -> Optional[Path]:
+    """For an installed lampwork in a virtual environment of its own (uvx's, a uv tool's or pipx's), that
+    environment's folder of programs (bin/, or Scripts\\ on Windows); None for a checkout, or for a lampwork installed
+    into a Python's own folders."""
+    if not INSTALLED or sys.prefix == sys.base_prefix:
+        return None
+    return Path(sys.prefix) / ("Scripts" if os.name == "nt" else "bin")
+
+
+def child_path(path: Optional[str] = None) -> str:
+    """PATH (this process's, or path) without own_bin(), for the programs lampwork starts and the PATH it prints. uvx
+    puts its environment's bin/ first on PATH, so a program with #!/usr/bin/env python, such as ESP-IDF's idf.py, would
+    run under lampwork's Python, which has none of its modules; and that folder is in a cache that can be emptied."""
+    path = os.environ.get("PATH", "") if path is None else path
+    own = own_bin()
+    if own is None:
+        return path
+    mine = os.path.normcase(os.path.realpath(str(own)))
+    kept = [p for p in path.split(os.pathsep) if not p or os.path.normcase(os.path.realpath(p)) != mine]
+    return os.pathsep.join(kept)
+
+
 def exe_name(name: str) -> str:
     """An executable's file name on this platform."""
     return name + ".exe" if sys.platform == "win32" else name

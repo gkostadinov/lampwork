@@ -125,7 +125,7 @@ def clients(s: Server) -> List[Client]:
     c.file, c.config, c.format = "a project's .mcp.json (the project scope)", standard, "json"
     out.append(c)
 
-    desktop = {"command": _gui_command(s), "args": s.args, "env": {"PATH": os.environ.get("PATH", "")}}
+    desktop = {"command": _gui_command(s), "args": s.args, "env": {"PATH": util.child_path()}}
     if sys.platform == "darwin":
         where = "~/Library/Application Support/Claude/claude_desktop_config.json"
     elif os.name == "nt":

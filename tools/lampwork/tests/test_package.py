@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, List
 from unittest import mock
 
-from lampwork import VERSION, new, project, util
+from lampwork import VERSION, board, mcp_setup, new, project, util
 from lampwork.util import CHECKOUT
 
 PYPROJECT = CHECKOUT / "pyproject.toml"
@@ -144,6 +144,40 @@ class Sources(unittest.TestCase):
         with mock.patch.object(util, "INSTALLED", True):
             self.assertEqual(util.cli_words("build"), [sys.executable, "-m", "lampwork", "build"])
         self.assertEqual(util.cli_words("build")[1:], [str(util.CLI), "build"])
+
+
+class ChildPath(unittest.TestCase):
+    """uvx puts its environment's bin/ first on PATH: the programs lampwork starts (idf.py, whose #!/usr/bin/env
+    python would find uvx's Python) and the PATH it prints for an app started from the desktop leave that folder
+    out."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name).resolve()
+        self.env = self.base / "cache" / "uv" / "archive-v0" / "abc"
+        own = self.env / ("Scripts" if os.name == "nt" else "bin")
+        own.mkdir(parents=True)
+        self.others = [str(self.base / "espressif" / "python_env" / "bin"), "", str(self.base / "usr" / "bin")]
+        self.path = os.pathsep.join([str(own), *self.others])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_uvxs_folder_is_left_out(self):
+        python = mock.patch.multiple(sys, prefix=str(self.env), base_prefix=str(self.base / "python"))
+        with python, mock.patch.object(util, "INSTALLED", True), mock.patch.dict(os.environ, {"PATH": self.path}):
+            self.assertEqual(util.child_path(), os.pathsep.join(self.others))
+            self.assertEqual(board.idf_env()["PATH"], os.pathsep.join(self.others))
+            by = {c.id: c for c in mcp_setup.clients(mcp_setup.Server("uvx", ["mcp"], "uvx"))}
+            desktop = json.loads(by["claude-desktop"].config)["mcpServers"]["lampwork"]
+            self.assertEqual(desktop["env"]["PATH"], os.pathsep.join(self.others))
+
+    def test_a_checkout_or_a_pythons_own_folders_keep_path(self):
+        with mock.patch.multiple(sys, prefix=str(self.env), base_prefix=str(self.base / "python")):
+            self.assertEqual(util.child_path(self.path), self.path)  # (a checkout: INSTALLED is false)
+        with mock.patch.multiple(sys, prefix=str(self.env), base_prefix=str(self.env)):
+            with mock.patch.object(util, "INSTALLED", True):  # (pip install into a Python: no environment of its own)
+                self.assertEqual(util.child_path(self.path), self.path)
 
 
 class InstalledNew(unittest.TestCase):

@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import diagnostics, procs
 from .project import Project
-from .util import UsageError, command_line, rel
+from .util import UsageError, child_path, command_line, rel
 
 TIMEOUT = 1800  # seconds each idf.py step may take (a first build fetches and compiles all of ESP-IDF's parts)
 LOG = "lampwork-build.log"
@@ -534,6 +534,14 @@ def idf_words(t: Target, step: str) -> List[str]:
     return (["--preview"] if t.preview else []) + ([step, t.chip] if step == "set-target" else [step])
 
 
+def idf_env() -> Dict[str, str]:
+    """The environment idf.py runs in: this one, less an installed lampwork's own folder on PATH (util.child_path), so
+    that idf.py, which starts with #!/usr/bin/env python, runs under ESP-IDF's Python and not uvx's."""
+    env = dict(os.environ)
+    env["PATH"] = child_path(env.get("PATH", ""))
+    return env
+
+
 def _idf_command(exe: str, t: Target, step: str) -> List[str]:
     lead = [exe]
     if os.name == "nt" and exe.lower().endswith(".py"):
@@ -774,7 +782,9 @@ def _build(project: Project, t: Target, installer: bool, clean: bool, app: Path,
     def step(name: str) -> int:
         cmd = _idf_command(exe, t, name)
         log.append("$ " + command_line(["idf.py", *cmd[1:]] if cmd[0] == exe else cmd))
-        code, out, _ = procs.run(cmd, TIMEOUT, cwd=app, merge=True, started=lambda pid: procs.note_group(lock, pid))
+        code, out, _ = procs.run(
+            cmd, TIMEOUT, cwd=app, env=idf_env(), merge=True, started=lambda pid: procs.note_group(lock, pid)
+        )
         log.append(_ANSI.sub("", out))
         return code
 
