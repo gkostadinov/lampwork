@@ -63,7 +63,9 @@ Every tool takes `project`, the game's folder ([below](#which-project-the-tools-
 command's `--json` result as `structuredContent` (each tool has an `outputSchema`), a short text that leads with what
 matters (the first compiler error, the failed expectations), and the same JSON as text for clients that don't read
 `structuredContent`. A failure in the game (a build error, a crash, a failed expectation or check) is a result with
-`isError: true`, so the agent reads it and fixes the game; a malformed request is a protocol error.
+`isError: true`, so the agent reads it and fixes the game. So is a wrong argument (a wrong type, an unknown name, a
+value not in its list), with what the tool takes. Only an unknown tool or a malformed JSON-RPC message is a protocol
+error.
 
 ### The contact sheet
 
@@ -101,12 +103,14 @@ A client starts the server as a program on stdio. There are three ways to have t
 |---|---|---|
 | a clone | `/path/to/lampwork/bin/lampwork mcp` | POSIX shells. On Windows: `py -3 C:/path/to/lampwork/tools/lampwork mcp`. Nothing to install but Python 3.9 or later |
 | an install | `lampwork mcp` | `uv tool install git+https://github.com/gkostadinov/lampwork`, or `pipx install` (or `pip install`) the same URL. Give a client the absolute path `which lampwork` prints |
-| neither | `uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp` | needs uv and git. The first start fetches and builds it (seconds to a minute); later ones start from uv's cache |
+| neither | `uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp` | needs uv and git. The first start fetches and builds it (seconds to a minute). Unpinned, each start looks up `main`'s newest commit, so it needs the network and follows `main` |
 
 The installed package carries the engine's sources, the templates and the docs, so an install or uvx works with no
 clone. A project made by an installed lampwork builds against the sources of whichever lampwork runs it, so it still
-builds after an upgrade, or after uv empties its cache. To pin a version, put a tag or a commit after the URL
-(`git+https://github.com/gkostadinov/lampwork@<tag>`).
+builds after an upgrade, or after uv empties its cache. The uvx line as written follows `main`: at each start uvx
+asks GitHub for the newest commit and builds again when it has changed, so a game builds against whatever engine
+`main` has that day. To stay on one version, put a tag or a commit after the URL
+(`git+https://github.com/gkostadinov/lampwork@<tag>`); no version is tagged yet.
 
 ## Setup for each client
 
@@ -122,8 +126,8 @@ claude mcp add --scope user lampwork -- uvx --from git+https://github.com/gkosta
 ```
 
 `--scope user` adds it to every project; leave it out for the folder you run it in only. `/mcp` in a session lists
-the servers and their state. Claude Code also reads a project's `.mcp.json`, which `lampwork new` writes into each
-new project ([below](#which-project-the-tools-work-on)).
+the servers and their state. Claude Code also reads a project's `.mcp.json`, which `lampwork new` writes into a
+project made from a checkout or by an installed `lampwork` command ([below](#which-project-the-tools-work-on)).
 
 ### Claude Desktop
 
@@ -306,10 +310,12 @@ Every tool takes `project`, the game's folder. Without it, a tool uses the serve
 started the server in. An agent making several games passes `project` each time; `lampwork_new` says which folder to
 pass.
 
-`lampwork new` writes `.mcp.json` into each new project, with the command that started it, so a client that reads a
-project's `.mcp.json` (Claude Code does, and asks before it starts a server it hasn't seen) starts the server in that
-project's folder. The file holds an absolute path, so the project's `.gitignore` keeps it out of git. A project made
-through uvx gets none, since uv may empty the cache that command runs from: set up the client as above instead.
+`lampwork new` writes `.mcp.json` into each project it makes from a checkout, with `python3` and the checkout's
+`tools/lampwork` as the command, and into each one an installed lampwork makes, with the `lampwork` command on `PATH`.
+A client that reads a project's `.mcp.json` then starts the server in that project's folder: Claude Code does, and
+asks before it starts a server it hasn't seen, and GitHub Copilot does once you trust the folder. The file holds an
+absolute path, so the project's `.gitignore` keeps it out of git. A project made through uvx gets none, since uv may
+empty the cache that command runs from: set up the client as above instead.
 
 ## Working on Lampwork itself
 
@@ -347,13 +353,20 @@ cut short, from a run of these calls; the agent's edits between them are its own
    ```
 
    ```text
+   components/lampwork/lampwork_common.h: what it holds:
+       Helpers the engine and its games share: RGB565 colour maths, a small random
+       number generator, value noise and a flat polygon and line rasterizer.
    components/lampwork/lampwork_common.h:247: function lampwork::glow
        // A glowing dot: colour added with a soft falloff over radius r, solid core.
        void glow(uint16_t *fb, float cx, float cy, float r, uint16_t color, float core = 0.35f, bool transposed = false);
+   components/lampwork/lampwork_light.h: what it holds:
+       Light for 3D scenes: a colour in floats, a light model (sky light from
+       ...
    components/lampwork/lampwork_light.h:86: struct lampwork::Light::Glow
-       // Point lights at night (a camp's lanterns, a lit cabin, a vehicle's tail lamps): each lights what is within its
-       // reach as the lamp does, falling off with distance; none by day.
-   (29 matches; --limit shows more)
+           // Point lights at night (a camp's lanterns, a lit cabin, a vehicle's tail lamps): each lights what is within its
+           // reach as the lamp does, falling off with distance; none by day.
+   ...
+   (33 matches; --limit shows more)
    ```
 
 4. **Change the game a step at a time** (the tower on the headland, the beam, the ships), and after each step build:
@@ -414,12 +427,15 @@ Code, MCP: List Servers, then the server, then Show Output.
 **`python3: command not found`, or a Python older than 3.9.** The server is Python 3.9 or later, with nothing beyond
 the standard library. `bin/lampwork` runs `python3`; set `PYTHON` to another interpreter, as
 `"env": {"PYTHON": "/usr/bin/python3.12"}` in the client's block. On Windows, use
-`py -3 C:/path/to/lampwork/tools/lampwork mcp`, or `bin\lampwork.cmd`. uvx brings its own Python when it has to.
+`py -3 C:/path/to/lampwork/tools/lampwork mcp`, or `bin\lampwork.cmd`. uvx brings its own Python when it has to. A
+project's `.mcp.json` starts `python3` itself, not `bin/lampwork`, so `PYTHON` doesn't reach it: put the interpreter
+you want as its `"command"`.
 
 **`uvx: command not found`, or the first start times out.** uvx comes with uv, and fetching from GitHub needs git.
 The first start fetches and builds the package, which can outlast a client's start-up wait (Codex's is 10 s): run
 `uvx --from git+https://github.com/gkostadinov/lampwork lampwork --version` once in a terminal, then start the client.
-uvx keeps what it fetched; add `--refresh` to that line to fetch the latest.
+Each later start looks up `main`'s newest commit on GitHub, so it needs the network too, and builds again only when
+`main` has changed; a tag or commit after the URL keeps it on one version.
 
 **`cmake isn't installed (or not on PATH): install CMake 3.19 or later`.** `lampwork_build` needs CMake, a C++17
 compiler and, for speed, Ninja ([getting-started.md](getting-started.md#what-you-need) has the package names). If a
