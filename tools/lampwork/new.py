@@ -58,7 +58,7 @@ def recorded_checkout(checkout: Path, target: Path) -> str:
     """The checkout as lampwork.json records it: relative to the project (so neither names this machine's folders,
     and the two can move together), or absolute where no relative path leads there (another drive)."""
     try:
-        return Path(os.path.relpath(checkout.resolve(), target)).as_posix()
+        return Path(os.path.relpath(checkout.resolve(), target.resolve())).as_posix()
     except ValueError:
         return checkout.resolve().as_posix()
 

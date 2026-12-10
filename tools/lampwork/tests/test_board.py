@@ -149,9 +149,12 @@ class App(Case):
                 else:
                     self.assertIsNone(table)
                 self.assertIn(f'if(NOT IDF_TARGET STREQUAL "{chip}")', made["CMakeLists.txt"])
-                # it names no folder of this machine's: every path is relative
+                # every path in it is relative (none starts at a root or a drive), so the app can move with the game
                 for name, text in made.items():
-                    self.assertNotIn(str(CHECKOUT.resolve()), text, name)
+                    for quoted in re.findall(r'"([^"\n]*/[^"\n]*)"', text):
+                        if quoted.startswith("${") or "://" in quoted:
+                            continue
+                        self.assertFalse(quoted.startswith("/") or re.match(r"^[A-Za-z]:", quoted), (name, quoted))
                     self.assertNotIn(str(self.base), text, name)
                     lines = [line for line in text.splitlines() if "../" not in line]  # (a path is as long as it is)
                     self.assertTrue(all(len(line) <= board.WIDTH for line in lines), name)

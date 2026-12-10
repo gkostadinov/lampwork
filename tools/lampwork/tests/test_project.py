@@ -282,6 +282,23 @@ class New(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_a_checkout_recorded_through_a_symlinked_folder_still_leads_there(self):
+        # (as for a project made under macOS's /tmp, which is a symlink: the path is worked out from where the
+        # folders really are, else "../" climbs out of the symlink's real parent)
+        real = self.base / "real" / "deep"
+        real.mkdir(parents=True)
+        link = self.base / "link"
+        link.symlink_to(real, target_is_directory=True)
+        root = link / "marble"
+        root.mkdir()
+        recorded = new.recorded_checkout(CHECKOUT, root)
+        self.assertEqual((root / recorded).resolve(), CHECKOUT.resolve())
+        write_project(root, lampwork_dir=recorded)
+        with mock.patch.dict(os.environ):
+            os.environ.pop("LAMPWORK_DIR", None)
+            self.assertEqual(project.load(root).lampwork_dir, CHECKOUT.resolve())
+
 
 if __name__ == "__main__":
     unittest.main()

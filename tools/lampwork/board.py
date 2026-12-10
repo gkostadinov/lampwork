@@ -175,9 +175,10 @@ def nvs_namespace(game_id: str) -> str:
 
 
 def _rel(path: Path, start: Path) -> str:
-    """path from start (forward slashes), or absolute where no relative path leads there (another drive)."""
+    """path from start (forward slashes), or absolute where no relative path leads there (another drive). Both are
+    resolved first, so a symlinked folder on the way (macOS's /tmp) can't send the path somewhere else."""
     try:
-        return Path(os.path.relpath(str(path), str(start))).as_posix()
+        return Path(os.path.relpath(str(path.resolve()), str(start.resolve()))).as_posix()
     except ValueError:
         return path.as_posix()
 
