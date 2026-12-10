@@ -8,8 +8,8 @@ rolled or stuck buggy back on its wheels. Each flag adds time; when the clock ru
 
 ## Build and play
 
-You need CMake 3.19 or later, a C++17 compiler, Python 3.9 or later and, for the window, SDL2. `lampwork` is
-`bin/lampwork` in your Lampwork checkout (put that folder on PATH), or `python3 <checkout>/tools/lampwork`.
+You need CMake 3.19 or later, a C++17 compiler, Python 3.9 or later and, for the window, SDL2. `lampwork` is the
+lampwork command: `bin/lampwork` in a Lampwork checkout (put that folder on PATH), or the installed command.
 
 ```sh
 lampwork build       # build/desktop/
@@ -19,5 +19,6 @@ lampwork play        # opens a window
 lampwork check       # determinism, allocations, the HUD's limits and more
 ```
 
-`lampwork.json` names the game's sources and the Lampwork checkout it builds against (`lampwork_dir`, relative to
-this folder); the `LAMPWORK_DIR` environment variable overrides it.
+`lampwork.json` names the game's sources and, when a Lampwork checkout made the project, that checkout (`lampwork_dir`,
+relative to this folder); without one, the game builds against the sources of whichever lampwork runs it. The
+`LAMPWORK_DIR` environment variable overrides both.

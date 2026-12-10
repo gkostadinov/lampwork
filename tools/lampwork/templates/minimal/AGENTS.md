@@ -3,11 +3,13 @@
 A game made with the Lampwork 3D Engine: C++17, a 240 x 240 RGB565 frame drawn in software, made to run on an ESP32
 board (33 ms a frame there). The game is `game/template_id.cpp` (class `TemplateGame`), started from the `minimal`
 template (a boat gathering lanterns on a lake): change it, and its README.md, into your game. `lampwork.json` lists its
-sources and the Lampwork checkout it builds against (`lampwork_dir`, relative to this folder).
+sources and, when a Lampwork checkout made the project, that checkout (`lampwork_dir`, relative to this folder); without
+one, the game builds against the sources of whichever lampwork runs it.
 
 ## The loop
 
-`lampwork` is `bin/lampwork` in that checkout (put the folder on PATH), or `python3 <checkout>/tools/lampwork`.
+`lampwork` is the lampwork command: `bin/lampwork` in a Lampwork checkout (put the folder on PATH), the installed
+command, or `uvx --from git+https://github.com/gkostadinov/lampwork lampwork`, which needs no install.
 
 ```sh
 lampwork build              # compile; errors come back as file:line: message, with hints
@@ -17,21 +19,19 @@ lampwork check              # the checks a finished game passes; --full adds the
 lampwork docs --query Hud   # the engine's API as it is: declarations and their comments
 ```
 
-Add `--json` to any command but `mcp` for its result as JSON (`lampwork docs --page cli` lists every option). For each
-feature, write a scenario in `scenarios/` whose `"expect"` entries say what must happen
+Every command takes `--json` (`mcp` only with `--setup`) for its result as JSON (`lampwork docs --page cli` lists every
+option). For each feature, write a scenario in `scenarios/` whose `"expect"` entries say what must happen
 (`lampwork docs --page scenarios`), run it, and look at its sheet. A game is done when `lampwork check --full` passes.
 
 `inspect()` is the game's readout of what the HUD doesn't show (`x=12.5 speed=4.1 mode=climb`): keep it up to date
 with what you are working on. Each capture's is printed under its picture on the sheet and kept in report.json, and
 expectations test it: `{"at": "4s", "inspect": "speed", "op": ">", "value": 3}`.
 
-With an MCP client, this folder's `.mcp.json` starts `lampwork mcp`, which offers the same commands as tools:
-`lampwork_build`, `lampwork_run` (it returns the contact sheet as an image), `lampwork_check` and `lampwork_docs`.
-`.mcp.json` holds this machine's path to the checkout, so it isn't committed (`.gitignore`); elsewhere write one:
-
-```json
-{"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}
-```
+With an MCP client, `lampwork mcp` offers the same commands as tools: `lampwork_build`, `lampwork_run` (it returns the
+contact sheet as an image), `lampwork_check` and `lampwork_docs`. A project made from a checkout, or by an installed
+lampwork command that lasts, has a `.mcp.json` that starts it in this folder; it holds this machine's path, so it isn't
+committed (`.gitignore`). Without one (a project made through uvx, or this folder on another machine),
+`lampwork mcp --setup` prints each client's setup.
 
 ## What to change first
 

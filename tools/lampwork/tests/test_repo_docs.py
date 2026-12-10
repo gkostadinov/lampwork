@@ -132,6 +132,32 @@ class Links(unittest.TestCase):
         self.assertEqual([p.name for p in media if p.resolve() not in shown], [])
 
 
+class SameLoop(unittest.TestCase):
+    """docs/agents.md, the Agent Skill and the templates' AGENTS.md (copied into every new project) tell the loop in
+    the same words (AGENTS.md, "Docs"), and a template's pages hold for a project made from a checkout and for one made
+    by an installed lampwork or uvx, which records no checkout and may have no .mcp.json."""
+
+    JSON = "Every command takes `--json` (`mcp` only with `--setup`)"
+    STALE = ("but `mcp`", "in that checkout", "python3 <checkout>", "this folder's `.mcp.json` starts")
+
+    def flat(self, path: Path) -> str:
+        return " ".join(path.read_text(encoding="utf-8").split())
+
+    def test_the_same_words(self):
+        for page in (CHECKOUT / "docs" / "agents.md", CHECKOUT / "skills" / "lampwork" / "SKILL.md"):
+            self.assertIn(self.JSON, self.flat(page), page.name)
+        found = sorted((CHECKOUT / "tools" / "lampwork" / "templates").glob("*/AGENTS.md"))
+        self.assertEqual(len(found), 4)
+        for page in found:
+            text = self.flat(page)
+            where = page.relative_to(CHECKOUT).as_posix()
+            self.assertIn(self.JSON, text, where)
+            self.assertIn("`lampwork mcp --setup`", text, where)
+            for page_text in (text, self.flat(page.with_name("README.md"))):
+                self.assertIn("when a Lampwork checkout made the project", page_text, where)
+                self.assertEqual([s for s in self.STALE if s in page_text], [], where)
+
+
 class Formats(unittest.TestCase):
     def test_llms_txt(self):
         """llmstxt.org: a title, a quoted summary, then sections of links."""
