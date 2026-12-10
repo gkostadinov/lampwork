@@ -29,9 +29,6 @@ Measured on one ESP-Mosaico (an ESP32-S31 at 320 MHz), built with ESP-IDF 6.2 fo
 - **[Ridgeback](https://github.com/gkostadinov/ridgeback)** 0.4.0, the open-world off-road game the engine grew up
   in, plays at 26 to 29 frames a second on the same board. Its frames take 22 to 38 ms to draw.
 
-Other 3D renderers and game engines exist for the ESP32. As of December 2026 we found no other open-source ESP32
-engine that combines 3D terrain, sky and weather, vehicle physics and sound.
-
 <p align="center">
 <img src="docs/media/drive.gif" width="480" alt="The drive template: a dark red buggy drives away from the camera over brown and green hills towards a chequered flag under a tall beam of light, raising dust; a Time meter, the score and the line Next flag 42 m count down as it goes">
 </p>
