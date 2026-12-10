@@ -139,6 +139,8 @@ class CommandLine(unittest.TestCase):
             self.assertEqual((os.listdir(home), os.listdir(here)), ([], []))
         self.assertIn("lampwork's MCP server starts with: ", out)
         self.assertIn("nothing has changed a client's settings", out)
+        self.assertIn("docs/mcp.md", out)  # (a page that exists: docs/mcp.md is the guide it points to)
+        self.assertTrue((CHECKOUT / "docs" / "mcp.md").is_file())
         for name in ("Claude Code", "Claude Desktop", "Cursor", "VS Code", "Codex CLI", "Gemini CLI", "Zed"):
             self.assertIn(f"\n{name}", out)
         result = json.loads(jout)

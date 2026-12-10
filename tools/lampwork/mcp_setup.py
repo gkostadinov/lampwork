@@ -255,4 +255,5 @@ def format_result(r: Dict[str, Any]) -> str:
             out += ["  or open:", f"    {c['link']}"]
         for note in c["notes"]:
             out += textwrap.wrap(note, 100, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False)
+    out += ["", "More, with an example session and troubleshooting: docs/mcp.md (lampwork docs --page mcp)."]
     return "\n".join(out)

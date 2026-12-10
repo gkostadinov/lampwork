@@ -6,8 +6,10 @@ Python 3.9 or later and its standard library only, and need nothing from the net
 or later and a C++17 compiler (Ninja is used when installed); `lampwork play` needs SDL2. Building it for a board needs
 ESP-IDF (6.2 or later for the ESP-Mosaico), which fetches the board's parts on the first build.
 
-This page is the reference. For the loop a coding agent works in, read [docs/agents.md](../../docs/agents.md); the
-same loop, short, is an Agent Skill in [skills/lampwork](../../skills/lampwork/SKILL.md).
+This page is the reference. To start, read [docs/getting-started.md](../../docs/getting-started.md); for the loop a
+coding agent works in, [docs/agents.md](../../docs/agents.md) (the same loop, short, is an Agent Skill in
+[skills/lampwork](../../skills/lampwork/SKILL.md)); to set the MCP server up in a client,
+[docs/mcp.md](../../docs/mcp.md).
 
 ## The command line
 
@@ -32,9 +34,9 @@ lampwork <command> [options]                  # installed as a package (below)
 
 Every command takes `--project DIR` (default: the current folder, or the nearest one above it with a `lampwork.json`),
 and `--json`, which prints the result as one JSON document (`mcp` only with `--setup`: serving, its output is the
-protocol's): that JSON is the contract the MCP server, CI and the docs build on. Exit status: 0 ok; 1 the command ran and failed (a
-build error, a crash, a failed expectation or check); 2 the command was asked for wrongly. `lampwork docs --page cli`
-has every option, `--page scenarios` the scenario format and `--page checks` the checks.
+protocol's): that JSON is the contract the MCP server, CI and the docs build on. Exit status: 0 ok; 1 the command ran
+and failed (a build error, a crash, a failed expectation or check); 2 the command was asked for wrongly.
+`lampwork docs --page cli` has every option, `--page scenarios` the scenario format and `--page checks` the checks.
 
 `lampwork build --board` makes the game an ESP-IDF app in `build/board/<target>/` (`esp32s31`, the ESP-Mosaico, by
 default; `esp32p4` headless; `esp32s3`, the ESP32-S3-BOX-3, whose glue has never been compiled), and builds it when
@@ -82,12 +84,12 @@ ESP32-S31 board (the ESP-Mosaico). It is a rough guide, not a measurement: on a 
 9 ms off, and it puts Ridgeback's slowest views (38 ms on the board) at 25 to 30 ms, so a frame under the budget here
 can still be over it on a chip. To measure, run a game on a chip: `examples/esp32/bench` times its scenes there.
 
-A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands
-as `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the
-project's `.gitignore`) holds the checkout's absolute path. A project made by an installed lampwork records no checkout
-at all: it builds against the sources of whichever lampwork runs it. Two builds of a project never share a build folder: the
-second waits for the first (`build/<kind>.lock` names who holds it), and a build, run or check stopped by a signal
-or a timeout stops the programs it started (each runs in a process group of its own).
+A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands as
+`lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the project's
+`.gitignore`) holds the checkout's absolute path. A project made by an installed lampwork records no checkout at all: it
+builds against the sources of whichever lampwork runs it. Two builds of a project never share a build folder: the second
+waits for the first (`build/<kind>.lock` names who holds it), and a build, run or check stopped by a signal or a timeout
+stops the programs it started (each runs in a process group of its own).
 
 ## Installing it without a clone
 
@@ -112,8 +114,9 @@ made through uvx gets none, and `lampwork new` says so.
 
 `python3 tools/lampwork mcp` speaks the Model Context Protocol on stdin and stdout. `lampwork mcp --setup [CLIENT]`
 prints what each MCP client needs to start it, with this lampwork's command filled in (`--uvx`: the line that needs no
-clone), as a command to run or a block to paste; it never changes a client's settings. A generic MCP client's
-configuration (the path is your Lampwork checkout's):
+clone), as a command to run or a block to paste; it never changes a client's settings.
+[docs/mcp.md](../../docs/mcp.md) has each client's setup, an example session and troubleshooting. A generic MCP
+client's configuration (the path is your Lampwork checkout's):
 
 ```json
 {
@@ -155,7 +158,7 @@ JSON-RPC error.
 
 There is a prompt, `new_game` (arguments `idea` and an optional `name`), that walks an agent through the loop, and the
 docs as resources: `lampwork://docs/<page>` for each page and `lampwork://headers/<file>` for each public header.
-`lampwork docs --page mcp` lists the tools' arguments.
+`lampwork docs --page mcp-tools` lists every argument of each tool, from the code.
 
 ### Protocol
 

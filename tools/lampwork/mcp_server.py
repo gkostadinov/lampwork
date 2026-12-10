@@ -477,11 +477,15 @@ def _arguments(tool: Tool) -> List[str]:
 
 
 def docs_page() -> str:
-    """The mcp docs page (lampwork docs --page mcp): starting the server, its tools, prompt and resources."""
+    """The mcp-tools docs page (lampwork docs --page mcp-tools): starting the server, and its tools with every
+    argument, prompt and resources, from the code. docs/mcp.md (the mcp page) is the guide to setting it up."""
     words = cli_words("mcp")
     config = {"mcpServers": {"lampwork": {"command": words[0], "args": words[1:]}}}
     out = [
-        "# The MCP server",
+        "# The MCP server's tools, prompt and resources",
+        "",
+        "This page is made from the server's code. The mcp page (`lampwork docs --page mcp`, docs/mcp.md) says how to "
+        "set the server up in each MCP client, with an example session and troubleshooting.",
         "",
         "`lampwork mcp` serves the commands as MCP tools on stdio, for MCP clients (coding agents and their hosts). "
         "Each tool calls the same code as its command and returns the same JSON (as structuredContent), a short "

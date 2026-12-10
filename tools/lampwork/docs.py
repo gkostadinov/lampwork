@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""lampwork docs: the checkout's pages (README.md, AGENTS.md, docs/*.md, and the tools' own pages on scenarios, checks,
-this command line and its MCP server), and a search over the public headers that answers with declarations and the
+"""lampwork docs: the checkout's pages (README.md, AGENTS.md, docs/*.md with docs/README.md as index, and the tools' own
+pages on scenarios, checks, this command line and its MCP server's tools), and a search over the public headers that answers with declarations and the
 comments above them, so an agent reads the engine as it is rather than from memory.
 
 A search result: {kind, symbol, signature, file, line, snippet}. kind is struct, class, enum, enumerator, function,
@@ -455,19 +455,21 @@ def _builtin_pages() -> Dict[str, Tuple[str, str]]:
             + rows
             + "\n",
         ),
-        "mcp": ("The MCP server", mcp_server.docs_page()),
+        "mcp-tools": ("The MCP server's tools, prompt and resources", mcp_server.docs_page()),
     }
 
 
 def pages(checkout: Path) -> Dict[str, Dict[str, Any]]:
-    """The pages there are: name: {file, title, text}."""
+    """The pages there are: name: {file, title, text}. A page is named by its file's stem, but docs/README.md, the docs'
+    index, is "index" (README is the checkout's own)."""
     found: Dict[str, Dict[str, Any]] = {}
     files = [checkout / "README.md", checkout / "AGENTS.md", *sorted((checkout / "docs").glob("*.md"))]
     for f in files:
         if f.is_file():
             text = f.read_text(encoding="utf-8", errors="replace")
             m = re.search(r"^#\s+(.+)$", text, re.M)
-            found[f.stem] = {
+            name = "index" if f.parent != checkout and f.stem == "README" else f.stem
+            found[name] = {
                 "file": f.relative_to(checkout).as_posix(),
                 "title": m.group(1).strip() if m else f.stem,
                 "text": text,

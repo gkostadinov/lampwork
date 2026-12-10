@@ -249,7 +249,7 @@ class Modern(Session):
     def test_resources(self):
         r = self.answer(request(1, "resources/list"))["result"]
         uris = [x["uri"] for x in r["resources"]]
-        for uri in ("lampwork://docs/scenarios", "lampwork://docs/mcp", "lampwork://headers/lampwork.h"):
+        for uri in ("lampwork://docs/scenarios", "lampwork://docs/mcp-tools", "lampwork://headers/lampwork.h"):
             self.assertIn(uri, uris)
         self.assertIn("ttlMs", r)
         r = self.answer(request(2, "resources/read", {"uri": "lampwork://headers/lampwork.h"}))["result"]

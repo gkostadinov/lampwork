@@ -162,7 +162,7 @@ class FakeCheckout(unittest.TestCase):
         r = docs.docs(self.root)
         names = [p["name"] for p in r["pages"]]
         self.assertIn("README", names)
-        for builtin in ("cli", "scenarios", "checks", "mcp"):
+        for builtin in ("cli", "scenarios", "checks", "mcp-tools"):
             self.assertIn(builtin, names)
         self.assertEqual(r["headers"], ["components/lampwork/lampwork_demo.h"])
 
@@ -177,6 +177,13 @@ class FakeCheckout(unittest.TestCase):
         self.assertEqual(r["results"][0]["file"], "docs/guide.md")
         r = docs.docs(self.root, page="guide", query="lamp")
         self.assertTrue(all(x["file"] == "docs/guide.md" for x in r["results"]))
+
+    def test_the_docs_index_is_not_the_readme(self):
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "README.md").write_text("# The docs\n\n- [guide](guide.md)\n", encoding="utf-8")
+        all_pages = docs.pages(self.root)
+        self.assertEqual(all_pages["index"]["file"], "docs/README.md")
+        self.assertEqual(all_pages["README"]["file"], "README.md")
 
     def test_unknown_page(self):
         with self.assertRaises(UsageError) as e:
