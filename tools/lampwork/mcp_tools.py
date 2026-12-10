@@ -203,6 +203,7 @@ def summary_new(r: Result, shown: Optional[str]) -> str:
             "Files: " + ", ".join(r["files"]) + ".",
             f"Next: read game/{r['id']}.cpp and AGENTS.md there, then call lampwork_build, lampwork_run and "
             f'lampwork_check with project "{r["dir"]}".',
+            *([r["note"][:1].upper() + r["note"][1:] + "."] if r.get("note") else []),
         ]
     )
 

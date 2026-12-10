@@ -32,6 +32,9 @@ CLI = Path(__file__).resolve().parent
 CHECKOUT = sources_of(CLI)
 # Whether this lampwork was installed as a package (pip, pipx, uv tool or uvx), not run from a checkout.
 INSTALLED = CHECKOUT != CLI.parents[1]
+# The repository on GitHub, and the uvx line that runs its lampwork with no clone (and no install).
+REPOSITORY = "https://github.com/gkostadinov/lampwork"
+UVX = ["uvx", "--from", f"git+{REPOSITORY}", "lampwork"]
 
 
 class UsageError(Exception):
@@ -62,10 +65,10 @@ def command_line(words: Iterable[str]) -> str:
 
 
 def cli_words(*args: str) -> list:
-    """The words that run this command line again: python3 <checkout>/tools/lampwork <args>, or for an installed
-    lampwork, this Python with -m lampwork."""
+    """The words that run this command line again: python3 <checkout>/tools/lampwork <args>; for an installed
+    lampwork, this Python with -m lampwork; for one uvx runs from uv's cache, which can be emptied, the uvx line."""
     if INSTALLED:  # (looked up when called, so a test can change it)
-        return [sys.executable, "-m", "lampwork", *args]
+        return [*UVX, *args] if from_cache() else [sys.executable, "-m", "lampwork", *args]
     exe = "python3" if os.name != "nt" else "python"
     return [exe, str(CLI), *args]
 
@@ -76,6 +79,12 @@ def in_cache(command: Path) -> bool:
     each environment it makes too, a uv tool install's among them, so the environment's own mark doesn't count.)"""
     env = command.resolve().parent.parent
     return any((d / "CACHEDIR.TAG").is_file() for d in env.parents)
+
+
+def from_cache() -> bool:
+    """Whether this lampwork runs from a cache (uvx's environment in uv's cache): see in_cache."""
+    own = own_bin()
+    return own is not None and in_cache(own / exe_name("lampwork"))
 
 
 def installed_command() -> Optional[str]:

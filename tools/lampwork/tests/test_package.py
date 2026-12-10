@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, List
 from unittest import mock
 
-from lampwork import VERSION, board, mcp_setup, new, project, util
+from lampwork import VERSION, board, mcp_setup, mcp_tools, new, project, util
 from lampwork.util import CHECKOUT
 
 PYPROJECT = CHECKOUT / "pyproject.toml"
@@ -142,8 +142,25 @@ class Sources(unittest.TestCase):
 
     def test_an_installed_lampworks_commands(self):
         with mock.patch.object(util, "INSTALLED", True):
-            self.assertEqual(util.cli_words("build"), [sys.executable, "-m", "lampwork", "build"])
+            with mock.patch.object(util, "from_cache", return_value=False):
+                self.assertEqual(util.cli_words("build"), [sys.executable, "-m", "lampwork", "build"])
+            with mock.patch.object(util, "from_cache", return_value=True):  # (uvx: its Python can be emptied away)
+                self.assertEqual(util.cli_words("build"), [*util.UVX, "build"])
         self.assertEqual(util.cli_words("build")[1:], [str(util.CLI), "build"])
+
+    def test_run_from_uvs_cache(self):
+        cache = self.base / "cache" / "uv"
+        env = cache / "archive-v0" / "abc"
+        (env / ("Scripts" if os.name == "nt" else "bin")).mkdir(parents=True)
+        (cache / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n", encoding="utf-8")
+        python = mock.patch.multiple(sys, prefix=str(env), base_prefix=str(self.base / "python"))
+        with python, mock.patch.object(util, "INSTALLED", True):
+            self.assertTrue(util.from_cache())
+        tool = self.base / "share" / "uv" / "tools" / "lampwork"
+        with mock.patch.multiple(sys, prefix=str(tool), base_prefix=str(self.base / "python")):
+            with mock.patch.object(util, "INSTALLED", True):
+                self.assertFalse(util.from_cache())
+        self.assertFalse(util.from_cache())  # (a checkout)
 
 
 class ChildPath(unittest.TestCase):
@@ -191,7 +208,8 @@ class InstalledNew(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_run_by_uvx(self):
-        with mock.patch.object(util, "INSTALLED", True), mock.patch("shutil.which", return_value=None):
+        uvx = mock.patch.object(util, "from_cache", return_value=True)
+        with uvx, mock.patch.object(util, "INSTALLED", True), mock.patch("shutil.which", return_value=None):
             r = new.new(str(self.base / "hill"), installed=True)
             typed = new.typed_next(r, installed=True)
         root = Path(r["dir"])
@@ -203,7 +221,9 @@ class InstalledNew(unittest.TestCase):
         self.assertIn("lampwork mcp --setup", r["note"])
         self.assertIn(r["note"], new.format_result(r))
         self.assertIsNone(typed)
-        self.assertEqual(r["next"][0].split()[1:3], ["-m", "lampwork"])
+        # the next steps start it again through uvx, not from the folder in uv's cache that can be emptied
+        self.assertEqual(r["next"][0], util.command_line([*util.UVX, "build", "--project", r["dir"]]))
+        self.assertIn("No .mcp.json: this lampwork runs from uv's cache", mcp_tools.summary_new(r, None))
         # it builds against the sources of whichever lampwork runs it (here this checkout), with no warning
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("LAMPWORK_DIR", None)

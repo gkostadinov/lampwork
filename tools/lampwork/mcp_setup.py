@@ -21,11 +21,9 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 from . import util
-from .util import UsageError, command_line
+from .util import UVX, UsageError, command_line
 
 NAME = "lampwork"
-REPOSITORY = "https://github.com/gkostadinov/lampwork"
-UVX = ["uvx", "--from", f"git+{REPOSITORY}", "lampwork"]
 
 
 @dataclass
