@@ -32,9 +32,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO, Dict, List, Optional, Tuple
 
-from . import VERSION, mcp_prompts, mcp_resources, mcp_tools, procs, schema_check
+from . import VERSION, mcp_prompts, mcp_resources, mcp_tools, new, procs, schema_check
 from .mcp_tools import Place, Tool
-from .util import cli_words
+from .util import UVX
 
 MODERN = ("2026-07-28",)
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -479,7 +479,7 @@ def _arguments(tool: Tool) -> List[str]:
 def docs_page() -> str:
     """The mcp-tools docs page (lampwork docs --page mcp-tools): starting the server, and its tools with every
     argument, prompt and resources, from the code. docs/mcp.md (the mcp page) is the guide to setting it up."""
-    words = cli_words("mcp")
+    words = new.mcp_server_command() or [*UVX, "mcp"]  # (through uvx, which writes none: its line, for a client)
     config = {"mcpServers": {"lampwork": {"command": words[0], "args": words[1:]}}}
     out = [
         "# The MCP server's tools, prompt and resources",
@@ -490,7 +490,8 @@ def docs_page() -> str:
         "`lampwork mcp` serves the commands as MCP tools on stdio, for MCP clients (coding agents and their hosts). "
         "Each tool calls the same code as its command and returns the same JSON (as structuredContent), a short "
         "summary that leads with what matters, and for lampwork_run and lampwork_check the contact sheet as an "
-        "image. `lampwork new` writes a `.mcp.json` like this into each project:",
+        "image. `lampwork new` writes a `.mcp.json` like this into each project it makes, except through uvx (whose "
+        "folder in uv's cache can be emptied: `lampwork mcp --setup` prints a client's setup instead):",
         "",
         "```json",
         json.dumps(config, indent=2),

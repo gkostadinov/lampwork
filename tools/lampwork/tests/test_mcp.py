@@ -367,6 +367,7 @@ class Wire(Session):
         for tool in mcp_tools.TOOLS:
             self.assertIn(f"### {tool.name}", page)
         self.assertIn('"mcpServers"', page)
+        self.assertIn("except through uvx", page)  # (a project made through uvx gets no .mcp.json)
 
 
 def stored_png(width, height, rows, filters=None):
