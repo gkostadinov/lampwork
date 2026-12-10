@@ -183,6 +183,18 @@ class New(unittest.TestCase):
         self.assertNotIn("boat on a lake at dusk", (root / "README.md").read_text(encoding="utf-8"))
         self.assertIn("(write this)", (root / "README.md").read_text(encoding="utf-8"))
 
+    def test_next_steps_as_typed_with_bin_on_path(self):
+        r = new.new(str(self.base / "Lantern Lake"), name="Lantern Lake")
+        whole = new.format_result(r)
+        with mock.patch("shutil.which", return_value=None):
+            self.assertIn("\nnext:\n  " + r["next"][0], new.format_result(r))
+        with mock.patch("shutil.which", return_value=str(CHECKOUT / "bin" / "lampwork")):
+            typed = new.format_result(r)
+        self.assertTrue(typed.endswith("\n  lampwork build\n  lampwork run smoke\n  lampwork check"), typed)
+        self.assertIn("\nnext:\n  cd ", typed)
+        self.assertEqual(typed.split("\nnext:")[0], whole.split("\nnext:")[0])
+        self.assertIn(" build --project ", r["next"][0])  # (the JSON keeps whole command lines)
+
     def test_refusals(self):
         full = self.base / "full"
         full.mkdir()

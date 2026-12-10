@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -151,10 +152,24 @@ def new(
     }
 
 
+def typed_next(r: Dict[str, Any]) -> Optional[List[str]]:
+    """The next steps as a person types them when the lampwork on PATH is this checkout's bin/lampwork: cd into the
+    project, then lampwork build, run and check. None when it isn't (r["next"], whole command lines, then)."""
+    found = shutil.which("lampwork")
+    ours = {(CHECKOUT / "bin" / name).resolve() for name in ("lampwork", "lampwork.cmd")}
+    if not found or Path(found).resolve() not in ours:
+        return None
+    try:
+        where = os.path.relpath(r["dir"])
+    except ValueError:  # (another drive)
+        where = r["dir"]
+    return [command_line(["cd", where]), "lampwork build", "lampwork run smoke", "lampwork check"]
+
+
 def format_result(r: Dict[str, Any]) -> str:
     """new's result for people."""
     lines = [f"made {r['title']} ({r['id']}, class {r['class']}) in {r['dir']} from the {r['template']} template:"]
     lines += [f"  {f}" for f in r["files"]]
     lines.append("next:")
-    lines += [f"  {c}" for c in r["next"]]
+    lines += [f"  {c}" for c in typed_next(r) or r["next"]]
     return "\n".join(lines)
