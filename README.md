@@ -82,8 +82,8 @@ afford.
 
 **[Ridgeback](https://github.com/gkostadinov/ridgeback)** is a 3D open-world off-road game for the ESP-Mosaico board
 (ESP32-S31): a 4x4 expedition through generated lands, with weather and night, a winch and a garage, on the board's
-480 x 480 AMOLED screen. Lampwork grew up in it ([history](#history)). Ridgeback 0.4.0 plays at 26 to 29 frames a
-second on the board, its frames taking 22 to 38 ms to draw (22 to 24 ms in most places).
+480 x 480 AMOLED screen. Lampwork grew up in it ([history](#history)). On the board, a build on the way to Ridgeback
+0.4.0 played at 24 to 30 frames a second (29 to 30 in most places), its frames taking 22 to 38 ms to draw.
 
 <sub>Two of Ridgeback's own frames, drawn on a desktop by its showcase tool (<code>tools/showcase</code>), by the
 same authors and under the same licence. Ridgeback 0.4.x builds the engine from its own bundled copy, which Lampwork

@@ -99,7 +99,7 @@ end), for tests.
 - What that bought, measured on one ESP-Mosaico (ESP32-S31 at 320 MHz, December 2026): the `drive` example
   `render()` p50 23.9 ms, `hello` 17.2 ms, `model` 14.8 ms; the default HUD 0.18 ms. The `drive` example played at
   29.7 to 29.9 frames a second, the game task using 56% of a core. Ridgeback, the off-road game the engine grew up
-  in, takes 22 to 38 ms a frame there and plays at 26 to 29 frames a second.
+  in, takes 22 to 38 ms a frame there and plays at 24 to 30 frames a second.
 - A warm board slows down: the runtime caps the frame rate at 20 from 70 C and at 15 from 73 C (Kconfig), and steps
   back 4 C under each mark.
 - On the board code runs from flash and PSRAM through a 16 KB instruction cache, and the frame is drawn in PSRAM:

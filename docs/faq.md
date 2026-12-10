@@ -32,7 +32,7 @@ each). The ESP-Mosaico's runtime doubles it for the board's 480 x 480 panel. A g
 ### How fast is it?
 
 Measured on one ESP-Mosaico (an ESP32-S31 at 320 MHz, ESP-IDF 6.2, December 2026): the `drive` example played at 29.7
-to 29.9 frames a second against a cap of 30, and Ridgeback, a full game built on the engine, at 26 to 29. Sending the
+to 29.9 frames a second against a cap of 30, and Ridgeback, a full game built on the engine, at 24 to 30. Sending the
 frame to the panel (about 30 ms) is the limit there, not the CPU. `lampwork run` prints a board estimate for each run
 on a desktop: a rough guide fitted to a few scenes, about 9 ms off on others, never a measurement.
 

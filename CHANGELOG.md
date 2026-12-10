@@ -50,7 +50,7 @@ the first version: the engine taken out of [Ridgeback](https://github.com/gkosta
 ### Measured
 
 On one ESP-Mosaico (ESP32-S31 at 320 MHz, ESP-IDF 6.2, December 2026): the `drive` example played at 29.7 to 29.9
-frames a second against a cap of 30, and Ridgeback 0.4.0, built on the engine, at 26 to 29. Nothing merged after
+frames a second against a cap of 30, and Ridgeback, built on the engine, at 24 to 30 (29 to 30 in most places). Nothing merged after
 2026-12-08 has run on a chip yet.
 
 [Unreleased]: https://github.com/gkostadinov/lampwork/commits/main
