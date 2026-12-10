@@ -369,7 +369,8 @@ def summary_check(r: Result, shown: Optional[str]) -> str:
 def summary_docs(r: Result, shown: Optional[str]) -> str:
     if "pages" in r:
         lines = ["Pages (lampwork_docs page: NAME, or the resource lampwork://docs/NAME):"]
-        lines += [f"  {p['name']:<12} {p['title']} ({p['file']}, {p['lines']} lines)" for p in r["pages"]]
+        pad = max((len(p["name"]) for p in r["pages"]), default=0) + 1
+        lines += [f"  {p['name']:<{pad}} {p['title']} ({p['file']}, {p['lines']} lines)" for p in r["pages"]]
         lines.append(
             "Headers (searched by lampwork_docs query: WORDS; read with page: NAME, or lampwork://headers/NAME):"
         )

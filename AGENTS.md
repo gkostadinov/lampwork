@@ -1,4 +1,4 @@
-# Notes for coding agents
+# Notes for coding agents working on Lampwork itself
 
 This repository is the Lampwork 3D Engine: a C++17 engine for 3D games on the ESP32 (`components/lampwork`), its
 ESP32 runtime and board glue, and the desktop tools that make, build, run and check games. These notes are for work

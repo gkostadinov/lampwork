@@ -165,6 +165,11 @@ class FakeCheckout(unittest.TestCase):
         for builtin in ("cli", "scenarios", "checks", "mcp-tools"):
             self.assertIn(builtin, names)
         self.assertEqual(r["headers"], ["components/lampwork/lampwork_demo.h"])
+        # each title starts in the same column, however long a page's name ("getting-started", say)
+        r["pages"].append({"name": "getting-started", "title": "Getting started", "file": "docs/getting-started.md"})
+        listed = docs.format_result(r).split("\n")[1 : len(r["pages"]) + 1]
+        starts = {len(line) - len(line.split(None, 1)[1]) for line in listed}
+        self.assertEqual(len(starts), 1, listed)
 
     def test_pages_from_docs(self):
         (self.root / "docs").mkdir()

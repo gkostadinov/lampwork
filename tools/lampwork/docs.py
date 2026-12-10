@@ -700,7 +700,8 @@ def format_result(r: Dict[str, Any]) -> str:
         return "\n".join(out)
     if "text" in r:
         return r["text"].rstrip()
-    lines = ["pages:"] + [f"  {p['name']:<12} {p['title']} ({p['file']})" for p in r["pages"]]
+    pad = max((len(p["name"]) for p in r["pages"]), default=0) + 1
+    lines = ["pages:"] + [f"  {p['name']:<{pad}} {p['title']} ({p['file']})" for p in r["pages"]]
     lines.append("headers (searched by --query, read with --page NAME):")
     lines += [f"  {Path(h).name}: {r.get('about', {}).get(h, '')}".rstrip(": ") for h in r["headers"]]
     lines.append(r["hint"])
