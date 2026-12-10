@@ -26,7 +26,7 @@ a frame every 2 s. CTest plays each one, and the checks (`tests`) run the exampl
 cmake -S . -B build -G Ninja && cmake --build build
 build/examples/drive_play                                                    # a window
 build/examples/drive_run examples/drive/bench.script --out build/runs/drive  # headless: build/runs/drive/
-ctest --test-dir build                                                       # the checks
+(cd build && ctest)                                                          # the checks
 ```
 
 ## On an ESP32

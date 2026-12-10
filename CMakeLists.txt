@@ -1,5 +1,5 @@
 # Lampwork 3D Engine, built with plain CMake: the desktop development loop and any host that is not ESP-IDF.
-#   cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
+#   cmake -S . -B build -G Ninja && cmake --build build && (cd build && ctest)
 # ESP-IDF projects use components/lampwork as a component instead (see its CMakeLists.txt and Kconfig).
 cmake_minimum_required(VERSION 3.16...3.31)
 
