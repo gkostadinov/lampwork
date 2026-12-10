@@ -38,6 +38,11 @@ ruff check --config tools/quality/ruff.toml tools
   board's installer ([examples/esp32/games](examples/esp32/games/README.md)).
 - Don't run `idf.py flash` on the ESP-Mosaico: it writes over the board's bootloader and partition table. Install a
   build through the board's installer instead ([docs/board.md](docs/board.md)).
+- A new file that a game's build or `lampwork` reads goes into `pyproject.toml`'s package data as well, so an
+  installed lampwork has it ([AGENTS.md](AGENTS.md#before-each-commit)).
+- A change to what a user does or sees gets a line in [CHANGELOG.md](CHANGELOG.md) under Unreleased, and a page it
+  changes stays true: [docs/getting-started.md](docs/getting-started.md) shows real output, and
+  [docs/mcp.md](docs/mcp.md) each client's setup (`lampwork mcp --setup` prints it from the code).
 - An engine change must not move a pixel of what an existing call draws.
   [Ridgeback](https://github.com/gkostadinov/ridgeback) plays on this engine, and its frames are checked against its
   own engine's ([AGENTS.md](AGENTS.md#ridgeback-must-not-change)). That check needs a Ridgeback checkout, and the
@@ -52,6 +57,7 @@ ruff check --config tools/quality/ruff.toml tools
 | Desktop | the build above with `LAMPWORK_STRICT`, and CTest: on Linux with GCC and SDL2, and on macOS with Apple Clang and no SDL2 |
 | Sanitizers | the `LAMPWORK_SANITIZE` build and CTest, on Linux with GCC |
 | Python | the `lampwork` command's unit tests on Python 3.9 and on a current 3.x, and ruff |
+| Installed package | `pip install .` into a virtual environment, then the command line's and the MCP server's end-to-end tests through the installed `lampwork`, and the MCP server's again through `uvx --from` the checkout, on Linux |
 | ESP-IDF | in Espressif's `espressif/idf:v6.0` image, for the ESP32-P4 (headless): the bench, and Spin (the runtime's build check) in both its configurations, each through `tools/ci/esp_idf_build.sh` |
 
 CI does not build for the ESP32-S31 yet. The chip needs ESP-IDF 6.2, where it is a preview target, and Lampwork's

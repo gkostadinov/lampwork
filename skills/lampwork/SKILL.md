@@ -9,8 +9,9 @@ A Lampwork game is one C++17 class, a `lampwork::Game`, that steps a world and d
 software. It runs on an ESP32 board, where a frame has 33 ms, and on a desktop, where the `lampwork` tools build it,
 play it headless and check it. Work on the desktop; the board comes last.
 
-`lampwork` is `bin/lampwork` in a Lampwork checkout (put that folder on `PATH`), or `python3 <checkout>/tools/lampwork`.
-Add `--json` to any command but `mcp` for its result as one JSON document. Exit status 0 is ok, 1 the game failed, 2 a
+`lampwork` is `bin/lampwork` in a Lampwork checkout (put that folder on `PATH`), `python3 <checkout>/tools/lampwork`,
+or the command installed with `uv tool install git+https://github.com/gkostadinov/lampwork`. Add `--json` to any
+command (`mcp` only with `--setup`) for its result as one JSON document. Exit status 0 is ok, 1 the game failed, 2 a
 wrong command.
 
 ## The loop
@@ -53,9 +54,9 @@ lampwork check --full          # and the slow ones; the game is done when this p
 
 Look the engine up instead of guessing a signature: `lampwork docs --query "Hud meter_name"` searches the headers,
 `lampwork docs --page game-contract` reads the rules, `--page scenarios` the scenario format, `--page checks` the
-checks. With an MCP client, `python3 <checkout>/tools/lampwork mcp` offers the same commands as tools
-(`lampwork_new`, `lampwork_build`, `lampwork_run`, `lampwork_check`, `lampwork_docs`); each new project has a
-`.mcp.json` for it.
+checks. With an MCP client, `lampwork mcp` offers the same commands as tools (`lampwork_new`, `lampwork_build`,
+`lampwork_run`, `lampwork_check`, `lampwork_docs`); `lampwork mcp --setup` prints a client's setup, and each new
+project has a `.mcp.json` for it ([docs/mcp.md](../../docs/mcp.md)).
 
 ## What the board asks of every game
 

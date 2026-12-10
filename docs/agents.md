@@ -2,21 +2,24 @@
 # Making games with coding agents
 
 This page is for a coding agent (or a person directing one) making a game with Lampwork. Everything here works from
-a shell with the `lampwork` command line, or from an MCP client with the same commands as tools. An agent working on
-Lampwork itself reads [AGENTS.md](../AGENTS.md) instead.
+a shell with the `lampwork` command line, or from an MCP client with the same commands as tools
+([mcp.md](mcp.md) sets that up). An agent working on Lampwork itself reads [AGENTS.md](../AGENTS.md) instead, and a
+person new to Lampwork starts at [getting-started.md](getting-started.md).
 
 The same loop, short, is an Agent Skill in [skills/lampwork/SKILL.md](../skills/lampwork/SKILL.md), and
 [llms.txt](../llms.txt) lists the pages and headers to read.
 
 ## What an agent needs
 
-- A clone of this repository (the checkout). The game is made in its own folder, outside the checkout.
+- A clone of this repository (the checkout), or the `lampwork` command installed from it
+  ([mcp.md](mcp.md#the-command-that-starts-it)). The game is made in its own folder, outside the checkout.
 - Python 3.9 or later, CMake 3.19 or later and a C++17 compiler. SDL2 only for `lampwork play`'s window.
 - For a board build, ESP-IDF (6.2 or later for the ESP-Mosaico) set up in the shell. Never needed for the loop.
 
-`lampwork` is `bin/lampwork` in the checkout (put that folder on `PATH`), or `python3 <checkout>/tools/lampwork`. Every
-command but `mcp` takes `--json` and then prints one JSON document; exit status 0 is ok, 1 means the command ran and the
-game failed (a build error, a crash, a failed expectation or check), 2 means it was asked for wrongly.
+`lampwork` is `bin/lampwork` in the checkout (put that folder on `PATH`), `python3 <checkout>/tools/lampwork`, or the
+installed command. Every command takes `--json` (`mcp` only with `--setup`) and then prints one JSON document; exit
+status 0 is ok, 1 means the command ran and the game failed (a build error, a crash, a failed expectation or check), 2
+means it was asked for wrongly.
 
 ## The loop
 
@@ -110,10 +113,11 @@ it move? Can you read the HUD? A run whose expectations hold can still look wron
 
 ## With an MCP client
 
-`python3 <checkout>/tools/lampwork mcp` serves the commands as MCP tools on stdio: `lampwork_new`, `lampwork_build`,
-`lampwork_run`, `lampwork_check` and `lampwork_docs`. `lampwork_run` and `lampwork_check` return the contact sheet as
-an image with their result. `lampwork new` writes a `.mcp.json` into each project, which clients that read a
-project's `.mcp.json` pick up; for any other client:
+`lampwork mcp` serves the commands as MCP tools on stdio: `lampwork_new`, `lampwork_build`, `lampwork_run`,
+`lampwork_check` and `lampwork_docs`. `lampwork_run` and `lampwork_check` return the contact sheet as an image with
+their result. `lampwork mcp --setup` prints each client's setup with this checkout's command filled in; with no clone,
+`uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp` starts it. `lampwork new` writes a `.mcp.json`
+into each project, which clients that read a project's `.mcp.json` pick up; for any other client:
 
 ```json
 {"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}
@@ -121,7 +125,8 @@ project's `.mcp.json` pick up; for any other client:
 
 The server also offers a prompt, `new_game` (an `idea` and an optional `name`), that walks through the loop, and the
 pages and headers as resources (`lampwork://docs/<page>`, `lampwork://headers/<file>`). Every tool takes `project`,
-the game's folder. [tools/lampwork/README.md](../tools/lampwork/README.md) has the protocol's details.
+the game's folder. [mcp.md](mcp.md) has the setup for each client, an example session and troubleshooting, and
+[tools/lampwork/README.md](../tools/lampwork/README.md) the protocol's details.
 
 ## The board's budget
 

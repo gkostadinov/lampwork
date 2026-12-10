@@ -20,7 +20,7 @@ examples/                   hello, model and drive for the desktop; esp32/games 
                             projects that run them on a chip
 tests/                      lampwork_check.cpp: every example run headless and checked, at 240 x 240 and 320 x 240
 tools/lampwork/             the lampwork command and its MCP server (Python 3.9 or later, standard library only),
-                            the four templates, and their tests
+                            mcp_setup.py (lampwork mcp --setup), the four templates, and their tests
 tools/runner/               the headless runner and the SDL2 player a game is built with (lampwork_game.h)
 tools/media/                make_media.py: the pictures in docs/media, from the engine's own frames
 tools/quality/              the astyle and ruff settings the hooks use
@@ -28,7 +28,11 @@ tools/ci/                   esp_idf_build.sh: an ESP-IDF build of a project here
 .github/workflows/ci.yml    CI: these gates on GitHub's runners (CONTRIBUTING.md, "What CI runs")
 cmake/LampworkGame.cmake    lampwork_add_game()
 bin/                        lampwork and lampwork.cmd, the command's launchers
-docs/, skills/, llms.txt    the docs, the Agent Skill for making games, the index for language models
+pyproject.toml              the lampwork command as a Python package, carrying what a game's build reads from here
+.cursor/, .vscode/          mcp.json: this checkout's MCP server, for agents working here in Cursor or VS Code
+docs/, skills/, llms.txt    the docs (docs/README.md is their index), the Agent Skill for making games, the index for
+                            language models
+CHANGELOG.md                what changes in each version (Keep a Changelog)
 ```
 
 ## Before each commit
@@ -59,6 +63,10 @@ ruff check --config tools/quality/ruff.toml tools
   build folder go to `idf.py`, such as the installer's `-D SDKCONFIG_DEFAULTS=...`).
 - Never flash a board. Never run `idf.py flash` on the ESP-Mosaico: it writes over the board's bootloader and
   partition table. Build, say what was built, and leave installing it to the owner.
+- A new file that a game's build or `lampwork` reads (a source, a header, a template's file, a docs page in a new
+  folder) has to be in `pyproject.toml`'s package data too, or an installed lampwork lacks it:
+  `tools/lampwork/tests/test_package.py` checks the main ones. `uv build --wheel` (or `pip wheel .`) and a look at the
+  wheel's files show what an install gets.
 
 ## The engine's rules
 
@@ -106,7 +114,12 @@ is the point, say so in the commit message and why. If you could not run the che
 ## Docs
 
 - `lampwork docs` serves `README.md`, `AGENTS.md` and `docs/*.md` as pages named by their file's stem (and over MCP
-  as `lampwork://docs/<name>`). A new page in `docs/` shows up there.
+  as `lampwork://docs/<name>`); `docs/README.md`, the docs' index, is `index`. A new page in `docs/` shows up there:
+  add it to the index, and to [llms.txt](llms.txt).
+- The pages for people start at [docs/getting-started.md](docs/getting-started.md) and
+  [docs/faq.md](docs/faq.md); setting up the MCP server is [docs/mcp.md](docs/mcp.md), and
+  `lampwork docs --page mcp-tools` is made from the server's code. A change to what a user does or sees goes into
+  [CHANGELOG.md](CHANGELOG.md) under Unreleased.
 - A number says where it came from: a run (which board, build and date) or a constant in the code. Board numbers come
   only from a chip. The desktop's board estimate is not one.
 - To quote code, put `<!-- quote: path/to/file -->` on the line before the fenced block. The block must be the file's
@@ -114,8 +127,10 @@ is the point, say so in the commit message and why. If you could not run the che
   resolve.
 - `python3 tools/media/make_media.py --build build` makes `docs/media` again from a desktop build. It needs
   ImageMagick's `magick` and `ffmpeg`. Run it when the engine or the templates draw differently.
-- Keep [docs/agents.md](docs/agents.md), [skills/lampwork/SKILL.md](skills/lampwork/SKILL.md), [llms.txt](llms.txt)
-  and the templates' own `AGENTS.md` (`tools/lampwork/templates/`) telling the same loop with the same commands.
+- Keep [docs/agents.md](docs/agents.md), [docs/getting-started.md](docs/getting-started.md),
+  [skills/lampwork/SKILL.md](skills/lampwork/SKILL.md), [llms.txt](llms.txt) and the templates' own `AGENTS.md`
+  (`tools/lampwork/templates/`) telling the same loop with the same commands. The output shown in
+  getting-started.md is real: run the commands again when it changes.
 
 ## Commits
 

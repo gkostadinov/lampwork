@@ -10,17 +10,22 @@ A game is one class, a `lampwork::Game`, with `reset()`, `step()`, `render()`, `
 outside the checkout with `bin/lampwork new ../my_game --name "My Game"`, then loop on `lampwork build`, `lampwork run`
 (look at `runs/<scenario>/sheet.png`) and `lampwork check` until `lampwork check --full` passes. Look signatures up
 with `lampwork docs --query WORDS` instead of guessing. There are no textures and no depth buffer; things are drawn
-far to near. Never flash a board: `lampwork build --board` builds, and the owner installs.
+far to near. Never flash a board: `lampwork build --board` builds, and the owner installs. The MCP server is
+`lampwork mcp`, or with no clone `uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp`.
 
 ## Docs
 
 - [README](README.md): what Lampwork is, measured numbers on the ESP-Mosaico, what it does not do, where it stands
+- [The docs' index](docs/README.md): every page, and who it is for
+- [Getting started](docs/getting-started.md): what to install on each system, then a game from a template to a board app, with real output
+- [The MCP server](docs/mcp.md): its tools, prompt and resources, setup for each MCP client, the no-clone uvx line, an example session, troubleshooting
 - [Making games with a coding agent](docs/agents.md): the loop, MCP, scenarios and expectations, `inspect()`, contact sheets, the board's budget
 - [The game contract](docs/game-contract.md): the Game interface, a frame's budget, fixed pools, determinism, the HUD and menu, input, sound, saves, what the checks assume
 - [How it works](docs/how-it-works.md): a frame inside the engine, and the ESP32 runtime (panel sender, game task, sound, saves, IRAM)
 - [Putting a game on a board](docs/board.md): `lampwork build --board`, the ESP-Mosaico's installer, never `idf.py flash`
 - [The lampwork tools](tools/lampwork/README.md): every command and option, and the MCP server's tools
 - [Agent Skill](skills/lampwork/SKILL.md): the make-a-game loop as a skill, with the mistakes that come up
+- [Questions and troubleshooting](docs/faq.md): software rendering, frame size, speed, sound, saves, determinism, chips, and fixes for common errors
 
 ## Headers
 
@@ -51,6 +56,7 @@ far to near. Never flash a board: `lampwork build --board` builds, and the owner
 ## Optional
 
 - [Working on Lampwork itself](AGENTS.md): layout, gates, the engine's rules, Ridgeback's equivalence check
+- [Changelog](CHANGELOG.md): what changes in each version
 - [The ESP32 runtime](components/lampwork_esp32/README.md): its tasks, settings and board interface
 - [Board glue](boards/README.md): the ESP-Mosaico, its installer, the ESP32-S3-BOX-3
 - [Licence](LICENSE): Apache License 2.0
