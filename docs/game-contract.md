@@ -28,12 +28,13 @@ A game is a class derived from `lampwork::Game`. Five methods are required; the 
 | `progress()` | by a host that shows it | how much is done, per mille, or -1 |
 | `inspect(out, cap)` | by the tools, between frames | a `key=value` readout of what the HUD doesn't show |
 | `debug(op, arg)` | by scenarios and the developer's keys | the game's own shortcuts (`op` and `arg` are the game's) |
-| `transposed()` | once | true when the frame is drawn column by column (`x * H + y`) |
+| `transposed()` | at any time (every frame on a board) | true when the frame is drawn column by column (`x * H + y`); the same answer all run |
 | `scanned(colour)` | after `Hud::scan` asked for a colour | the colour the host's camera took, or -1 |
 | `profile(out, cap)` | every so often, when the host set `lampwork::clock_us` | where its drawing time went |
 
 `over()`, `score()`, `take_events()` and `set_bot()` are not virtual. The game sets the protected members `over_`,
-`score_` and `events_` (`events_ |= EV_PICKUP`); `demo_` and `bot_` say how the run was started.
+`score_` and `events_` (`events_ |= EV_PICKUP`), and `demo_` itself in `reset()` (`demo_ = demo;`): the host only
+passes the flag. `bot_` is the one the host sets, through `set_bot()`.
 
 To name the game to the desktop tools, one of its `.cpp` files ends with `LAMPWORK_GAME(Class, "id", "Title")`
 ([`tools/runner/lampwork_game.h`](../tools/runner/lampwork_game.h)). A project made by `lampwork new` has it already.

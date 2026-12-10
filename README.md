@@ -59,8 +59,8 @@ A project starts from a template, a small game that works, to change into yours.
 | <img src="docs/media/template-minimal.png" width="200" alt="A small sailing boat on dark water at sunset, a glowing lantern to its right"> | <img src="docs/media/template-drive.png" width="200" alt="A buggy on green hills, a Time meter and the message Flag 1! +12 s"> | <img src="docs/media/template-roll.png" width="200" alt="A blue marble on a green chequered island over the sea, pink gems ahead"> | <img src="docs/media/template-explore.png" width="200" alt="Pine trees in a grassy valley at dusk, the line 1 of 5 found, Old Tower 63 m ahead left"> |
 | a boat gathering lanterns before dark | a buggy racing the clock from flag to flag | a marble rolled by tilting, gathering gems | a walk finding five landmarks, with no score |
 
-`lampwork new --help` says what each shows of the engine. A game is a class with `reset()`, `step()`, `render()` and
-`hud()`. This is the `hello` example's step and frame, from
+`lampwork new --help` says what each shows of the engine. A game is a class with `reset()`, `step()`, `render()`,
+`hud()` and `ending()`. This is the `hello` example's step and frame, from
 [`examples/hello/hello.cpp`](examples/hello/hello.cpp):
 
 <!-- quote: examples/hello/hello.cpp -->

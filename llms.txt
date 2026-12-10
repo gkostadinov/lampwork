@@ -6,11 +6,11 @@
 > ESP-Mosaico (ESP32-S31). On a desktop, the `lampwork` command line and its MCP server make, build, run and check
 > games headless, for people and coding agents.
 
-A game is one class, a `lampwork::Game`, with `reset()`, `step()`, `render()` and `hud()`. Make it outside the
-checkout with `bin/lampwork new ../my_game --name "My Game"`, then loop on `lampwork build`, `lampwork run` (look at
-`runs/<scenario>/sheet.png`) and `lampwork check` until `lampwork check --full` passes. Look signatures up with
-`lampwork docs --query WORDS` instead of guessing. There are no textures and no depth buffer; things are drawn far to
-near. Never flash a board: `lampwork build --board` builds, and the owner installs.
+A game is one class, a `lampwork::Game`, with `reset()`, `step()`, `render()`, `hud()` and `ending()`. Make it
+outside the checkout with `bin/lampwork new ../my_game --name "My Game"`, then loop on `lampwork build`, `lampwork run`
+(look at `runs/<scenario>/sheet.png`) and `lampwork check` until `lampwork check --full` passes. Look signatures up
+with `lampwork docs --query WORDS` instead of guessing. There are no textures and no depth buffer; things are drawn
+far to near. Never flash a board: `lampwork build --board` builds, and the owner installs.
 
 ## Docs
 
