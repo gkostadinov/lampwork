@@ -82,7 +82,9 @@ hold a game to it: `{"report": "draw.board_ms.p95", "op": "<", "value": 30}`. Th
 polygon, line, glow or puff and 0.041 us a pixel, fitted to five of Ridgeback's scenes against rough times from an
 ESP32-S31 board (the ESP-Mosaico). It is a rough guide, not a measurement: on a scene left out of the fit it is about
 9 ms off, and it puts Ridgeback's slowest views (38 ms on the board) at 25 to 30 ms, so a frame under the budget here
-can still be over it on a chip. To measure, run a game on a chip: `examples/esp32/bench` times its scenes there.
+can still be over it on a chip. It counts only what the engine draws: pixels a game writes in its own loops, such as
+the `minimal` template's `water()` rows, are not in it. To measure, run a game on a chip: `examples/esp32/bench`
+times its scenes there.
 
 A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands as
 `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the project's

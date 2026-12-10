@@ -51,7 +51,8 @@ committed (`.gitignore`). Without one (a project made through uvx, or this folde
 - `render()` draws all W x H pixels each frame; use `lampwork::W` and `H`, not 240.
 - Little stack: the board's game task has 24 KB, so no big local arrays.
 - 33 ms a frame: each polygon costs the board far more than its pixels. `lampwork run` prints a board estimate from
-  what the frames drew, and `lampwork check` warns when it is over (a guide, not a board's measurement).
+  what the engine drew, and `lampwork check` warns when it is over (a guide, not a board's measurement). It leaves out
+  pixels a game writes in its own loops, such as `water()`'s rows here: only a chip measures those.
 - Held input (`x`, `y`, `left`, ...) lasts while held; `action`, taps, `button` and `choice` last one frame.
 - `draw_box` takes 0xRRGGBB colours, `Camera::poly_world` takes RGB565 (`hex()` converts).
 - Ready-made: land from a `Heightfield` with `draw_land()` (or `add_cells()` and `draw_land_cell()` among other things

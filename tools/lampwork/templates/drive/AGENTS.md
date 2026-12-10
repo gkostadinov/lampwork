@@ -62,7 +62,8 @@ committed (`.gitignore`). Without one (a project made through uvx, or this folde
 - `render()` draws all W x H pixels each frame; use `lampwork::W` and `H`, not 240.
 - Little stack: the board's game task has 24 KB, so no big local arrays.
 - 33 ms a frame: each polygon costs the board far more than its pixels. `lampwork run` prints a board estimate from
-  what the frames drew, and `lampwork check` warns when it is over (a guide, not a board's measurement). Here the
+  what the engine drew, and `lampwork check` warns when it is over (a guide, not a board's measurement; pixels a game
+  writes in its own loops aren't counted). Here the
   land's reach (`REACH`), the bushes and the wheels' faces are what to trim first.
 - The vehicle steps in fixed short steps (`STEP`) whatever the frame's time: keep it so, or its springs blow up.
 - Held input (`x`, `y`, `left`, ...) lasts while held; `action`, taps, `button` and `choice` last one frame.

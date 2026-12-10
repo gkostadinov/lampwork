@@ -140,6 +140,8 @@ in about 24 ms (p50) and Ridgeback, a full game, in 22 to 38 ms.
   "value": 30}`.
 - The estimate is a rough guide, fitted to five scenes of Ridgeback and about 9 ms off on others. It is not a
   measurement: never quote it as a chip's speed. Only a chip measures (`examples/esp32/bench`).
+- It counts only what the engine draws. Pixels a game writes in its own loops, such as the `minimal` template's
+  `water()` rows, are not in it, so a game that draws that way must be measured on a chip.
 - Each polygon costs the board far more than its pixels: trim the land's reach, small far things and faces you can't
   see before anything else.
 - The rest of what the board asks (no allocation while playing, little stack, no clock) is in

@@ -107,7 +107,8 @@ end), for tests.
   ones. The engine's hottest code is kept in internal RAM ([how-it-works.md](how-it-works.md)).
 - On a desktop the draw counters (`lampwork::Stats`, `lampwork_common.h`) let `lampwork run` estimate a board's time
   for each frame, and `lampwork check` warns when a run's p95 is over 33 ms. It is a rough guide, about 9 ms off on
-  scenes it was not fitted to; only a chip measures (`examples/esp32/bench`).
+  scenes it was not fitted to; only a chip measures (`examples/esp32/bench`). It counts only the engine's draws:
+  pixels a game writes in its own loops (the `minimal` template's `water()` rows, say) are not in it.
 
 ## Memory
 
