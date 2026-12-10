@@ -250,7 +250,9 @@ def the_loop(client: Client, root: Path, game: str) -> List[str]:
     sc, text, image, took = call_tool(client, tools, "lampwork_run", {"project": project, "scenario": "smoke"})
     expect(sc["ok"] and sc["expect_ok"] and sc["frames_run"] > 0, "the smoke scenario's expectations hold", sc)
     expect(image is not None and "shown below" in text, "run returns the contact sheet as an image", text)
-    expect("speed=" in sc.get("inspect", "") and "inspect() at the end: x=" in text, "run says the game's inspect()", text)
+    expect(
+        "speed=" in sc.get("inspect", "") and "inspect() at the end: x=" in text, "run says the game's inspect()", text
+    )
     done.append(f"run smoke: {len(sc['expect'])} expectations held, sheet {image} ({took:.1f} s)")
 
     arguments = {"project": project, "input": "y=1@0s-2s; action@2s", "seconds": 3, "image": False}

@@ -761,7 +761,9 @@ class Checker:
                 **_result(
                     "board_budget",
                     True,
-                    "frames estimated over a board's budget: " + "; ".join(parts) + f". Draw {LIGHTER.get(kind, 'less')}"
+                    "frames estimated over a board's budget: "
+                    + "; ".join(parts)
+                    + f". Draw {LIGHTER.get(kind, 'less')}"
                     f" ({guide})",
                     self._evidence(worst[0]),
                     self._repro(worst[0]),

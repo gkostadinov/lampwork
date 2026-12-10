@@ -220,8 +220,25 @@ class Smoke(unittest.TestCase):
             self.assertEqual(set(d), {"counted", "note"})
             return
         names = [
-            "polys", "poly_px", "tints", "tint_px", "rows", "glows", "glow_px", "lines", "line_px", "dots",
-            "dot_px", "puffs", "puff_px", "sky_px", "outline_px", "meshes", "verts", "views", "items",
+            "polys",
+            "poly_px",
+            "tints",
+            "tint_px",
+            "rows",
+            "glows",
+            "glow_px",
+            "lines",
+            "line_px",
+            "dots",
+            "dot_px",
+            "puffs",
+            "puff_px",
+            "sky_px",
+            "outline_px",
+            "meshes",
+            "verts",
+            "views",
+            "items",
         ]
         self.assertEqual(list(d["counters"]), names)
         c = {k: v for k, v in d["counters"].items()}
