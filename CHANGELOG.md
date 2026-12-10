@@ -8,11 +8,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-Nothing is released yet: no tag, nothing in the ESP Component Registry or on PyPI. What is here is to become 0.1.0.
-
-## 0.1.0 (not yet released)
-
-The first version, the engine taken out of [Ridgeback](https://github.com/gkostadinov/ridgeback) with its history.
+Nothing is released yet: no tag, nothing in the ESP Component Registry or on PyPI. What is here is to become 0.1.0,
+the first version: the engine taken out of [Ridgeback](https://github.com/gkostadinov/ridgeback) with its history.
 
 ### Added
 
@@ -48,7 +45,7 @@ The first version, the engine taken out of [Ridgeback](https://github.com/gkosta
   agents.
 - **CI** (`.github/workflows/ci.yml`): the desktop build with warnings as errors and CTest on Linux and macOS, the
   sanitizers, the Python tests on 3.9 and the newest 3.x, the installed package through pip and uvx, and ESP-IDF builds
-  for the ESP32-P4. Written, and not yet run on GitHub.
+  for the ESP32-P4.
 
 ### Measured
 
