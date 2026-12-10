@@ -41,3 +41,10 @@ make, build, run and check games on a desktop. These pages say how to use it; th
 
 For language models there is [llms.txt](../llms.txt), an index of these pages and the headers, and an Agent Skill in
 [skills/lampwork/SKILL.md](../skills/lampwork/SKILL.md) with the loop in short.
+
+## The pictures
+
+The pictures in these pages are Lampwork's own frames, from runs with a fixed seed and input, made again by
+`tools/media/make_media.py` ([AGENTS.md](../AGENTS.md#docs)). It also makes
+[media/social-preview.png](media/social-preview.png), a picture for the repository's social preview (GitHub's
+Settings, Social preview: 1280 x 640): the four templates, and the name in the engine's own bitmap font.

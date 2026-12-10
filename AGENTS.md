@@ -125,8 +125,9 @@ is the point, say so in the commit message and why. If you could not run the che
 - To quote code, put `<!-- quote: path/to/file -->` on the line before the fenced block. The block must be the file's
   lines exactly: `tools/lampwork/tests/test_repo_docs.py` checks it, and checks that relative links and pictures
   resolve.
-- `python3 tools/media/make_media.py --build build` makes `docs/media` again from a desktop build. It needs
-  ImageMagick's `magick` and `ffmpeg`. Run it when the engine or the templates draw differently.
+- `python3 tools/media/make_media.py --build build` makes `docs/media` again from a desktop build, the README's
+  montage and the social preview included. It needs ImageMagick's `magick` (with WebP) and `ffmpeg`. Run it when
+  the engine or the templates draw differently.
 - Keep [docs/agents.md](docs/agents.md), [docs/getting-started.md](docs/getting-started.md),
   [skills/lampwork/SKILL.md](skills/lampwork/SKILL.md), [llms.txt](llms.txt) and the templates' own `AGENTS.md`
   (`tools/lampwork/templates/`) telling the same loop with the same commands. The output shown in

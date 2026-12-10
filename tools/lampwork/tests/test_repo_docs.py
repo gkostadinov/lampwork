@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The checkout's own docs: quoted code matches its file, relative links and pictures resolve, every picture in
-docs/media is shown somewhere, and llms.txt and the Agent Skill keep their formats."""
+docs/media is shown somewhere, llms.txt and the Agent Skill keep their formats, and tools/media/make_media.py still
+reads the engine's font."""
 
+import importlib.util
 import re
 import unittest
 from pathlib import Path
@@ -125,7 +127,7 @@ class Links(unittest.TestCase):
             for _, target in links(page):
                 if not re.match(r"^[a-z][a-z0-9+.-]*:", target):
                     shown.add((page.parent / target.partition("#")[0]).resolve())
-        media = sorted(p for p in (CHECKOUT / "docs" / "media").glob("*") if p.suffix in (".png", ".gif"))
+        media = sorted(p for p in (CHECKOUT / "docs" / "media").glob("*") if p.suffix in (".png", ".gif", ".webp"))
         self.assertTrue(media)
         self.assertEqual([p.name for p in media if p.resolve() not in shown], [])
 
@@ -162,6 +164,25 @@ class Formats(unittest.TestCase):
             self.assertTrue(description and len(description) <= 1024, "a description of 1 to 1024 characters")
             self.assertNotRegex(description, r"[<>]")
             self.assertIn("Use when", description, "the description says when to use the skill")
+
+
+class MediaScript(unittest.TestCase):
+    def test_reads_the_engines_font(self):
+        """make_media.py draws the social preview's words in the engine's font, read from the glyph pictures in
+        lampwork_font.cpp: a change to that table's shape shows up here, not at the next release's pictures."""
+        spec = importlib.util.spec_from_file_location("make_media", CHECKOUT / "tools" / "media" / "make_media.py")
+        media = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(media)
+        glyphs = media.engine_font()
+        self.assertEqual(len(glyphs), 99)
+        self.assertEqual(glyphs[0][0], 3, "the space is 3 pixels wide")
+        self.assertEqual(glyphs[ord("M") - 32][0], 5)
+        self.assertTrue(all(len(pic) == 9 and all(len(row) == 5 for row in pic) for _, pic in glyphs))
+        w, h, mask = media.text_mask("Lampwork 3D", "small", 2)
+        self.assertEqual((h, len(mask)), (18, w * h))
+        self.assertTrue(set(mask) == {0, 255})
+        big_w, big_h, _ = media.text_mask("Lampwork 3D", "large", 1)
+        self.assertEqual((big_w, big_h), (w, 18), "the large face is the small one doubled, its gap too")
 
 
 if __name__ == "__main__":

@@ -30,9 +30,9 @@ Measured on one ESP-Mosaico (an ESP32-S31 at 320 MHz), built with ESP-IDF 6.2 fo
   in, plays at 26 to 29 frames a second on the same board. Its frames take 22 to 38 ms to draw.
 
 <p align="center">
-<img src="docs/media/drive.gif" width="480" alt="The drive template: a dark red buggy drives away from the camera over brown and green hills towards a chequered flag under a tall beam of light, raising dust; a Time meter, the score and the line Next flag 42 m count down as it goes">
+<img src="docs/media/montage.webp" width="480" alt="The four templates' title demos in turn: a red buggy kicking up dust on brown hills as Flag 3! +12 s shows, a sailing boat on the water at sunset picking up its fifteenth glowing lantern, a walk up to a stone tower among pine trees, and a blue marble rolling on a green chequered island as Level 2! shows">
 </p>
-<p align="center"><sub>The <code>drive</code> template driving to its first flag: the engine's own frames, the default HUD over
+<p align="center"><sub>The four templates' title demos, each playing itself: the engine's own frames, the default HUD over
 them, doubled as the ESP-Mosaico's 480 x 480 panel shows them. Rendered on a desktop by <code>lampwork run</code>
 (<a href="tools/media/make_media.py">tools/media/make_media.py</a>).</sub></p>
 
@@ -55,6 +55,11 @@ A project starts from a template, a small game that works, to change into yours.
 |---|---|---|---|
 | <img src="docs/media/template-minimal.png" width="200" alt="A small sailing boat on dark water at sunset, a glowing lantern to its right"> | <img src="docs/media/template-drive.png" width="200" alt="A buggy on green hills, a Time meter and the message Flag 1! +12 s"> | <img src="docs/media/template-roll.png" width="200" alt="A blue marble on a green chequered island over the sea, pink gems ahead"> | <img src="docs/media/template-explore.png" width="200" alt="Pine trees in a grassy valley at dusk, the line 1 of 5 found, Old Tower 63 m ahead left"> |
 | a boat gathering lanterns before dark | a buggy racing the clock from flag to flag | a marble rolled by tilting, gathering gems | a walk finding five landmarks, with no score |
+
+<p align="center">
+<img src="docs/media/drive.gif" width="480" alt="The drive template: a dark red buggy drives away from the camera over brown and green hills towards a chequered flag under a tall beam of light, raising dust; a Time meter, the score and the line Next flag 42 m count down as it goes">
+</p>
+<p align="center"><sub>The <code>drive</code> template driving to its first flag, as <code>lampwork run</code> draws it.</sub></p>
 
 `lampwork new --help` says what each shows of the engine. A game is a class with `reset()`, `step()`, `render()`,
 `hud()` and `ending()`. This is the `hello` example's step and frame, from
