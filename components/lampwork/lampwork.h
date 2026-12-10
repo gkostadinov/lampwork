@@ -95,7 +95,8 @@ enum : uint32_t {
     WANT_NO_SHAKE = 1u << 3,   // a shake is never the action (bumps would be)
 };
 
-// Small pictures the host draws beside a card's rows and on the HUD's buttons (its own pixel art, by these names).
+// Small pictures a host may draw beside a card's rows and on the HUD's buttons (its own pixel art, by these names).
+// The default HUD (lampwork_hud.h) draws none of them yet.
 enum Icon : uint8_t {
     ICON_NONE, ICON_ENGINE, ICON_TYRE, ICON_SPRING, ICON_LOCK, ICON_HOOK, ICON_WATER, ICON_CAN, ICON_LAMP, ICON_SHIELD, ICON_CRATE,
     ICON_PAINT, ICON_TRUCK, ICON_JOB, ICON_WRENCH, ICON_SIGN, ICON_MOON, ICON_BOOK, ICON_CAMERA, ICON_PAW, ICON_FLAG, ICON_PEAK,
@@ -110,7 +111,7 @@ struct HudButton {
     // with an ellipsis).
     char label[12] = "";
     bool on = false;
-    uint8_t icon = ICON_NONE;
+    uint8_t icon = ICON_NONE;  // (not drawn by the default HUD yet: Icon)
 };
 
 // A card the host shows over the frame while it is open (a garage, a job
@@ -130,7 +131,7 @@ struct Menu {
     char row[MENU_ROWS][40] = {}, note[MENU_ROWS][20] = {};
     bool enabled[MENU_ROWS] = {};
     char close[16] = "Close";
-    uint8_t icon[MENU_ROWS] = {};
+    uint8_t icon[MENU_ROWS] = {};  // (not drawn by the default HUD yet: Icon)
     char sub[MENU_ROWS][48] = {};
     uint32_t swatch[MENU_ROWS] = {};
     uint8_t pips[MENU_ROWS] = {};
@@ -177,7 +178,7 @@ struct Hud {
     float hiss = 0, pump = 0;       // the tyres' air: being let out, being pumped in (0..1, their sounds)
     bool quiet = false;             // the HUD stands back (a reveal): only a message over the view
     bool scan = false;              // the game wants a colour from the host's camera: the host shows its view, then calls scanned()
-    float cargo = -1;               // a load being carried: its worth 0..1 (a gauge with a crate); -1: none
+    float cargo = -1;               // a load carried: its worth 0..1 (-1: none), for a host's own gauge; the default HUD draws none
     MapMark map_mark[MAP_MARKS];    // the map's marks (with map), map_marks of them
     int map_marks = 0;
     int16_t map_truck_x = -1, map_truck_y = 0;  // the player's vehicle on the map (MapMark's panel pixels; -1: off it), and its heading

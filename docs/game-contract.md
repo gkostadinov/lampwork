@@ -158,6 +158,9 @@ default HUD, from `lampwork run`'s captures.</sub>
   six characters at 240 pixels, an icon, on or off), a `toast` shown when `toast_seq` changes (two lines at most),
   `quiet`, a `cinematic` title (past 0.5 the HUD's words and buttons hide), a full-screen `map` with up to 40
   `map_mark`s, and the fields the sound reads.
+- **Not drawn by the default HUD yet**, on the desktop or on a board: the icons (`HudButton::icon`, `Menu::icon` and
+  `title_icon`, `MapMark::icon`), `Hud::cargo`'s gauge, `Hud::tip`'s warning lights and `Hud::scan`'s camera view.
+  They are for a host that draws its own. A game that needs one shown draws it in its frame.
 - **`meter_name` and `meter2_name` are pointers**, not copies: the host may draw the `Hud` after the next step, from
   another thread. Point at text that stays, such as a string literal.
 - **Map marks are in panel pixels**, twice the frame's (0..2W), as the reference board shows the frame doubled.
