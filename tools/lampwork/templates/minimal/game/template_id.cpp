@@ -2,9 +2,9 @@
 // Template Title: started from Lampwork's minimal template (a small boat on a lake at dusk, gathering floating lanterns
 // before night falls): change this to say what your game is.
 //
-// The template's controls: x steers, y is the throttle (back to reverse), the action is a burst of speed. Each lantern scores and
-// gives back a little daylight; when the daylight runs out, the run is over. The title demo (reset(seed, true)) and
-// the bot steer themselves to the nearest lantern.
+// The template's controls: x steers, y is the throttle (back to reverse), the action is a burst of speed. Each lantern
+// scores and gives back a little daylight; when the daylight runs out, the run is over. The title demo
+// (reset(seed, true)) and the bot steer themselves to the nearest lantern.
 //
 // What a Lampwork game does, all in this file:
 //   reset()        sets every member from the seed: the same seed and input give the same frames;
@@ -203,8 +203,8 @@ public:
     // prints it under the contact sheet's pictures, and a scenario can test it: {"inspect": "speed", "op": ">", ...}.
     void inspect(char *out, int capacity) const override
     {
-        snprintf(out, size_t(capacity), "x=%.1f z=%.1f speed=%.1f daylight=%.1f burst=%s", double(x_), double(z_), double(speed_),
-                 double(daylight_), burst_ > 0 ? "on" : "off");
+        snprintf(out, size_t(capacity), "x=%.1f z=%.1f speed=%.1f daylight=%.1f burst=%s", double(x_), double(z_),
+                 double(speed_), double(daylight_), burst_ > 0 ? "on" : "off");
     }
 
     // The best score, kept between runs: a tag and a number.

@@ -32,7 +32,7 @@ using namespace lampwork;
 constexpr float CELL = 4, REACH = 64;  // m: the land's grid, and how far it is drawn (the haze is thick by then)
 constexpr float STEP = 1.f / 120;      // s: a physics step (stiff springs want short ones)
 constexpr float MAX_DT = 0.1f;         // longer steps are cut to this (a board can stall)
-constexpr float TIME = 40, TIME_MAX = 60, FLAG_TIME = 12, LOW_TIME = 8;  // s: at the start, at most, per flag, the warning
+constexpr float TIME = 40, TIME_MAX = 60, FLAG_TIME = 12, LOW_TIME = 8;  // s: at the start, at most, per flag, warning
 constexpr float FLAG_REACH = 6;        // m: a flag this near is reached
 constexpr float FIRST_FLAG = 42, NEAR = 55, FAR = 80;  // m: the first flag straight ahead, then each next this far on
 enum : uint8_t { DIRT, GRASS };                        // the land's surfaces (Contact::surface)
@@ -41,8 +41,9 @@ enum : uint16_t { K_CELL, K_CAR, K_FX, K_FLAG, K_BUSH };  // what a scene item i
 const uint32_t PAINT = 0xD23B2F, ROOF = 0xF2EEE4, TRIM = 0x2A2826, GLASS = 0x26394C, LAMP = 0xFFF4D0;
 // A bush, in its own space (x right, y up, z ahead): a dome of five sides on a narrower foot.
 const V3 BUSH_V[] = {
-    {0, 1.05f, 0}, {0.9f, 0.5f, 0}, {0.28f, 0.5f, 0.86f}, {-0.73f, 0.5f, 0.53f}, {-0.73f, 0.5f, -0.53f},
-    {0.28f, 0.5f, -0.86f}, {0.55f, 0, 0}, {0.17f, 0, 0.52f}, {-0.45f, 0, 0.32f}, {-0.45f, 0, -0.32f}, {0.17f, 0, -0.52f},
+    {0, 1.05f, 0},
+    {0.9f, 0.5f, 0}, {0.28f, 0.5f, 0.86f}, {-0.73f, 0.5f, 0.53f}, {-0.73f, 0.5f, -0.53f}, {0.28f, 0.5f, -0.86f},
+    {0.55f, 0, 0}, {0.17f, 0, 0.52f}, {-0.45f, 0, 0.32f}, {-0.45f, 0, -0.32f}, {0.17f, 0, -0.52f},
 };
 const uint8_t BUSH_T[][3] = {
     {0, 1, 2}, {0, 2, 3}, {0, 3, 4}, {0, 4, 5}, {0, 5, 1},                       // the top
@@ -125,7 +126,8 @@ public:
 };
 
 // A rectangle printed on one of the body's sides (x = at): z0..z1 along it, y0..y1 up.
-void side_print(Model &m, int face, float at, float z0, float y0, float z1, float y1, uint32_t color, float gloss = 0.3f)
+void side_print(Model &m, int face, float at, float z0, float y0, float z1, float y1, uint32_t color,
+                float gloss = 0.3f)
 {
     const V3 q[4] = {{at, y0, z0}, {at, y0, z1}, {at, y1, z1}, {at, y1, z0}};
     m.decal(face, q, 4, color, gloss);
@@ -156,7 +158,8 @@ void build_body(Model &m)
         side_print(m, m.face(body, s), x, -0.42f, 0.54f, -0.28f, 0.57f, TRIM);
         const V3 stroke[4] = {{x, 0.56f, -0.31f}, {x, 0.56f, -0.27f}, {x, 0.38f, -0.37f}, {x, 0.38f, -0.41f}};
         m.decal(m.face(body, s), stroke, 4, TRIM, 0.3f);
-        const float x0 = s ? 0.62f : -1.24f;  // the fenders over the wheels (the vehicle's mounts: x 0.95, z 1.32, -1.3)
+        // the fenders over the wheels (the vehicle's mounts: x 0.95, z 1.32, -1.3)
+        const float x0 = s ? 0.62f : -1.24f;
         m.box({x0, 0.44f, 0.72f}, {x0 + 0.62f, 0.52f, 1.92f}, TRIM, 0.2f);
         m.box({x0, 0.44f, -1.9f}, {x0 + 0.62f, 0.52f, -0.7f}, TRIM, 0.2f);
     }
@@ -250,7 +253,8 @@ public:
         }
         // rolled over (its roof's way below the horizontal) or stuck: the action rights it; after 3 s it rights itself
         tipped_ = car_.by.y < 0.35f ? tipped_ + dt : 0;
-        if (tipped_ > 3 || (in.action && (tipped_ > 0 || fabsf(car_.speed()) < 1)) || ((demo_ || bot_) && tipped_ > 1)) {
+        if (tipped_ > 3 || (in.action && (tipped_ > 0 || fabsf(car_.speed()) < 1)) ||
+                ((demo_ || bot_) && tipped_ > 1)) {
             recover();
         }
         // the engine's revs follow the speed and climb with the pedal (0.14: idling)
@@ -341,7 +345,8 @@ public:
         memcpy(out->toast, toast_, sizeof out->toast);
         out->toast_seq = toast_seq_;
         out->speed = speed;
-        out->engine = revs_, out->engine_load = fabsf(car_.ctl.throttle);  // the host's mixer runs the engine from these
+        // the host's mixer runs the engine from these
+        out->engine = revs_, out->engine_load = fabsf(car_.ctl.throttle);
         float slip = 0;  // the tyres spinning under power (past their grip), as grit in the engine's hum
         for (const VehicleWheel &w : car_.wheel) {
             slip += w.contact && car_.ctl.throttle != 0 ? clampf(w.slip - 1, 0, 1) : 0;
@@ -567,7 +572,8 @@ private:
     bool bush(int i, int j) const
     {
         const float x = (float(i) + 0.5f) * CELL, z = (float(j) + 0.5f) * CELL;
-        return hash2(i, j, colours_.seed + 7) < 0.08f && land_.surface(x, z) == GRASS && land_.hf.ground(x, z).n.y > 0.85f;
+        return hash2(i, j, colours_.seed + 7) < 0.08f && land_.surface(x, z) == GRASS &&
+               land_.hf.ground(x, z).n.y > 0.85f;
     }
 
     void draw_bush(uint16_t *fb, int i, int j) const
@@ -590,7 +596,8 @@ private:
         const V3 side = norm(V3{cam_.right.x, 0, cam_.right.z}) * 0.8f, up{0, 36, 0};
         const V3 beam[4] = {flag_ - side, flag_ + side, flag_ + side * 0.3f + up, flag_ - side * 0.3f + up};
         cam_.tint_world(fb, beam, 4, hex(0xFFB84A), 12);
-        draw_box(fb, cam_, flag_ + V3{-0.09f, 0, -0.09f}, flag_ + V3{0.09f, 5.6f, 0.09f}, 0xE6E2D8, 0.5f, light_.haze, fog);
+        const V3 pole_lo = flag_ + V3{-0.09f, 0, -0.09f}, pole_hi = flag_ + V3{0.09f, 5.6f, 0.09f};
+        draw_box(fb, cam_, pole_lo, pole_hi, 0xE6E2D8, 0.5f, light_.haze, fog);
         const V3 top = flag_ + V3{0, 5.5f, 0};
         for (int r = 0; r < 2; ++r) {
             for (int c = 0; c < 3; ++c) {
@@ -609,7 +616,8 @@ private:
     void draw_arrow(uint16_t *fb) const
     {
         P2 seen;
-        if (cam_.screen(flag_ + V3{0, 3, 0}, &seen) && seen.x > 0 && seen.x < float(W) && seen.y > 0 && seen.y < float(H)) {
+        if (cam_.screen(flag_ + V3{0, 3, 0}, &seen) && seen.x > 0 && seen.x < float(W) && seen.y > 0 &&
+                seen.y < float(H)) {
             return;
         }
         const float a = atan2f(flag_.x - car_.p.x, flag_.z - car_.p.z);

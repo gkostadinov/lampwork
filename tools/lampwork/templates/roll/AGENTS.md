@@ -29,10 +29,11 @@ The scenarios it comes with:
 - `fall`: tilted ahead and held, the marble rolls off the edge and the run is over.
 
 A tilt is held input, `"absolute"` (a position the player holds, not a push): in a scenario,
-`{"from": "0s", "to": "2s", "hold": {"y": 0.7, "absolute": true}}`. `inspect()` is the game's readout of what the HUD doesn't show (here `x y z speed level gems_left
-to_edge`): keep it up to date with what you are working on. Each capture's is printed under its picture on the sheet
-and kept in report.json, and expectations test it: `{"at": "end", "inspect": "to_edge", "op": ">", "value": 3}`.
-`debug()` gives scenarios shortcuts (`{"at": "1s", "debug": [1, 0]}`): 1 gathers every gem left, 2 sets the score.
+`{"from": "0s", "to": "2s", "hold": {"y": 0.7, "absolute": true}}`. `inspect()` is the game's readout of what the HUD
+doesn't show (here `x y z speed level gems_left to_edge`): keep it up to date with what you are working on. Each
+capture's is printed under its picture on the sheet and kept in report.json, and expectations test it:
+`{"at": "end", "inspect": "to_edge", "op": ">", "value": 3}`. `debug()` gives scenarios shortcuts
+(`{"at": "1s", "debug": [1, 0]}`): 1 gathers every gem left, 2 sets the score.
 
 With an MCP client, this folder's `.mcp.json` starts `lampwork mcp`, which offers the same commands as tools:
 `lampwork_build`, `lampwork_run` (it returns the contact sheet as an image), `lampwork_check` and `lampwork_docs`.

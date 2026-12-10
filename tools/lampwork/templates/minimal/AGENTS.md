@@ -46,8 +46,8 @@ With an MCP client, this folder's `.mcp.json` starts `lampwork mcp`, which offer
 ## What the board asks of a game
 
 - No allocation in `step()` or `render()`: fixed arrays and members, sized up front.
-- `reset(seed, demo)` sets every member: the same seed and input must give the same frames. No clock, no `rand()`: use `lampwork::Rng`
-  seeded in `reset()` (`lampwork check` refuses `rand()`, `time()` and clocks).
+- `reset(seed, demo)` sets every member: the same seed and input must give the same frames. No clock, no `rand()`:
+  use `lampwork::Rng` seeded in `reset()` (`lampwork check` refuses `rand()`, `time()` and clocks).
 - `render()` draws all W x H pixels each frame; use `lampwork::W` and `H`, not 240.
 - Little stack: the board's game task has 24 KB, so no big local arrays.
 - 33 ms a frame: each polygon costs the board far more than its pixels. `lampwork run` prints a board estimate from

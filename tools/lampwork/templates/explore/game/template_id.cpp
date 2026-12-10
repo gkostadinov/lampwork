@@ -74,8 +74,10 @@ const uint32_t GLASS = 0x2E4560, WOOD = 0x5A3A22, LEAF = 0x5E8A3A, BARK = 0x5C46
 
 // A pine, in its own space: two cones, one over the other.
 const V3 PINE_V[] = {
-    {0, 7.5f, 0}, {1.6f, 3.4f, 0}, {0.49f, 3.4f, 1.52f}, {-1.29f, 3.4f, 0.94f}, {-1.29f, 3.4f, -0.94f}, {0.49f, 3.4f, -1.52f},
-    {0, 4.8f, 0}, {2.3f, 0.6f, 0}, {0.71f, 0.6f, 2.19f}, {-1.86f, 0.6f, 1.35f}, {-1.86f, 0.6f, -1.35f}, {0.71f, 0.6f, -2.19f},
+    {0, 7.5f, 0},
+    {1.6f, 3.4f, 0}, {0.49f, 3.4f, 1.52f}, {-1.29f, 3.4f, 0.94f}, {-1.29f, 3.4f, -0.94f}, {0.49f, 3.4f, -1.52f},
+    {0, 4.8f, 0},
+    {2.3f, 0.6f, 0}, {0.71f, 0.6f, 2.19f}, {-1.86f, 0.6f, 1.35f}, {-1.86f, 0.6f, -1.35f}, {0.71f, 0.6f, -2.19f},
 };
 const uint8_t PINE_T[][3] = {
     {6, 7, 8}, {6, 8, 9}, {6, 9, 10}, {6, 10, 11}, {6, 11, 7}, {0, 1, 2}, {0, 2, 3}, {0, 3, 4}, {0, 4, 5}, {0, 5, 1},
@@ -104,15 +106,16 @@ void slab(Model &m, float x, float z, float yaw, V3 half, float lean, uint32_t c
     for (int k = 0; k < 4; ++k) {
         for (int up = 0; up < 2; ++up) {
             const float u = us[k] + lean * float(up), w = ws[k];
-            const V3 at{x + u * cosf(yaw) + w * sinf(yaw), y0 + 2 * half.y * float(up), z - u * sinf(yaw) + w * cosf(yaw)};
-            (up ? top : foot)[k] = at;
+            (up ? top : foot)[k] = V3{x + u * cosf(yaw) + w * sinf(yaw), y0 + 2 * half.y * float(up),
+                                      z - u * sinf(yaw) + w * cosf(yaw)};
         }
     }
     m.loft(foot, top, 4, colour, 0.05f, mixhex(colour, 0x000000, 0.3f), mixhex(colour, 0xFFFFFF, 0.12f));
 }
 
 // A rectangle printed on a box's face: on its front or back (z = at) or a side (x = at); u across, v up.
-void print(Model &m, int face, bool side, float at, float u0, float v0, float u1, float v1, uint32_t color, float glow = 0)
+void print(Model &m, int face, bool side, float at, float u0, float v0, float u1, float v1, uint32_t color,
+           float glow = 0)
 {
     const float us[4] = {u0, u1, u1, u0}, vs[4] = {v0, v0, v1, v1};
     V3 q[4];
@@ -128,7 +131,8 @@ void build_stones(Model &m, Blocks &b)
         const float a = TAU * float(k) / 7;
         const float h = k == 0 || k == 1 ? 2.2f : 1.3f + 0.6f * hash2(k, 1, 5);
         const float turn = k < 2 ? 0 : 0.3f * (hash2(k, 2, 5) - 0.5f);  // (each a little askew, but the bridged two)
-        slab(m, 6 * sinf(a), 6 * cosf(a), a + turn, V3{0.75f, h / 2, 0.35f}, k == 4 ? 0.3f : 0, k == 3 ? DARK_STONE : STONE);
+        slab(m, 6 * sinf(a), 6 * cosf(a), a + turn, V3{0.75f, h / 2, 0.35f}, k == 4 ? 0.3f : 0,
+             k == 3 ? DARK_STONE : STONE);
         b.add(6 * sinf(a), 6 * cosf(a), 1.8f);
     }
     const float a = TAU / 14, r = 6 * cosf(a);  // the lintel over the first two
@@ -226,7 +230,7 @@ public:
         }
         land_.init(CELL, height, this);  // heights are worked out as they are first needed, then kept
         eye_y_ = land_.ground(0, 0).h + EYE;
-        // golden hour: the sun low in the south, behind the walk at the start (the landmarks' fronts lit), the haze warm
+        // golden hour: the sun low in the south, behind the walk at the start (the landmarks' fronts lit), a warm haze
         light_ = Light();
         light_.sun = norm(V3{0.4f, 0.3f, -0.85f});
         light_.sun_col = C3{255, 214, 160}, light_.amb_col = C3{176, 186, 214}, light_.sun_k = 0.75f;
@@ -393,8 +397,9 @@ public:
         }
         const int near = nearest();
         // (facing: degrees from +z, -180..180 however often the walker has turned round)
-        snprintf(out, size_t(capacity), "x=%.1f z=%.1f facing=%d found=%d nearest=%d dist=%.1f guide=%d journal=%s", double(x_),
-                 double(z_), int(angle_diff(0, yaw_) * 180 / PI), n, near, double(distance_to(near)), guide_, menu_.open ? "open" : "closed");
+        snprintf(out, size_t(capacity), "x=%.1f z=%.1f facing=%d found=%d nearest=%d dist=%.1f guide=%d journal=%s",
+                 double(x_), double(z_), int(angle_diff(0, yaw_) * 180 / PI), n, near, double(distance_to(near)),
+                 guide_, menu_.open ? "open" : "closed");
     }
 
     // The journal, kept between runs: which landmarks were ever found.
@@ -590,9 +595,10 @@ private:
         float h = 9 * value_noise(x / 64, z / 64, 4096, s) + 3 * value_noise(x / 22, z / 22, 4096, s + 1) +
                   0.8f * value_noise(x / 8, z / 8, 4096, s + 2);
         const float r = sqrtf(x * x + z * z);
-        h += r > 100 ? (r - 100) * (r - 100) * 0.012f : 0;  // the valley's sides: low (the sky's ridges are its mountains)
+        h += r > 100 ? (r - 100) * (r - 100) * 0.012f : 0;  // the valley's sides: low (the sky's ridges: its mountains)
         const float lx = x - LAKE_X, lz = z - LAKE_Z;
-        return mixf(h, -4, 1 - smoothstep(LAKE_R * 0.3f, LAKE_R * 2, sqrtf(lx * lx + lz * lz)));  // (a wide bowl, any hills)
+        // (a wide bowl, any hills)
+        return mixf(h, -4, 1 - smoothstep(LAKE_R * 0.3f, LAKE_R * 2, sqrtf(lx * lx + lz * lz)));
     }
     float raw_height(float x, float z) const  // with each landmark's clearing levelled, before the lake fills it
     {

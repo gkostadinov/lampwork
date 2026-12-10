@@ -201,7 +201,8 @@ public:
                 float depth;
                 if (cam.screen(puff_[it.a], &at, &depth)) {
                     const float px = puff_r_[it.a] * cam.focal / depth;
-                    cloud_px(fb, at.x, at.y, px, c3(CLOUD), c3(CLOUD_SHADE), 1, sun, float(it.a), 0.5f, c3(CLOUD), 0, 0.5f);
+                    cloud_px(fb, at.x, at.y, px, c3(CLOUD), c3(CLOUD_SHADE), 1, sun, float(it.a), 0.5f, c3(CLOUD), 0,
+                             0.5f);
                 }
             } else if (it.kind == K_GEM) {
                 draw_gem(fb, cam, it.a);
@@ -216,7 +217,8 @@ public:
     {
         out->score = score_;
         out->stage = level_;  // ("Stage 2" at the top right)
-        snprintf(out->line, sizeof out->line, "%d gem%s left \xC2\xB7 best %d", gems_left_, gems_left_ == 1 ? "" : "s", best_);
+        snprintf(out->line, sizeof out->line, "%d gem%s left \xC2\xB7 best %d", gems_left_, gems_left_ == 1 ? "" : "s",
+                 best_);
         memcpy(out->toast, toast_, sizeof out->toast);
         out->toast_seq = toast_seq_;
         out->ambient_wind = 0.5f, out->ambient_birds = 0.2f;
@@ -233,8 +235,8 @@ public:
     void inspect(char *out, int capacity) const override
     {
         const float speed = sqrtf(vel_.x * vel_.x + vel_.z * vel_.z);
-        snprintf(out, size_t(capacity), "x=%.1f y=%.1f z=%.1f speed=%.1f level=%d gems_left=%d to_edge=%.1f", double(pos_.x),
-                 double(pos_.y), double(pos_.z), double(speed), level_, gems_left_, double(to_edge()));
+        snprintf(out, size_t(capacity), "x=%.1f y=%.1f z=%.1f speed=%.1f level=%d gems_left=%d to_edge=%.1f",
+                 double(pos_.x), double(pos_.y), double(pos_.z), double(speed), level_, gems_left_, double(to_edge()));
     }
 
     // The best score, kept between runs: a tag and a number.
@@ -463,7 +465,7 @@ private:
             }
             cam.tint_world(fb, blot, 10, 0, 14);
         }
-        draw_ball(fb, cam, light_, pos_, BALL, MARBLE, 0.7f, 14);  // (all 80 faces from 14 pixels across: it's the star)
+        draw_ball(fb, cam, light_, pos_, BALL, MARBLE, 0.7f, 14);  // (all 80 faces from 14 pixels: it's the star)
         const V3 b = norm(cross(band_, fabsf(band_.y) < 0.9f ? V3{0, 1, 0} : V3{1, 0, 0})), c = cross(band_, b);
         for (int k = 0; k < 10; ++k) {  // the band: its quads turned to the camera
             const float a0 = float(k) * TAU / 10, a1 = float(k + 1) * TAU / 10;
@@ -472,8 +474,8 @@ private:
                 continue;
             }
             const float w = 0.2f, out = BALL * 1.02f;
-            const V3 q[4] = {pos_ + (r0 - band_ * w) * out, pos_ + (r1 - band_ * w) * out, pos_ + (r1 + band_ * w) * out,
-                             pos_ + (r0 + band_ * w) * out
+            const V3 q[4] = {pos_ + (r0 - band_ * w) * out, pos_ + (r1 - band_ * w) * out,
+                             pos_ + (r1 + band_ * w) * out, pos_ + (r0 + band_ * w) * out
                             };
             cam.poly_world(fb, q, 4, light_.px(BAND, norm(r0 + r1), pos_ + (r0 + r1) * (BALL / 2), cam.pos, 0.4f));
         }
