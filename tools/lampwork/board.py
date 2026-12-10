@@ -864,6 +864,8 @@ def format_result(r: Dict[str, Any]) -> str:
             else:
                 where = f"in flash, {', '.join(hot['in_flash'])}" if hot["in_flash"] else "none of it found there"
                 lines.append(f"  the engine's hot code isn't all in IRAM: {where} (LAMPWORK_HOT_IN_IRAM off?)")
+            if hot.get("not_linked"):
+                lines.append(f"  not linked (the game uses none of their code): {', '.join(hot['not_linked'])}")
         if r.get("other_warnings"):
             lines.append(f"  ({r['other_warnings']} warnings elsewhere: ESP-IDF's and its components')")
         lines.append(f"  full log: {r['log']}")

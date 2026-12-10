@@ -260,6 +260,8 @@ def summary_board(r: Result) -> str:
                 if hot["ok"]
                 else f"The engine's hot code isn't all in IRAM (in flash: {', '.join(hot['in_flash']) or 'none'})."
             )
+            if hot.get("not_linked"):
+                lines.append(f"Not linked (the game uses none of their code): {', '.join(hot['not_linked'])}.")
     else:
         errors = [d for d in diags if d["severity"] == "error"]
         if errors:

@@ -314,6 +314,9 @@ class WithIdf(Case):
         text = board.format_result(r)
         self.assertIn("board build for the ESP-Mosaico (esp32s31): ok", text)
         self.assertIn("4,096 bytes, 0.0% of main_app (0xdf0000)", text)
+        unused = ", ".join(board.hot_objects(CHECKOUT)[2:])
+        self.assertIn(f"  not linked (the game uses none of their code): {unused}\n", text)
+        self.assertIn(f"Not linked (the game uses none of their code): {unused}.", mcp_tools.summary_board(r))
         # the next build only builds; new settings (another ESP-IDF) set the target again
         again = self.build("esp32s31")
         self.assertEqual((again["configured"], self.asked()[-1]), (False, ["--preview", "build"]))
