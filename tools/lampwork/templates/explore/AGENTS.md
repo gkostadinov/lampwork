@@ -18,9 +18,10 @@ lampwork check              # the checks a finished game passes; --full adds the
 lampwork docs --query Menu  # the engine's API as it is: declarations and their comments
 ```
 
-Add `--json` to any command for its result as JSON (`lampwork docs --page cli` lists every option). For each feature,
-write a scenario in `scenarios/` whose `"expect"` entries say what must happen (`lampwork docs --page scenarios`), run
-it, and look at its sheet. A game is done when `lampwork check --full` passes. The scenarios it comes with:
+Add `--json` to any command but `mcp` for its result as JSON (`lampwork docs --page cli` lists every option). For each
+feature, write a scenario in `scenarios/` whose `"expect"` entries say what must happen
+(`lampwork docs --page scenarios`), run it, and look at its sheet. A game is done when `lampwork check --full` passes.
+The scenarios it comes with:
 
 - `smoke`: a walk to the ring of stones, the journal opened and a row picked, then a turn towards it;
 - `idle`: no input, the walker stands still;

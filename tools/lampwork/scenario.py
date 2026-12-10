@@ -15,17 +15,17 @@ A scenario::
                 {"event": "EV_PICKUP", "op": ">=", "count": 1}]}
 
 Times are a frame number (75; 30 frames a second, counted from 0) or seconds as a string ("2.5s"); "end" where it
-says so. A string time without the "s" is a frame number too, so a hold's "from" and "to" can't mix the two ("0s" to
-"4" is frame 4, a mistake: write "4s"). Settings (all optional):
+says so. A string time without the "s" is a frame number too, so a hold's "from" and "to" given as strings can't mix
+the two: "0s" to "4" is refused (write "4s"), and "0s" to the number 4 ends at frame 4. Settings (all optional):
 
 - seed (default 1), mode: play | demo (the title demo: reset(seed, true)) | bot (set_bot(true), then a played run),
   level: Input::level, 0 easy, 1 normal, 2 hard (default 1), seconds or frames (default 10 s, at most 30 minutes;
-  lampwork run --seconds cuts a run short, dropping the inputs, captures and expectations after its end and listing
-  them in the result), after_demo (that long of the title
-  demo first, on the same object, as a board plays it), stop: over (default: the run ends when over() turns true) |
-  never, view: panel (default: doubled, with the HUD, as a board shows it) | frame | both, dim 0..32 (the panel's odd
-  rows dimmed as on a board), device: {pad, camera, show_speed, module: true/false, day: days since 1970}, load: a save
-  file to resume() from (relative to the scenario), dt: seconds a step or "jitter", measure_stack: true.
+  lampwork run --seconds cuts a run short, dropping the inputs, captures and expectations after its end and listing them
+  in the result), after_demo (that long of the title demo first, on the same object, as a board plays it), stop: over
+  (default: the run ends when over() turns true) | never, view: panel (default: doubled, with the HUD, as a board shows
+  it) | frame | both, dim 0..32 (the panel's odd rows dimmed as on a board), device: {pad, camera, show_speed, module:
+  true/false, day: days since 1970}, load: a save file to resume() from (relative to the scenario), dt: seconds a step
+  or "jitter", measure_stack: true.
 - capture: {"every": "2s"}, a list of times, or {"at": [...], "every": ...}; default: 0, a quarter, a half, three
   quarters and the end. Each expect's time is captured too. At most 120 captures a run ("end" counts as one).
   lampwork run --capture says the same for one run: "every=0.5s", "0,1.8s,4.3s,end" or "every=1s,end".

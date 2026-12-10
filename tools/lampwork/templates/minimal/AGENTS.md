@@ -17,9 +17,9 @@ lampwork check              # the checks a finished game passes; --full adds the
 lampwork docs --query Hud   # the engine's API as it is: declarations and their comments
 ```
 
-Add `--json` to any command for its result as JSON (`lampwork docs --page cli` lists every option). For each feature,
-write a scenario in `scenarios/` whose `"expect"` entries say what must happen (`lampwork docs --page scenarios`), run
-it, and look at its sheet. A game is done when `lampwork check --full` passes.
+Add `--json` to any command but `mcp` for its result as JSON (`lampwork docs --page cli` lists every option). For each
+feature, write a scenario in `scenarios/` whose `"expect"` entries say what must happen
+(`lampwork docs --page scenarios`), run it, and look at its sheet. A game is done when `lampwork check --full` passes.
 
 `inspect()` is the game's readout of what the HUD doesn't show (`x=12.5 speed=4.1 mode=climb`): keep it up to date
 with what you are working on. Each capture's is printed under its picture on the sheet and kept in report.json, and

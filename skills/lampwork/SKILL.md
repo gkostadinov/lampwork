@@ -10,8 +10,8 @@ software. It runs on an ESP32 board, where a frame has 33 ms, and on a desktop, 
 play it headless and check it. Work on the desktop; the board comes last.
 
 `lampwork` is `bin/lampwork` in a Lampwork checkout (put that folder on `PATH`), or `python3 <checkout>/tools/lampwork`.
-Add `--json` to any command for its result as one JSON document. Exit status 0 is ok, 1 the game failed, 2 a wrong
-command.
+Add `--json` to any command but `mcp` for its result as one JSON document. Exit status 0 is ok, 1 the game failed, 2 a
+wrong command.
 
 ## The loop
 
@@ -31,7 +31,8 @@ lampwork check --full          # and the slow ones; the game is done when this p
 3. For each feature write `scenarios/<feature>.json` with the input that uses it and `expect` entries that say what
    must happen, and play it with `lampwork run <feature>`:
 
-   For the `minimal` template, ahead to the first lantern and then the burst (`scenarios/first_lantern.json`):
+   For example, one you might write for the `minimal` template, ahead to the first lantern and then the burst
+   (`scenarios/first_lantern.json`):
 
    ```json
    {"description": "Ahead to the first lantern, then the burst", "seed": 1, "seconds": 6,
@@ -77,14 +78,14 @@ checks. With an MCP client, `python3 <checkout>/tools/lampwork mcp` offers the s
 - A `std::vector` that grows, a `std::string` built each frame, or `new` while playing: `no_play_alloc` fails.
 - State in static or global variables, or a member the demo changed and `reset()` doesn't set again:
   `deterministic` or `reset_after_demo` fails.
-- Mixing time forms in a range: `"0s"` to `"4"` means frame 4. Write `"4s"`.
+- Mixing time forms in a range: `"0s"` to `4` ends at frame 4 (`"0s"` to `"4"` is refused). Write `"4s"`.
 - Trusting a scenario whose expectations hold without looking at its sheet.
 - Quoting the desktop's board estimate as a chip's speed.
 
 ## On a board
 
-`lampwork build --board` makes the game an ESP-IDF app for the ESP-Mosaico in `build/board/esp32s31/`
-(`--installer` for the board's own installer, `--target esp32p4` headless) and builds it when ESP-IDF is set up in
-the shell. Don't edit that app: the next build writes over it. Never flash a board yourself and never run
-`idf.py flash` on the ESP-Mosaico (it writes over the board's bootloader): say what was built and leave installing it
-to the owner (`lampwork docs --page board`).
+`lampwork build --board` makes the game an ESP-IDF app for the ESP-Mosaico in `build/board/esp32s31/` (`--installer` for
+the board's own installer, in `build/board/esp32s31-installer/`; `--target esp32p4` headless) and builds it when ESP-IDF
+is set up in the shell. Don't edit that app: the next build writes over it. Never flash a board yourself and never run
+`idf.py flash` on the ESP-Mosaico (it writes over the board's bootloader): say what was built and leave installing it to
+the owner (`lampwork docs --page board`).

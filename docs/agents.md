@@ -14,8 +14,8 @@ The same loop, short, is an Agent Skill in [skills/lampwork/SKILL.md](../skills/
 - Python 3.9 or later, CMake 3.19 or later and a C++17 compiler. SDL2 only for `lampwork play`'s window.
 - For a board build, ESP-IDF (6.2 or later for the ESP-Mosaico) set up in the shell. Never needed for the loop.
 
-`lampwork` is `bin/lampwork` in the checkout (put that folder on `PATH`), or `python3 <checkout>/tools/lampwork`.
-Every command takes `--json` and then prints one JSON document; exit status 0 is ok, 1 means the command ran and the
+`lampwork` is `bin/lampwork` in the checkout (put that folder on `PATH`), or `python3 <checkout>/tools/lampwork`. Every
+command but `mcp` takes `--json` and then prints one JSON document; exit status 0 is ok, 1 means the command ran and the
 game failed (a build error, a crash, a failed expectation or check), 2 means it was asked for wrongly.
 
 ## The loop
@@ -56,8 +56,8 @@ Then change `game/<id>.cpp` a step at a time, and after each step build, run and
 ## Scenarios: a test for each feature
 
 A scenario is a JSON file in `scenarios/`: a seed, held and one-frame input, captures, and `expect` entries that say
-what must happen. `lampwork run <name>` plays it headless and judges it. For example, in a project made from `roll`,
-`scenarios/first_gem.json`:
+what must happen. `lampwork run <name>` plays it headless and judges it. For example, a scenario you might write in a
+project made from `roll`, `scenarios/first_gem.json`:
 
 ```json
 {"description": "Tilt ahead to the first gem, then stop",
@@ -79,7 +79,7 @@ check` runs every scenario's expectations again.
 - Held input (`hold`: `x`, `y`, `turn`, `absolute`, `left`, `right`, `look`, `weave`) lasts from `from` up to `to`;
   one-frame input (`action`, `tap`, `button`, `choice`, `shake`, `debug`, `save`, `roundtrip`) happens `at` a time.
 - Times are seconds as a string (`"2.5s"`) or a frame number (`75`, 30 a second). A range's ends are both seconds or
-  both frames: `"0s"` to `"4"` is frame 4, a mistake.
+  both frames: `"0s"` to `"4"` is refused, and `"0s"` to `4` ends at frame 4.
 - Keep `smoke.json` a short run that uses the controls, and `idle.json` the same seed with no input: the checks
   compare them.
 - `--input` is the same in one line for a quick try: `"y=1@0s-4s; tap=120,200@5s; action@6s"`.
@@ -157,6 +157,6 @@ run `idf.py flash` on the ESP-Mosaico. No game made by `lampwork new` has run on
 - `Hud::meter_name` pointing at a buffer that changes; a meter outside 0..1.
 - Treating `action`, taps, `button` or `choice` as held (they last one frame), or `x` and `y` as one-frame.
 - A title demo that can end (`demo_never_ends`), or a demo that leaves state a played run then sees.
-- Mixing time forms in a range (`"0s"` to `"4"`), or a scenario whose expectations hold while its sheet shows the
-  wrong scene.
+- Mixing time forms in a range (`"0s"` to `4` ends at frame 4), or a scenario whose expectations hold while its
+  sheet shows the wrong scene.
 - Editing `build/board/...`: the next `lampwork build --board` writes over it. Change the game.

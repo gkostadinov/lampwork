@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The command line: parses it, finds the project, runs a command and prints its result.
 
-Every command takes --project DIR (default: the current folder, or the nearest one above it with a lampwork.json)
-and --json (the result as JSON on stdout; the default is a short summary for people). Exit status: 0 ok, 1 the
-command ran and failed (a build error, a failed check or expectation, a crash), 2 bad usage.
+Every command takes --project DIR (default: the current folder, or the nearest one above it with a lampwork.json),
+and every one but mcp (whose stdout is the protocol's) --json (the result as JSON on stdout; the default is a short
+summary for people). Exit status: 0 ok, 1 the command ran and failed (a build error, a failed check or expectation, a
+crash), 2 bad usage.
 """
 
 from __future__ import annotations

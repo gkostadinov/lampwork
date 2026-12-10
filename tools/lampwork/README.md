@@ -28,11 +28,11 @@ bin\lampwork.cmd <command> [options]          # the same (Windows)
 | `play [--seed N] [--demo] [--scale 2-4]` | opens the game in a window |
 | `mcp [--project DIR]` | the MCP server on stdio (below) |
 
-Every command takes `--project DIR` (default: the current folder, or the nearest one above it with a `lampwork.json`)
-and `--json`, which prints the result as one JSON document: that JSON is the contract the MCP server, CI and the docs
-build on. Exit status: 0 ok; 1 the command ran and failed (a build error, a crash, a failed expectation or check); 2 the
-command was asked for wrongly. `lampwork docs --page cli` has every option, `--page scenarios` the scenario format and
-`--page checks` the checks.
+Every command takes `--project DIR` (default: the current folder, or the nearest one above it with a `lampwork.json`),
+and every one but `mcp` (whose output is the protocol's) takes `--json`, which prints the result as one JSON document:
+that JSON is the contract the MCP server, CI and the docs build on. Exit status: 0 ok; 1 the command ran and failed (a
+build error, a crash, a failed expectation or check); 2 the command was asked for wrongly. `lampwork docs --page cli`
+has every option, `--page scenarios` the scenario format and `--page checks` the checks.
 
 `lampwork build --board` makes the game an ESP-IDF app in `build/board/<target>/` (`esp32s31`, the ESP-Mosaico, by
 default; `esp32p4` headless; `esp32s3`, the ESP32-S3-BOX-3, whose glue has never been compiled), and builds it when
