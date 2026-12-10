@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: Apache-2.0
+# The lampwork command line and its MCP server as a Python package, so that they run without a clone:
+#   uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+#   uv tool install git+https://github.com/gkostadinov/lampwork    (or pipx install, or pip install, the same URL)
+# The package is tools/lampwork (standard library only). Building a game needs the engine's sources, so the package
+# carries a copy of them in lampwork/_tree/, where util.CHECKOUT finds them: what a desktop or board build compiles,
+# and the pages and headers lampwork docs and the MCP resources read. A checkout needs none of this: bin/lampwork runs
+# tools/lampwork where it is. Users still need CMake and a C++17 compiler to build games (and ESP-IDF for a board).
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lampwork"
+dynamic = ["version"]
+description = "Make, build, run and check ESP32 3D games made with the Lampwork 3D Engine: a command line and an MCP server for people and coding agents"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+keywords = [
+    "esp32",
+    "esp-idf",
+    "game-engine",
+    "3d-engine",
+    "software-renderer",
+    "embedded",
+    "microcontroller",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment",
+    "Topic :: Software Development :: Embedded Systems",
+]
+
+[project.urls]
+Homepage = "https://github.com/gkostadinov/lampwork"
+Documentation = "https://github.com/gkostadinov/lampwork/blob/main/docs/README.md"
+Issues = "https://github.com/gkostadinov/lampwork/issues"
+Changelog = "https://github.com/gkostadinov/lampwork/blob/main/CHANGELOG.md"
+
+[project.scripts]
+lampwork = "lampwork.__main__:main"
+
+[tool.setuptools]
+# lampwork._tree is the repository's root seen as a package of data: only the files listed below go into it.
+package-dir = { "" = "tools", "lampwork._tree" = "." }
+packages = ["lampwork", "lampwork._tree"]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = { attr = "lampwork.VERSION" }
+
+[tool.setuptools.package-data]
+lampwork = ["templates/*/*", "templates/*/.gitignore", "templates/*/*/*"]
+"lampwork._tree" = [
+    "CMakeLists.txt",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "AGENTS.md",
+    "docs/*.md",
+    "cmake/*.cmake",
+    "components/lampwork/*",
+    "components/lampwork_esp32/*",
+    "components/lampwork_esp32/include/*",
+    "components/lampwork_esp32/src/*",
+    "boards/*/*",
+    "boards/*/include/*",
+    "boards/*/src/*",
+    "tools/runner/*",
+]

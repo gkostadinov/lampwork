@@ -6,10 +6,11 @@ against the tools' outputSchema and the contact sheets read back as PNGs. The st
 see the build error come back as a tool result. Then (POSIX) the shutdown: the end of input and SIGTERM in the middle
 of a build leave nothing building. Needs CMake and a C++17 compiler; takes well under a minute.
 
-    python3 tools/lampwork/tests/mcp_end_to_end.py [--work DIR] [--keep]
+    python3 tools/lampwork/tests/mcp_end_to_end.py [--work DIR] [--keep] [--command CMD]
 
 --work is where the temporary projects go (default: the system's temporary folder); they are deleted when everything
-passed, and kept to look at when something failed (or with --keep).
+passed, and kept to look at when something failed (or with --keep). --command starts another lampwork command's
+server than this checkout's, such as an installed one (--command lampwork).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import base64
 import json
 import os
 import queue
+import shlex
 import shutil
 import signal
 import struct
@@ -42,6 +44,7 @@ MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
 TOOLS = ["lampwork_new", "lampwork_build", "lampwork_run", "lampwork_check", "lampwork_docs"]
 TIMEOUT = 300  # seconds a request may take
+COMMAND = [sys.executable, str(CLI)]  # the lampwork command whose server is tested (--command replaces it)
 
 
 class Failed(Exception):
@@ -84,7 +87,7 @@ class Client:
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         env.pop("LAMPWORK_PROJECT", None)
         self.proc = subprocess.Popen(
-            [sys.executable, str(CLI), "mcp"],
+            [*COMMAND, "mcp"],
             cwd=str(cwd),
             env=env,
             stdin=subprocess.PIPE,
@@ -428,7 +431,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--work", help="where the temporary projects go")
     ap.add_argument("--keep", action="store_true", help="keep the projects afterwards")
+    ap.add_argument("--command", help="the lampwork command to test (default: this checkout's, with this Python)")
     args = ap.parse_args()
+    if args.command:
+        COMMAND[:] = shlex.split(args.command)
     if args.work:
         Path(args.work).mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="lampwork-mcp-e2e-", dir=args.work)).resolve()

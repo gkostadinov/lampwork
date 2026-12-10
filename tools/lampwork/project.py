@@ -18,7 +18,9 @@ lampwork.json (written by ``lampwork new``; CMakeLists.txt reads the same file):
 - lampwork_dir: the Lampwork checkout the game builds against, relative to the project (as lampwork new writes it,
   so the project can move with its checkout) or absolute. The LAMPWORK_DIR environment variable overrides it. When
   it names no checkout (a project copied elsewhere) and LAMPWORK_DIR isn't set, the checkout this lampwork runs from
-  is used, with a line on stderr saying so.
+  is used, with a line on stderr saying so. A project made by an installed lampwork (pip, pipx, uv tool or uvx) has
+  no lampwork_dir: it builds against the sources of whichever lampwork runs it, so it still builds after that
+  lampwork is upgraded or uv's cache is emptied.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
-from .util import CHECKOUT, UsageError
+from .util import CHECKOUT, UsageError, is_checkout
 
 PROJECT_FILE = "lampwork.json"
 FORMAT = 1
@@ -110,13 +112,6 @@ def lampwork_checkout(recorded: Optional[str], root: Optional[Path] = None) -> P
             path = root / path
         return path.resolve()
     return CHECKOUT
-
-
-def is_checkout(path: Path) -> bool:
-    """Whether path is a Lampwork checkout (the engine and lampwork_add_game() are there)."""
-    return (path / "components" / "lampwork" / "lampwork.h").is_file() and (
-        path / "cmake" / "LampworkGame.cmake"
-    ).is_file()
 
 
 def load(root: Path) -> Project:

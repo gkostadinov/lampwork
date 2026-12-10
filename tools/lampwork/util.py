@@ -1,18 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the commands share: their two kinds of failure, paths shown relative to the project, and the checkout."""
+"""What the commands share: their two kinds of failure, paths shown relative to the project, and the engine's sources
+(the checkout)."""
 
 from __future__ import annotations
 
 import os
 import shlex
+import shutil
 import sys
 from pathlib import Path
 from typing import Iterable, Optional, Union
 
-# The Lampwork checkout these tools are part of (tools/lampwork/ is two levels down).
-CHECKOUT = Path(__file__).resolve().parents[2]
-# How the command line starts, for the repro commands the tools print.
+
+def is_checkout(path: Path) -> bool:
+    """Whether path holds Lampwork's sources a game builds against: the engine and lampwork_add_game()."""
+    return (path / "components" / "lampwork" / "lampwork.h").is_file() and (
+        path / "cmake" / "LampworkGame.cmake"
+    ).is_file()
+
+
+def sources_of(package: Path) -> Path:
+    """The engine's sources the lampwork package in this folder builds games against: the Lampwork checkout it is
+    part of (tools/lampwork/ is two levels down), else the copy of the sources an installed package carries in its
+    _tree/ folder (pyproject.toml says which files)."""
+    return package.parents[1] if is_checkout(package.parents[1]) else package / "_tree"
+
+
+# The package's own folder (tools/lampwork/ in a checkout), for the repro commands the tools print.
 CLI = Path(__file__).resolve().parent
+# The engine's sources games build against, called the checkout (in an installed package, its own copy of them).
+CHECKOUT = sources_of(CLI)
+# Whether this lampwork was installed as a package (pip, pipx, uv tool or uvx), not run from a checkout.
+INSTALLED = CHECKOUT != CLI.parents[1]
 
 
 class UsageError(Exception):
@@ -43,9 +62,27 @@ def command_line(words: Iterable[str]) -> str:
 
 
 def cli_words(*args: str) -> list:
-    """The words that run this command line again: python3 <checkout>/tools/lampwork <args>."""
+    """The words that run this command line again: python3 <checkout>/tools/lampwork <args>, or for an installed
+    lampwork, this Python with -m lampwork."""
+    if INSTALLED:  # (looked up when called, so a test can change it)
+        return [sys.executable, "-m", "lampwork", *args]
     exe = "python3" if os.name != "nt" else "python"
     return [exe, str(CLI), *args]
+
+
+def in_cache(command: Path) -> bool:
+    """Whether a command runs from a cache, which can be emptied at any time: a folder above its environment (the
+    folder its bin/ is in) is marked by a CACHEDIR.TAG, as uv's cache is, where uvx makes its environments. (uv marks
+    each environment it makes too, a uv tool install's among them, so the environment's own mark doesn't count.)"""
+    env = command.resolve().parent.parent
+    return any((d / "CACHEDIR.TAG").is_file() for d in env.parents)
+
+
+def installed_command() -> Optional[str]:
+    """For an installed lampwork, the lampwork command on PATH as found (links kept, so an upgrade keeps it), unless
+    it runs from a cache; None when there is no such command. A checkout's is bin/lampwork instead."""
+    found = shutil.which("lampwork")
+    return found if found and not in_cache(Path(found)) else None
 
 
 def exe_name(name: str) -> str:

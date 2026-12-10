@@ -3,11 +3,13 @@
 back as a diagnostic; then a project from each of the other templates, built once, its smoke scenario run and checked
 (which plays every scenario's expectations). Needs CMake and a C++17 compiler; takes about a minute.
 
-    python3 tools/lampwork/tests/end_to_end.py [--work DIR] [--keep] [--template NAME ...]
+    python3 tools/lampwork/tests/end_to_end.py [--work DIR] [--keep] [--template NAME ...] [--command CMD [--installed]]
 
 --work is where the temporary projects go (default: the system's temporary folder); they are deleted when everything
 passed, and kept to look at when something failed (or with --keep). --template tries only those templates (minimal
-always: the command line's own steps use it).
+always: the command line's own steps use it). --command tests another lampwork command than this checkout's, such as
+an installed one (--command lampwork); with --installed it also checks that its projects name no checkout and build
+against the engine's sources the package carries, not this checkout's.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -27,6 +30,8 @@ CHECKOUT = Path(__file__).resolve().parents[3]
 CLI = CHECKOUT / "tools" / "lampwork"
 TEMPLATES = CHECKOUT / "tools" / "lampwork" / "templates"
 GAME = "lantern_test"
+COMMAND = [sys.executable, str(CLI)]  # (--command replaces it)
+INSTALLED = False  # (--installed)
 
 
 class Failed(Exception):
@@ -35,7 +40,7 @@ class Failed(Exception):
 
 def lampwork(*args: str, want: int = 0) -> Tuple[Dict[str, Any], float]:
     """Runs a command with --json; its result and how long it took. Fails unless it exits with want."""
-    cmd = [sys.executable, str(CLI), *args, "--json"]
+    cmd = [*COMMAND, *args, "--json"]
     start = time.monotonic()
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     took = time.monotonic() - start
@@ -62,11 +67,20 @@ def steps(root: Path) -> List[str]:
     expect(r["ok"] and r["id"] == GAME and f"game/{GAME}.cpp" in r["files"], "new made the project", r)
     lampwork("new", project, want=2)  # (not into a folder that isn't empty)
     done.append(f"new: {len(r['files'])} files ({took:.1f} s)")
+    if INSTALLED:
+        recorded = json.loads((Path(project) / "lampwork.json").read_text(encoding="utf-8"))
+        expect("lampwork_dir" not in recorded, "an installed lampwork's project names no checkout", recorded)
 
     r, took = lampwork("build", "--project", project)
     expect(r["ok"] and r["errors"] == 0 and r["targets"]["run"], "the template builds", r)
     expect(not [d for d in r["diagnostics"] if (d["file"] or "").startswith("game/")], "no warnings in the game", r)
     done.append(f"build: {r['targets']['run']} ({took:.1f} s)")
+    if INSTALLED:
+        cache = (Path(project) / "build" / "desktop" / "CMakeCache.txt").read_text(encoding="utf-8")
+        engine = Path(next(line.split("=", 1)[1] for line in cache.splitlines() if line.startswith("LAMPWORK_DIR:")))
+        inside = engine.resolve() == CHECKOUT.resolve() or CHECKOUT.resolve() in engine.resolve().parents
+        expect(not inside and (engine / "components" / "lampwork" / "lampwork.h").is_file(), f"built from {engine}")
+        done.append(f"installed: the project names no checkout, and built against {engine}")
 
     r, took = lampwork("run", "smoke", "--project", project)
     expect(r["ok"] and r["expect_ok"] and r["frames_run"] > 0, "the smoke scenario's expectations hold", r)
@@ -102,7 +116,7 @@ def steps(root: Path) -> List[str]:
     expect(r2["error"] == "the build failed" and r2["build"]["errors"] >= 1, "run reports the failed build", r2)
     done.append(f"build error: {first['file']}:{first['line']}: {first['message']} ({took:.1f} s)")
 
-    if os.name != "nt":
+    if os.name != "nt" and COMMAND[1:] == [str(CLI)]:
         shim = subprocess.run(
             [str(CHECKOUT / "bin" / "lampwork"), "docs", "--query", "Hud", "--limit", "1", "--json"],
             capture_output=True,
@@ -158,7 +172,13 @@ def main() -> int:
     ap.add_argument("--work", help="where the temporary project goes")
     ap.add_argument("--keep", action="store_true", help="keep the projects afterwards")
     ap.add_argument("--template", action="append", help="only this template besides minimal (again for more)")
+    ap.add_argument("--command", help="the lampwork command to test (default: this checkout's, with this Python)")
+    ap.add_argument("--installed", action="store_true", help="--command is an installed package's (more checks)")
     args = ap.parse_args()
+    global INSTALLED
+    if args.command:
+        COMMAND[:] = shlex.split(args.command)
+    INSTALLED = args.installed
     others = [t for t in templates() if t != "minimal" and (not args.template or t in args.template)]
     if args.work:
         Path(args.work).mkdir(parents=True, exist_ok=True)

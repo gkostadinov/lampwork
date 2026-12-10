@@ -15,6 +15,7 @@ same loop, short, is an Agent Skill in [skills/lampwork](../../skills/lampwork/S
 python3 tools/lampwork <command> [options]    # from a Lampwork checkout
 bin/lampwork <command> [options]              # the same (POSIX shells; PYTHON picks the interpreter)
 bin\lampwork.cmd <command> [options]          # the same (Windows)
+lampwork <command> [options]                  # installed as a package (below)
 ```
 
 | Command | What it does |
@@ -82,9 +83,29 @@ can still be over it on a chip. To measure, run a game on a chip: `examples/esp3
 
 A project's `lampwork.json` records the checkout relative to the project, and its README and AGENTS.md name commands
 as `lampwork <command>`, so a project names no folder of this machine's; only `.mcp.json` (left out of git by the
-project's `.gitignore`) holds the checkout's absolute path. Two builds of a project never share a build folder: the
+project's `.gitignore`) holds the checkout's absolute path. A project made by an installed lampwork records no checkout
+at all: it builds against the sources of whichever lampwork runs it. Two builds of a project never share a build folder: the
 second waits for the first (`build/<kind>.lock` names who holds it), and a build, run or check stopped by a signal
 or a timeout stops the programs it started (each runs in a process group of its own).
+
+## Installing it without a clone
+
+The repository is also a Python package ([pyproject.toml](../../pyproject.toml)): the command line and the MCP server,
+with a copy of what a game's build reads from Lampwork (the engine, the ESP32 runtime, the board glue, the runner,
+`cmake/`), the templates, and the pages and headers `lampwork docs` serves. Installed, `lampwork` is a command on
+`PATH`; uvx runs it with nothing installed, which is how an MCP client can start the server without a clone:
+
+```sh
+uv tool install git+https://github.com/gkostadinov/lampwork            # or pipx install, or pip install, the same URL
+uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp     # no install: uv's cache holds it
+```
+
+Both need git, and uvx needs uv. Building games still needs CMake and a C++17 compiler (and ESP-IDF for a board): the
+package brings only the Python side and the sources. An installed lampwork works as a checkout's does, with two
+differences. `lampwork new` records no checkout in `lampwork.json`, so the project builds against the sources of
+whichever lampwork runs it, and still builds after an upgrade or after uv empties its cache. And it writes `.mcp.json`
+only when a `lampwork` command on `PATH` will last: uvx runs one from uv's cache, which can be emptied, so a project
+made through uvx gets none, and `lampwork new` says so.
 
 ## The MCP server
 

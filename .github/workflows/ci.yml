@@ -105,6 +105,41 @@ jobs:
           python -m pip install ruff==0.9.7
           ruff check --config tools/quality/ruff.toml tools
 
+  installed:
+    # The lampwork command installed as a package from this checkout (pyproject.toml), as pip, pipx, uv tool and uvx
+    # install it from GitHub, then the command line's and the MCP server's end-to-end tests through the installed
+    # command: its projects name no checkout, and build against the engine's sources the package carries.
+    name: Installed package (Linux, pip and uvx)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: 1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - name: Install with pip, in a virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install .
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: The command line, end to end
+        run: |
+          lampwork --version
+          python tools/lampwork/tests/end_to_end.py --command lampwork --installed --template drive
+      - name: The MCP server, end to end
+        run: python tools/lampwork/tests/mcp_end_to_end.py --command lampwork
+      - name: The MCP server through uvx, from the checkout
+        run: |
+          python -m pip install uv
+          uvx --from "$GITHUB_WORKSPACE" lampwork --version
+          python tools/lampwork/tests/mcp_end_to_end.py --command "uvx --from $GITHUB_WORKSPACE lampwork"
+
   esp-idf:
     # The ESP32 projects built with ESP-IDF in Espressif's image, each from a fresh build folder with ldgen's mapping
     # check on, then checked for warnings in Lampwork's sources and for the engine's hot code in IRAM

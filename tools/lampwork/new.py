@@ -5,7 +5,8 @@ A template is a folder under tools/lampwork/templates/ with a template.json ({"d
 project's files. Its text is written with these words replaced: template_id (the game's id), Template Title (its
 title), TemplateGame (its class) and @LAMPWORK_DIR@ (this checkout, relative to the project where it can be);
 template_id in a file's name too. lampwork.json and .mcp.json (this machine's command line for MCP clients) are
-written here.
+written here. An installed lampwork (pip, pipx, uv tool or uvx) records no checkout in lampwork.json, so the project
+builds against whichever lampwork runs it, and writes .mcp.json only when a lampwork command on PATH will last.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .project import FORMAT, PROJECT_FILE, check_id, check_title
-from .util import CHECKOUT, UsageError, cli_words, command_line
+from .util import CHECKOUT, INSTALLED, UsageError, cli_words, command_line, installed_command
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 MANIFEST = "template.json"
@@ -63,6 +64,16 @@ def recorded_checkout(checkout: Path, target: Path) -> str:
         return checkout.resolve().as_posix()
 
 
+def mcp_server_command(installed: bool = INSTALLED) -> Optional[List[str]]:
+    """The command line an MCP client starts this lampwork's server with, as a project's .mcp.json records it:
+    python3 and this checkout's tools/lampwork, or for an installed lampwork the lampwork command on PATH. None when
+    an installed lampwork has no such command that lasts (uvx runs it from uv's cache)."""
+    if not installed:
+        return cli_words("mcp")
+    found = installed_command()
+    return [found, "mcp"] if found else None
+
+
 def _inside(path: Path, folder: Path) -> bool:
     try:
         path.relative_to(folder)
@@ -77,6 +88,7 @@ def new(
     game_id: Optional[str] = None,
     template: str = "minimal",
     checkout: Path = CHECKOUT,
+    installed: bool = INSTALLED,
 ) -> Dict[str, Any]:
     """Makes the project; the result lists its files and what to do next."""
     target = Path(folder).expanduser().resolve()
@@ -105,8 +117,9 @@ def new(
     cls = class_name(gid)
     src = TEMPLATES / template
     manifest = json.loads((src / MANIFEST).read_text(encoding="utf-8"))
-    recorded = recorded_checkout(checkout, target)
-    words = {"template_id": gid, "Template Title": title, "TemplateGame": cls, "@LAMPWORK_DIR@": recorded}
+    # (an installed lampwork's sources live in its package, which an upgrade or uv's cache can move: none recorded)
+    recorded = None if installed else recorded_checkout(checkout, target)
+    words = {"template_id": gid, "Template Title": title, "TemplateGame": cls, "@LAMPWORK_DIR@": recorded or ""}
 
     def fill(text: str) -> str:
         for k, v in words.items():
@@ -123,20 +136,23 @@ def new(
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(fill(path.read_text(encoding="utf-8")), encoding="utf-8")
         written.append(shown)
-    project = {
+    project: Dict[str, Any] = {
         "lampwork_project": FORMAT,
         "id": gid,
         "title": title,
         "sources": [fill(s) for s in manifest.get("sources", [])],
-        "lampwork_dir": recorded,
     }
+    if recorded is not None:
+        project["lampwork_dir"] = recorded
     (target / PROJECT_FILE).write_text(json.dumps(project, indent=2) + "\n", encoding="utf-8")
-    exe, cli = cli_words()[0], cli_words()[1]
-    mcp = {"mcpServers": {"lampwork": {"command": exe, "args": [cli, "mcp"]}}}
-    (target / ".mcp.json").write_text(json.dumps(mcp, indent=2) + "\n", encoding="utf-8")
-    written += [PROJECT_FILE, ".mcp.json"]
+    written.append(PROJECT_FILE)
+    server = mcp_server_command(installed)
+    if server:
+        mcp = {"mcpServers": {"lampwork": {"command": server[0], "args": server[1:]}}}
+        (target / ".mcp.json").write_text(json.dumps(mcp, indent=2) + "\n", encoding="utf-8")
+        written.append(".mcp.json")
     lw = cli_words()
-    return {
+    out: Dict[str, Any] = {
         "ok": True,
         "dir": str(target),
         "id": gid,
@@ -150,15 +166,26 @@ def new(
             command_line([*lw, "check", "--project", str(target)]),
         ],
     }
+    if not server:
+        out["note"] = (
+            "no .mcp.json: this lampwork runs from uv's cache (uvx), which can be emptied, and no other lampwork "
+            "command is on PATH"
+        )
+    return out
 
 
-def typed_next(r: Dict[str, Any]) -> Optional[List[str]]:
-    """The next steps as a person types them when the lampwork on PATH is this checkout's bin/lampwork: cd into the
-    project, then lampwork build, run and check. None when it isn't (r["next"], whole command lines, then)."""
-    found = shutil.which("lampwork")
-    ours = {(CHECKOUT / "bin" / name).resolve() for name in ("lampwork", "lampwork.cmd")}
-    if not found or Path(found).resolve() not in ours:
-        return None
+def typed_next(r: Dict[str, Any], installed: bool = INSTALLED) -> Optional[List[str]]:
+    """The next steps as a person types them when the lampwork on PATH is this checkout's bin/lampwork (or, for an
+    installed lampwork, a lampwork command that lasts): cd into the project, then lampwork build, run and check. None
+    when it isn't (r["next"], whole command lines, then)."""
+    if installed:
+        if installed_command() is None:
+            return None
+    else:
+        found = shutil.which("lampwork")
+        ours = {(CHECKOUT / "bin" / name).resolve() for name in ("lampwork", "lampwork.cmd")}
+        if not found or Path(found).resolve() not in ours:
+            return None
     try:
         where = os.path.relpath(r["dir"])
     except ValueError:  # (another drive)
@@ -170,6 +197,8 @@ def format_result(r: Dict[str, Any]) -> str:
     """new's result for people."""
     lines = [f"made {r['title']} ({r['id']}, class {r['class']}) in {r['dir']} from the {r['template']} template:"]
     lines += [f"  {f}" for f in r["files"]]
+    if r.get("note"):
+        lines.append(r["note"])
     lines.append("next:")
     lines += [f"  {c}" for c in typed_next(r) or r["next"]]
     return "\n".join(lines)

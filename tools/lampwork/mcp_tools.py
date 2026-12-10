@@ -496,6 +496,7 @@ NEW_OUT = _output(
         "template": {"type": "string"},
         "files": {"type": "array", "items": {"type": "string"}},
         "next": {"type": "array", "items": {"type": "string"}, "description": "the command lines to run next"},
+        "note": {"type": "string", "description": "why no .mcp.json was written (a lampwork run by uvx)"},
     },
     ["dir", "id", "title", "class", "template", "files", "next"],
 )
@@ -660,8 +661,8 @@ TOOLS: Tuple[Tool, ...] = (
             + ", ".join(sorted(new.templates()))
             + ": pick the one nearest the idea; the template argument says what each is): a small working game "
             "(game/<id>.cpp), CMakeLists.txt, lampwork.json, scenarios (smoke.json, idle.json and the template's own), "
-            "README.md, AGENTS.md (the rules a game follows, and what to change first) and .mcp.json. Nothing is "
-            "overwritten. Then read game/<id>.cpp and AGENTS.md, and change the game toward the idea."
+            "README.md, AGENTS.md (the rules a game follows, and what to change first) and .mcp.json (not when "
+            "this lampwork runs from uvx). Nothing is overwritten. Then read game/<id>.cpp and AGENTS.md, and change the game toward the idea."
         ),
         input_schema=_input(
             {
