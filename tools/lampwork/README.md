@@ -101,8 +101,8 @@ with a copy of what a game's build reads from Lampwork (the engine, the ESP32 ru
 `PATH`; uvx runs it with nothing installed, which is how an MCP client can start the server without a clone:
 
 ```sh
-uv tool install git+https://github.com/gkostadinov/lampwork            # or pipx install, or pip install, the same URL
-uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp     # no install: uv's cache holds it
+uv tool install git+https://github.com/gkostadinov/lampwork@v0.1.0            # or pipx install, or pip install, the same URL
+uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp     # no install: uv's cache holds it
 ```
 
 Both need git, and uvx needs uv. Building games still needs CMake and a C++17 compiler (and ESP-IDF for a board): the

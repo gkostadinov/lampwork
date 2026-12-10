@@ -10,9 +10,9 @@ and the checks: https://github.com/gkostadinov/lampwork
 
 ## Add it to an ESP-IDF project
 
-Both ways below work once v0.1.0 is published (the repository, its tag and
-the registry's copy). Until then, clone the repository and name this folder
-with `override_path` in `main/idf_component.yml`, as its examples do.
+The git way below works from the v0.1.0 tag. The registry way waits for the
+registry's copy, which is not uploaded yet. Or clone the repository and name
+this folder with `override_path` in `main/idf_component.yml`, as its examples do.
 
 From the ESP Component Registry:
 
@@ -23,7 +23,7 @@ idf.py add-dependency "gkostadinov/lampwork^0.1.0"
 From git, naming this folder (the repository's root is not a component):
 
 ```sh
-idf.py add-dependency --git https://github.com/gkostadinov/lampwork.git --git-path components/lampwork gkostadinov/lampwork
+idf.py add-dependency --git https://github.com/gkostadinov/lampwork.git --git-path components/lampwork --git-ref v0.1.0 gkostadinov/lampwork
 ```
 
 which writes this into `main/idf_component.yml`:
@@ -33,6 +33,7 @@ dependencies:
   gkostadinov/lampwork:
     git: https://github.com/gkostadinov/lampwork.git
     path: components/lampwork
+    version: v0.1.0
 ```
 
 In the build the component is called `gkostadinov__lampwork`, or `lampwork`

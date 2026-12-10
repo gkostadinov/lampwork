@@ -62,8 +62,9 @@ dependencies:
     version: v0.1.0                    # a release's tag or a commit: pin one
 ```
 
-That works once v0.1.0 is published; until then, clone this repository and name this folder with `override_path`,
-as the examples do.
+That works once the engine and the runtime are in the ESP Component Registry too, as the glue beside it needs
+(v0.1.0 is tagged here; the registry has no copy yet). Until then, clone this repository and name this folder
+with `override_path`, as the examples do.
 
 Copy this component's `sdkconfig.defaults` into the app (for example as `sdkconfig.iris`) and list it in the app's
 `SDKCONFIG_DEFAULTS` after the board's settings and before the app's own:

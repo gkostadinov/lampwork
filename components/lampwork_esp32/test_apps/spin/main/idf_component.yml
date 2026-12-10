@@ -1,5 +1,5 @@
 # The engine and the runtime from this repository (an app of your own names their registry versions instead, once
-# v0.1.0 is published: the runtime's README.md, "Use").
+# the registry has v0.1.0: the runtime's README.md, "Use").
 dependencies:
   idf: ">=5.4"
   gkostadinov/lampwork:

@@ -24,7 +24,7 @@ The game itself is in `main/spin_game.h`; `main/main.cpp` is the app around it. 
 (`boards/*/test_apps`, such as the ESP-Mosaico's `smoke`) run the same game on their boards.
 
 The engine and the runtime come from this repository through `override_path` in `main/idf_component.yml`, so the
-build downloads nothing. An app of your own lists their registry versions instead, once v0.1.0 is published (see
+build downloads nothing. An app of your own lists their registry versions instead, once the registry has v0.1.0 (see
 the runtime's README).
 
 ```sh

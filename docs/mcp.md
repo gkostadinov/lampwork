@@ -35,12 +35,12 @@ It prints commands to run and blocks to paste, and changes nothing itself. The c
 [uv](https://docs.astral.sh/uv/)'s `uvx`, which fetches Lampwork from GitHub into uv's cache and runs it:
 
 ```sh
-uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
 ```
 
 <p>
-<a href="https://cursor.com/install-mcp?name=lampwork&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2drb3N0YWRpbm92L2xhbXB3b3JrIiwibGFtcHdvcmsiLCJtY3AiXX0%3D"><img src="https://img.shields.io/badge/Cursor-Add_the_lampwork_server-000000" alt="Add the lampwork MCP server to Cursor"></a>
-<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lampwork%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252Fgkostadinov%252Flampwork%2522%252C%2522lampwork%2522%252C%2522mcp%2522%255D%257D"><img src="https://img.shields.io/badge/VS_Code-Install_the_lampwork_server-0098FF" alt="Install the lampwork MCP server in VS Code"></a>
+<a href="https://cursor.com/install-mcp?name=lampwork&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2drb3N0YWRpbm92L2xhbXB3b3JrQHYwLjEuMCIsImxhbXB3b3JrIiwibWNwIl19"><img src="https://img.shields.io/badge/Cursor-Add_the_lampwork_server-000000" alt="Add the lampwork MCP server to Cursor"></a>
+<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lampwork%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252Fgkostadinov%252Flampwork%2540v0.1.0%2522%252C%2522lampwork%2522%252C%2522mcp%2522%255D%257D"><img src="https://img.shields.io/badge/VS_Code-Install_the_lampwork_server-0098FF" alt="Install the lampwork MCP server in VS Code"></a>
 </p>
 
 The two buttons open Cursor or VS Code with that uvx line filled in, for you to confirm. Building a game still needs
@@ -102,15 +102,15 @@ A client starts the server as a program on stdio. There are three ways to have t
 | You have | The command | Notes |
 |---|---|---|
 | a clone | `/path/to/lampwork/bin/lampwork mcp` | POSIX shells. On Windows: `py -3 C:/path/to/lampwork/tools/lampwork mcp`. Nothing to install but Python 3.9 or later |
-| an install | `lampwork mcp` | `uv tool install git+https://github.com/gkostadinov/lampwork`, or `pipx install` (or `pip install`) the same URL. Give a client the absolute path `which lampwork` prints |
-| neither | `uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp` | needs uv and git. The first start fetches and builds it (seconds to a minute). Unpinned, each start looks up `main`'s newest commit, so it needs the network and follows `main` |
+| an install | `lampwork mcp` | `uv tool install git+https://github.com/gkostadinov/lampwork@v0.1.0`, or `pipx install` (or `pip install`) the same URL. Give a client the absolute path `which lampwork` prints |
+| neither | `uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp` | needs uv and git. The first start fetches and builds it (seconds to a minute). Pinned to the v0.1.0 release, so it stays on that version |
 
 The installed package carries the engine's sources, the templates and the docs, so an install or uvx works with no
 clone. A project made by an installed lampwork builds against the sources of whichever lampwork runs it, so it still
-builds after an upgrade, or after uv empties its cache. The uvx line as written follows `main`: at each start uvx
-asks GitHub for the newest commit and builds again when it has changed, so a game builds against whatever engine
-`main` has that day. To stay on one version, put a tag or a commit after the URL
-(`git+https://github.com/gkostadinov/lampwork@<tag>`); no version is tagged yet.
+builds after an upgrade, or after uv empties its cache. The uvx line as written stays on the v0.1.0 release, the
+newest, so a game builds against the same engine every day. To follow `main` instead, drop `@v0.1.0` from the
+URL: at each start uvx then asks GitHub for the newest commit and builds again when it has changed. Each newer
+release moves the tag in these lines.
 
 ## Setup for each client
 
@@ -122,7 +122,7 @@ reload its MCP servers) and look for `lampwork` with five tools in its server li
 ### Claude Code
 
 ```sh
-claude mcp add --scope user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+claude mcp add --scope user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
 ```
 
 `--scope user` adds it to every project; leave it out for the folder you run it in only. `/mcp` in a session lists
@@ -141,7 +141,7 @@ open it again:
   "mcpServers": {
     "lampwork": {
       "command": "/absolute/path/to/uvx",
-      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"],
+      "args": ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"],
       "env": {"PATH": "the PATH your shell has: echo $PATH"}
     }
   }
@@ -164,7 +164,7 @@ names), or the [Cursor button above](#quick-start):
   "mcpServers": {
     "lampwork": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"]
+      "args": ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"]
     }
   }
 }
@@ -175,7 +175,7 @@ names), or the [Cursor button above](#quick-start):
 GitHub Copilot's command line adds it to `~/.copilot/mcp-config.json`, which Copilot in VS Code reads too:
 
 ```sh
-copilot mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+copilot mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
 ```
 
 or put this in `~/.copilot/mcp-config.json` (in `$COPILOT_HOME` when that is set), or for one workspace in a
@@ -187,7 +187,7 @@ or put this in `~/.copilot/mcp-config.json` (in `$COPILOT_HOME` when that is set
     "lampwork": {
       "type": "local",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"],
+      "args": ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"],
       "tools": ["*"]
     }
   }
@@ -202,7 +202,7 @@ server filled in, for you to review. VS Code's older format, a `servers` block i
 ### Codex CLI
 
 ```sh
-codex mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+codex mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
 ```
 
 or in `~/.codex/config.toml` (the ChatGPT desktop app and the Codex IDE extension read the same file):
@@ -210,7 +210,7 @@ or in `~/.codex/config.toml` (the ChatGPT desktop app and the Codex IDE extensio
 ```toml
 [mcp_servers.lampwork]
 command = "uvx"
-args = ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"]
+args = ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"]
 startup_timeout_sec = 120
 ```
 
@@ -220,7 +220,7 @@ Codex waits 10 s for a server to start by default, and uvx's first start can tak
 ### Antigravity CLI
 
 ```sh
-agy mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+agy mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
 ```
 
 That writes `~/.gemini/config/mcp_config.json`; for one workspace, put this in its `.agents/mcp_config.json`:
@@ -230,7 +230,7 @@ That writes `~/.gemini/config/mcp_config.json`; for one workspace, put this in i
   "mcpServers": {
     "lampwork": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"]
+      "args": ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"]
     }
   }
 }
@@ -243,7 +243,7 @@ Antigravity waits up to five minutes for a server to start, which covers uvx's f
 Antigravity CLI replaced Gemini CLI in June 2026. Where Gemini CLI is still in use:
 
 ```sh
-gemini mcp add --scope user lampwork uvx -- --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+gemini mcp add --scope user lampwork uvx -- --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
 ```
 
 or the block above in `~/.gemini/settings.json` (a project's `.gemini/settings.json` for one project). The `--` keeps
@@ -254,7 +254,7 @@ uvx's `--from` from being read as an option of `gemini`. `/mcp` in a session lis
 Windsurf is now Devin Desktop. Its command line:
 
 ```sh
-devin mcp add -s user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+devin mcp add -s user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
 ```
 
 or in `~/.config/devin/mcp_config.json` (a project's `.devin/mcp_config.json` for one project):
@@ -264,7 +264,7 @@ or in `~/.config/devin/mcp_config.json` (a project's `.devin/mcp_config.json` fo
   "mcpServers": {
     "lampwork": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"],
+      "args": ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"],
       "env": {}
     }
   }
@@ -283,7 +283,7 @@ Server; the key is `context_servers`:
   "context_servers": {
     "lampwork": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"],
+      "args": ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"],
       "env": {}
     }
   }
@@ -299,7 +299,7 @@ A local server on stdio, in the form most clients take:
   "mcpServers": {
     "lampwork": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"]
+      "args": ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"]
     }
   }
 }
@@ -435,9 +435,9 @@ you want as its `"command"`.
 
 **`uvx: command not found`, or the first start times out.** uvx comes with uv, and fetching from GitHub needs git.
 The first start fetches and builds the package, which can outlast a client's start-up wait (Codex's is 10 s): run
-`uvx --from git+https://github.com/gkostadinov/lampwork lampwork --version` once in a terminal, then start the client.
-Each later start looks up `main`'s newest commit on GitHub, so it needs the network too, and builds again only when
-`main` has changed; a tag or commit after the URL keeps it on one version.
+`uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork --version` once in a terminal, then start
+the client. Each later start asks GitHub which commit the tag names, so it needs the network too, and builds nothing
+new while the tag stays where it is.
 
 **`cmake isn't installed (or not on PATH): install CMake 3.19 or later`.** `lampwork_build` needs CMake, a C++17
 compiler and, for speed, Ninja ([getting-started.md](getting-started.md#what-you-need) has the package names). If a

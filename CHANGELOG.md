@@ -8,8 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-Nothing is released yet: no tag, nothing in the ESP Component Registry or on PyPI. What is here is to become 0.1.0,
-the first version: the engine taken out of [Ridgeback](https://github.com/gkostadinov/ridgeback) with its history.
+## [0.1.0] - 2026-12-11
+
+The first version: the engine taken out of [Ridgeback](https://github.com/gkostadinov/ridgeback) with its history.
+Tagged v0.1.0 on GitHub; nothing is in the ESP Component Registry or on PyPI yet.
 
 ### Added
 
@@ -53,4 +55,5 @@ On one ESP-Mosaico (ESP32-S31 at 320 MHz, ESP-IDF 6.2, December 2026): the `driv
 frames a second against a cap of 30, and Ridgeback, built on the engine, at 24 to 30 (29 to 30 in most places). Nothing merged after
 2026-12-08 has run on a chip yet.
 
-[Unreleased]: https://github.com/gkostadinov/lampwork/commits/main
+[Unreleased]: https://github.com/gkostadinov/lampwork/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/gkostadinov/lampwork/releases/tag/v0.1.0

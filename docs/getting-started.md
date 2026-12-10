@@ -35,8 +35,8 @@ lampwork 0.1.0
 ```
 
 Or, with no clone, install the command (it carries the engine's sources and templates):
-`uv tool install git+https://github.com/gkostadinov/lampwork`, or `pipx install` the same URL. Everything below works
-the same either way.
+`uv tool install git+https://github.com/gkostadinov/lampwork@v0.1.0`, or `pipx install` the same URL. Everything below
+works the same either way.
 
 ## Make a game
 

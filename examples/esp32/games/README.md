@@ -190,8 +190,8 @@ project of your own on the ESP-Mosaico:
        version: v0.1.0
    ```
 
-   That works once v0.1.0 is published (its tag here, and the engine and the runtime in the ESP Component
-   Registry). Until then, clone this repository and name its folders with `override_path` instead, as this project
+   That works once the engine and the runtime are in the ESP Component Registry too (v0.1.0 is tagged here, not
+   uploaded yet). Until then, clone this repository and name its folders with `override_path` instead, as this project
    does: `gkostadinov/lampwork` (`components/lampwork`), `gkostadinov/lampwork_esp32` (`components/lampwork_esp32`)
    and `gkostadinov/lampwork_board_esp_mosaico` (`boards/lampwork_board_esp_mosaico`), each with
    `version: "0.1.*"`.

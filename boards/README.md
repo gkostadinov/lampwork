@@ -123,7 +123,8 @@ dependencies:
     version: v0.1.0                         # a release's tag or a commit: pin one
 ```
 
-That works once v0.1.0 is published (its tag here, and the engine and the runtime in the ESP Component Registry).
+That works once the engine and the runtime are in the ESP Component Registry too (v0.1.0 is tagged here; the
+registry has no copy yet).
 Until then, clone this repository and name the glue, `components/lampwork_esp32` and `components/lampwork` with
 `override_path`, as the examples do.
 

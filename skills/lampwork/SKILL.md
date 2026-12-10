@@ -10,7 +10,7 @@ software. It runs on an ESP32 board, where a frame has 33 ms, and on a desktop, 
 play it headless and check it. Work on the desktop; the board comes last.
 
 `lampwork` is `bin/lampwork` in a Lampwork checkout (put that folder on `PATH`), `python3 <checkout>/tools/lampwork`,
-or the command installed with `uv tool install git+https://github.com/gkostadinov/lampwork`. Every command takes
+or the command installed with `uv tool install git+https://github.com/gkostadinov/lampwork@v0.1.0`. Every command takes
 `--json` (`mcp` only with `--setup`) for its result as one JSON document. Exit status 0 is ok, 1 the game failed, 2 a
 wrong command.
 

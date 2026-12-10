@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 from typing import Iterable, Optional, Union
 
+from . import VERSION
+
 
 def is_checkout(path: Path) -> bool:
     """Whether path holds Lampwork's sources a game builds against: the engine and lampwork_add_game()."""
@@ -32,9 +34,10 @@ CLI = Path(__file__).resolve().parent
 CHECKOUT = sources_of(CLI)
 # Whether this lampwork was installed as a package (pip, pipx, uv tool or uvx), not run from a checkout.
 INSTALLED = CHECKOUT != CLI.parents[1]
-# The repository on GitHub, and the uvx line that runs its lampwork with no clone (and no install).
+# The repository on GitHub, and the uvx line that runs its lampwork with no clone (and no install), pinned to
+# this version's tag so a client stays on one engine (docs say the same; test_mcp_setup checks they agree).
 REPOSITORY = "https://github.com/gkostadinov/lampwork"
-UVX = ["uvx", "--from", f"git+{REPOSITORY}", "lampwork"]
+UVX = ["uvx", "--from", f"git+{REPOSITORY}@v{VERSION}", "lampwork"]
 
 
 class UsageError(Exception):

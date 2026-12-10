@@ -28,8 +28,9 @@ ESP-IDF 5.4 or later (declared; only ESP-IDF 6.2 has built it). Built for the ES
 
 ## Use
 
-In the app's `main/idf_component.yml`, once v0.1.0 is published (until then, clone this repository and name its
-`components/lampwork_esp32` and `components/lampwork` with `override_path`, as the examples do):
+In the app's `main/idf_component.yml`, once the ESP Component Registry has v0.1.0 (it is tagged here, and not
+uploaded there yet; until then, clone this repository and name its `components/lampwork_esp32` and
+`components/lampwork` with `override_path`, as the examples do):
 
 ```yaml
 dependencies:
