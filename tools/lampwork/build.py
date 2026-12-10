@@ -218,6 +218,10 @@ def format_result(r: Dict[str, Any]) -> str:
         lines.append("  | " + t)
     if r["ok"] and r.get("targets", {}).get("run"):
         lines.append(f"  runner: {r['targets']['run']}")
+        if r["targets"].get("play"):
+            lines.append(f"  player: {r['targets']['play']} (lampwork play)")
+        elif r["kind"] == "desktop":
+            lines.append("  player: none, as SDL2 wasn't found (for lampwork play: install it, then build --clean)")
     if not r["ok"]:
         lines.append(f"  full log: {r['log']}")
     return "\n".join(lines)

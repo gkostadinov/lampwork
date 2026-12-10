@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from lampwork import cli
+from lampwork import build, cli
 
 
 def call(*argv):
@@ -76,6 +76,17 @@ class Docs(unittest.TestCase):
         self.assertIn("usage: lampwork run", out)
         self.assertEqual(call("docs", "--page", "nosuch")[0], 2)
         self.assertEqual(call("docs", "--query", "x", "--limit", "0")[0], 2)
+
+
+class BuildSummary(unittest.TestCase):
+    def test_names_the_player_or_says_why_there_is_none(self):
+        r = {"ok": True, "kind": "desktop", "seconds": 2.8, "log": "build/desktop/lampwork-build.log"}
+        both = build.format_result({**r, "targets": {"run": "build/desktop/m_run", "play": "build/desktop/m_play"}})
+        self.assertIn("  runner: build/desktop/m_run\n  player: build/desktop/m_play (lampwork play)", both)
+        alone = build.format_result({**r, "targets": {"run": "build/desktop/m_run", "play": None}})
+        self.assertIn("  player: none, as SDL2 wasn't found", alone)
+        sanitize = {**r, "kind": "sanitize", "targets": {"run": "build/sanitize/m_run", "play": None}}
+        self.assertNotIn("player", build.format_result(sanitize))
 
 
 if __name__ == "__main__":
