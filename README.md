@@ -133,7 +133,7 @@ project gets one as `.mcp.json`). [docs/agents.md](docs/agents.md) is the loop f
 |---|---|
 | Desktop (CMake) | built and its checks run (CTest) on macOS with Apple Clang |
 | ESP32-S31 (ESP-Mosaico) | built with ESP-IDF 6.2 and run on one board, installed by its installer: the numbers above |
-| ESP32-P4 (no board: headless) | the bench and the `roll` and `minimal` templates build with ESP-IDF 6.2; nothing has run on a P4 yet |
+| ESP32-P4 (no board: headless) | the bench and all four templates build with ESP-IDF 6.2; nothing has run on a P4 yet |
 | ESP32-S3 (ESP32-S3-BOX-3) | its board glue written, never compiled |
 | Other chips | not supported (ESP32-S2, C-series: no FPU) or untested (the original ESP32) |
 | CI (`.github/workflows/ci.yml`) | written, not yet run on GitHub: its desktop, sanitizer and Python steps were run on macOS with Apple Clang, and its ESP32-P4 builds with ESP-IDF 6.2; GCC on Linux, Python 3.9 and the ESP-IDF v6.0 image are untried |

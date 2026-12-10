@@ -18,8 +18,8 @@ lampwork build --board --clean             # the app and its ESP-IDF build made 
 
 | `--target` | Board | ESP-IDF | State |
 |---|---|---|---|
-| `esp32s31` (the default) | the ESP-Mosaico (`boards/lampwork_board_esp_mosaico`) | 6.2 or later; a preview target there | Lampwork's `drive` example and the bench have run on one. The `minimal` and `roll` templates build this way with no warnings (the other two have not been built for a board); no game built this way has run on a board yet |
-| `esp32p4` | none: headless, on a null board | 5.4 or later (built with 6.2) | the `minimal` and `roll` templates build with no warnings; nothing has run on an ESP32-P4 yet |
+| `esp32s31` (the default) | the ESP-Mosaico (`boards/lampwork_board_esp_mosaico`) | 6.2 or later; a preview target there | Lampwork's `drive` example and the bench have run on one. The `minimal` and `roll` templates build this way with no warnings (`drive` and `explore` have been built for the ESP32-P4 only); no game built this way has run on a board yet |
+| `esp32p4` | none: headless, on a null board | 5.4 or later (built with 6.2) | all four templates build with no warnings; nothing has run on an ESP32-P4 yet |
 | `esp32s3` | the ESP32-S3-BOX-3 (`boards/lampwork_board_esp_box_3`) | 5.4 or later | its glue has never been compiled, so the build may fail in it |
 
 Other chips get no board build: the ESP32-S2 and the C-series have no floating-point unit (and most of them no
@@ -137,7 +137,8 @@ On the other boards, ESP-IDF's own flashing is right: `idf.py -p <port> flash mo
 
 ## What has been built
 
-Made from the templates by `lampwork new` and built with ESP-IDF 6.2 by `lampwork build --board`, on 2026-12-08:
+Made from the templates by `lampwork new` and built with ESP-IDF 6.2 by `lampwork build --board`, on 2026-12-08
+(`drive` and `explore` on 2026-12-10):
 
 | Template | Target | Image | Share of the app partition | Engine code in IRAM |
 |---|---|---|---|---|
@@ -147,6 +148,8 @@ Made from the templates by `lampwork new` and built with ESP-IDF 6.2 by `lampwor
 | `minimal` | `esp32s31` | 580,864 bytes | 4.0% of `main_app` | 40,922 bytes |
 | `minimal` | `esp32s31 --installer` | 1,362,080 bytes | 9.3% of `main_app` | 40,922 bytes |
 | `minimal` | `esp32p4` | 356,128 bytes | 34.0% of 1 MB | 41,204 bytes |
+| `drive` | `esp32p4` | 446,864 bytes | 42.6% of 1 MB | 44,060 bytes |
+| `explore` | `esp32p4` | 394,128 bytes | 37.6% of 1 MB | 40,360 bytes |
 
 Each had no warnings in the game's and Lampwork's sources, and the engine's hot code all in IRAM (`minimal` without
 `lampwork_terrain`). The installer builds' partition table is byte for byte the board's. None of these has run on a
