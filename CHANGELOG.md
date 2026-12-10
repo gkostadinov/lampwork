@@ -34,9 +34,9 @@ The first version, the engine taken out of [Ridgeback](https://github.com/gkosta
   `build --board` makes the game an ESP-IDF app and builds it. Every command takes `--json`.
 - **An MCP server** (`lampwork mcp`): the commands as five tools that return the contact sheet as an image, a
   `new_game` prompt, and the docs and headers as resources, over stdio for MCP 2026-07-28 and the three versions
-  before it. `lampwork mcp --setup` prints the setup for Claude Code, Claude Desktop, Cursor, VS Code with GitHub
-  Copilot, Codex CLI, Gemini CLI, Windsurf and Zed. `.cursor/mcp.json` and `.vscode/mcp.json` start it for work on
-  this checkout.
+  before it. `lampwork mcp --setup` prints the setup for Claude Code, Claude Desktop, Cursor, VS Code and the
+  Copilot CLI, Codex CLI, Antigravity CLI, Gemini CLI, Windsurf and Zed. `.cursor/mcp.json` and `.vscode/mcp.json`
+  start it for work on this checkout.
 - **A Python package** (`pyproject.toml`) that carries the engine's sources, so
   `uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp`, `uv tool install`, `pipx` and `pip` run the
   command and the server with no clone.

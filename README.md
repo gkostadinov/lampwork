@@ -195,8 +195,10 @@ server with [uv](https://docs.astral.sh/uv/)'s `uvx`, which fetches Lampwork fro
 claude mcp add --scope user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
 # Codex CLI
 codex mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
-# Gemini CLI
-gemini mcp add --scope user lampwork uvx -- --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+# Antigravity CLI
+agy mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+# GitHub Copilot's command line (VS Code's Copilot reads what it writes)
+copilot mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
 ```
 
 <p>
@@ -204,8 +206,9 @@ gemini mcp add --scope user lampwork uvx -- --from git+https://github.com/gkosta
 <a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lampwork%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252Fgkostadinov%252Flampwork%2522%252C%2522lampwork%2522%252C%2522mcp%2522%255D%257D"><img src="https://img.shields.io/badge/VS_Code-Install_the_lampwork_server-0098FF" alt="Install the lampwork MCP server in VS Code"></a>
 </p>
 
-The two buttons open Cursor or VS Code with the same line filled in, for you to confirm. For Claude Desktop, Windsurf
-(now Devin Desktop), Zed and other clients, [docs/mcp.md](docs/mcp.md#setup-for-each-client) has each one's setup.
+The two buttons open Cursor or VS Code with the same line filled in, for you to confirm. For Claude Desktop, Gemini
+CLI, Windsurf (now Devin Desktop), Zed and other clients, [docs/mcp.md](docs/mcp.md#setup-for-each-client) has each
+one's setup.
 With a clone, `bin/lampwork mcp --setup` prints every client's setup with your checkout's path in it, and changes
 nothing.
 

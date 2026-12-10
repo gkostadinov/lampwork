@@ -203,7 +203,10 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
             "server, ready to paste or run; it never changes a client's settings (docs/mcp.md).",
             78,
         ),
-        epilog="clients: " + ", ".join(mcp_setup.IDS) + " (--setup with none: all of them)",
+        epilog="clients: "
+        + ", ".join(mcp_setup.IDS)
+        + " (--setup with none: all of them); also "
+        + ", ".join(mcp_setup.ALIASES),
     )
     p.add_argument(
         "--setup",

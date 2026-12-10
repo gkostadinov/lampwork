@@ -76,7 +76,7 @@ class Clients(unittest.TestCase):
         r = mcp_setup.setup(uvx=True)
         self.assertEqual([c["id"] for c in r["clients"]], mcp_setup.IDS)
         self.assertLessEqual(
-            {"claude-code", "claude-desktop", "cursor", "vscode", "codex", "gemini", "windsurf", "zed"},
+            {"claude-code", "claude-desktop", "cursor", "vscode", "codex", "antigravity", "gemini", "windsurf", "zed"},
             set(mcp_setup.IDS),
         )
         for c in r["clients"]:
@@ -91,7 +91,9 @@ class Clients(unittest.TestCase):
                     self.assertIn("lampwork", c["run"])
         by = {c["id"]: c for c in r["clients"]}
         self.assertEqual(r["first"], "uvx --from git+https://github.com/gkostadinov/lampwork lampwork --version")
-        self.assertIn('"servers"', by["vscode"]["config"])  # (VS Code's own format)
+        copilot = json.loads(by["vscode"]["config"])["mcpServers"]["lampwork"]  # (the Copilot CLI's file, as GitHub's)
+        self.assertEqual((copilot["type"], copilot["tools"]), ("local", ["*"]))
+        self.assertTrue(by["vscode"]["link"].startswith("https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall"))
         self.assertIn('"context_servers"', by["zed"]["config"])
         self.assertIn("PATH", json.loads(by["claude-desktop"]["config"])["mcpServers"]["lampwork"]["env"])
         toml = by["codex"]["config"].split("\n")
@@ -102,6 +104,10 @@ class Clients(unittest.TestCase):
             by["claude-code"]["run"],
             "claude mcp add --scope user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp",
         )
+        uvx_line = "uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp"
+        self.assertEqual(by["vscode"]["run"], "copilot mcp add lampwork -- " + uvx_line)
+        self.assertEqual(by["antigravity"]["run"], "agy mcp add lampwork -- " + uvx_line)
+        self.assertEqual(by["windsurf"]["run"], "devin mcp add -s user lampwork -- " + uvx_line)
         # gemini's command comes before -- and its arguments after, so none is taken for one of gemini's options
         self.assertTrue(by["gemini"]["run"].startswith("gemini mcp add --scope user lampwork uvx -- --from "))
         self.assertTrue(by["cursor"]["link"].startswith("https://cursor.com/install-mcp?name=lampwork&config="))
@@ -120,6 +126,11 @@ class Clients(unittest.TestCase):
         with self.assertRaises(UsageError) as e:
             mcp_setup.setup("emacs")
         self.assertIn("claude-code", str(e.exception))
+        self.assertIn("devin for windsurf", str(e.exception))
+
+    def test_other_names(self):
+        for alias, client in (("grok", "cursor"), ("copilot", "vscode"), ("agy", "antigravity"), ("devin", "windsurf")):
+            self.assertEqual([c["id"] for c in mcp_setup.setup(alias)["clients"]], [client])
 
 
 class CommandLine(unittest.TestCase):
@@ -141,7 +152,7 @@ class CommandLine(unittest.TestCase):
         self.assertIn("nothing has changed a client's settings", out)
         self.assertIn("docs/mcp.md", out)  # (a page that exists: docs/mcp.md is the guide it points to)
         self.assertTrue((CHECKOUT / "docs" / "mcp.md").is_file())
-        for name in ("Claude Code", "Claude Desktop", "Cursor", "VS Code", "Codex CLI", "Gemini CLI", "Zed"):
+        for name in ("Claude Code", "Claude Desktop", "Cursor", "VS Code", "Codex CLI", "Antigravity CLI", "Zed"):
             self.assertIn(f"\n{name}", out)
         result = json.loads(jout)
         self.assertTrue(result["ok"])

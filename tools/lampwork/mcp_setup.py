@@ -145,16 +145,18 @@ def clients(s: Server) -> List[Client]:
     c.notes.append("The link opens Cursor with the server filled in, for you to confirm.")
     out.append(c)
 
-    editor = {"name": NAME, "type": "stdio", **block}
-    c = Client("vscode", "VS Code with GitHub Copilot")
-    if os.name != "nt":  # (cmd.exe has no quoting that keeps a JSON argument whole)
-        c.run = command_line(["code", "--add-mcp", json.dumps(editor, separators=(",", ":"), ensure_ascii=False)])
-    c.file = "a workspace's .vscode/mcp.json (or MCP: Add Server in the Command Palette)"
-    c.config, c.format, c.link = _json({"servers": {NAME: {"type": "stdio", **block}}}), "json", vscode_link(s)
-    c.notes.append(
-        "code --add-mcp adds it to your user profile. The Copilot CLI reads ~/.copilot/mcp-config.json instead, "
-        'with the "mcpServers" block (as for Cursor) plus "tools": ["*"].'
-    )
+    c = Client("vscode", "VS Code and the Copilot CLI (GitHub Copilot)")
+    c.run = command_line(["copilot", "mcp", "add", NAME, "--", *s.words])
+    c.file = "~/.copilot/mcp-config.json (in $COPILOT_HOME when that is set), or a workspace's .mcp.json at its root"
+    copilot = {"type": "local", **block, "tools": ["*"]}
+    c.config, c.format, c.link = _json({"mcpServers": {NAME: copilot}}), "json", vscode_link(s)
+    c.notes += [
+        "copilot mcp add writes ~/.copilot/mcp-config.json, which VS Code's Copilot reads too; both also read a "
+        "project's .mcp.json, which lampwork new writes unless uvx runs it. The link opens VS Code with the server "
+        "filled in, for you to review.",
+        "VS Code's older \"servers\" format (code --add-mcp, a workspace's .vscode/mcp.json) is deprecated for new "
+        "setups.",
+    ]
     out.append(c)
 
     c = Client("codex", "Codex CLI", run=command_line(["codex", "mcp", "add", NAME, "--", *s.words]))
@@ -163,18 +165,21 @@ def clients(s: Server) -> List[Client]:
     if slow:
         lines.append("startup_timeout_sec = 120")
     c.file, c.config, c.format = "~/.codex/config.toml", "\n".join(lines), "toml"
-    c.notes.append("The Codex app and its IDE extension read the same file.")
+    c.notes.append("The ChatGPT desktop app and the Codex IDE extension read the same file.")
     if slow:
         c.notes.append("Codex waits 10 s for a server to start by default; uvx's first start takes longer.")
+    out.append(c)
+
+    c = Client("antigravity", "Antigravity CLI", run=command_line(["agy", "mcp", "add", NAME, "--", *s.words]))
+    c.file = "~/.gemini/config/mcp_config.json, or a workspace's .agents/mcp_config.json"
+    c.config, c.format = standard, "json"
+    c.notes.append("agy mcp add writes the first file. Antigravity CLI replaced Gemini CLI in June 2026.")
     out.append(c)
 
     c = Client("gemini", "Gemini CLI")
     c.run = command_line(["gemini", "mcp", "add", "--scope", "user", NAME, s.command, "--", *s.args])
     c.file, c.config, c.format = "~/.gemini/settings.json, or a project's .gemini/settings.json", standard, "json"
-    c.notes.append(
-        "Antigravity CLI, which follows it, takes the same block in ~/.gemini/config/mcp_config.json or a "
-        "workspace's .agents/mcp_config.json."
-    )
+    c.notes.append("Antigravity CLI replaced Gemini CLI in June 2026: this is for Gemini CLI where it is still used.")
     out.append(c)
 
     c = Client("windsurf", "Windsurf (Devin Desktop)")
@@ -205,6 +210,8 @@ def clients(s: Server) -> List[Client]:
 
 
 IDS = [c.id for c in clients(Server("lampwork", ["mcp"], "installed"))]
+# Other names a client goes by: its products' names now (Grok Build, Devin Desktop) and its command line's.
+ALIASES = {"grok": "cursor", "copilot": "vscode", "agy": "antigravity", "devin": "windsurf"}
 
 
 def setup(client: Optional[str] = None, uvx: bool = False, project: Optional[str] = None) -> Dict[str, Any]:
@@ -212,9 +219,10 @@ def setup(client: Optional[str] = None, uvx: bool = False, project: Optional[str
     s = server(uvx, project)
     found = clients(s)
     if client and client != "all":
-        found = [c for c in found if c.id == client]
+        found = [c for c in found if c.id == ALIASES.get(client, client)]
         if not found:
-            raise UsageError(f'--setup: no client "{client}" (clients: {", ".join(IDS)}, or all)')
+            also = ", ".join(f"{k} for {v}" for k, v in ALIASES.items())
+            raise UsageError(f'--setup: no client "{client}" (clients: {", ".join(IDS)}, or all; also {also})')
     out = {
         "ok": True,
         "command": s.command,

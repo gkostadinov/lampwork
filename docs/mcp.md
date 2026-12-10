@@ -25,11 +25,13 @@ With a clone of this repository, let the command line print your client's setup 
 
 ```sh
 bin/lampwork mcp --setup              # every client's setup
-bin/lampwork mcp --setup cursor       # one: claude-code, claude-desktop, cursor, vscode, codex, gemini, windsurf, zed
+bin/lampwork mcp --setup antigravity  # one client: see below
 bin/lampwork mcp --setup --uvx        # the setup that needs no clone
 ```
 
-It prints commands to run and blocks to paste, and changes nothing itself. With no clone, the server is one line for
+It prints commands to run and blocks to paste, and changes nothing itself. The clients are `claude-code`,
+`claude-desktop`, `cursor` (or `grok`), `vscode` (or `copilot`), `codex`, `antigravity` (or `agy`), `gemini`,
+`windsurf` (or `devin`), `zed` and `generic`. With no clone, the server is one line for
 [uv](https://docs.astral.sh/uv/)'s `uvx`, which fetches Lampwork from GitHub into uv's cache and runs it:
 
 ```sh
@@ -162,29 +164,34 @@ names), or the [Cursor button above](#quick-start):
 }
 ```
 
-### VS Code with GitHub Copilot
+### VS Code and the Copilot CLI
+
+GitHub Copilot's command line adds it to `~/.copilot/mcp-config.json`, which Copilot in VS Code reads too:
 
 ```sh
-code --add-mcp '{"name":"lampwork","type":"stdio","command":"uvx","args":["--from","git+https://github.com/gkostadinov/lampwork","lampwork","mcp"]}'
+copilot mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
 ```
 
-That adds it to your user profile. For one workspace, put this in its `.vscode/mcp.json` (or use MCP: Add Server in
-the Command Palette); the key is `servers`:
+or put this in `~/.copilot/mcp-config.json` (in `$COPILOT_HOME` when that is set), or for one workspace in a
+`.mcp.json` at its root:
 
 ```json
 {
-  "servers": {
+  "mcpServers": {
     "lampwork": {
-      "type": "stdio",
+      "type": "local",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"]
+      "args": ["--from", "git+https://github.com/gkostadinov/lampwork", "lampwork", "mcp"],
+      "tools": ["*"]
     }
   }
 }
 ```
 
-Copilot's tools are in agent mode. The Copilot CLI reads `~/.copilot/mcp-config.json` instead, with the
-`mcpServers` block shown for Cursor plus `"tools": ["*"]`.
+Both read a project's `.mcp.json`, so a project that `lampwork new` made from a checkout starts the server with no
+setup ([below](#which-project-the-tools-work-on)). The [VS Code button above](#quick-start) opens VS Code with the
+server filled in, for you to review. VS Code's older format, a `servers` block in a workspace's `.vscode/mcp.json` or
+`code --add-mcp`, still loads but is deprecated for new setups.
 
 ### Codex CLI
 
@@ -192,7 +199,7 @@ Copilot's tools are in agent mode. The Copilot CLI reads `~/.copilot/mcp-config.
 codex mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
 ```
 
-or in `~/.codex/config.toml` (the Codex app and its IDE extension read the same file):
+or in `~/.codex/config.toml` (the ChatGPT desktop app and the Codex IDE extension read the same file):
 
 ```toml
 [mcp_servers.lampwork]
@@ -204,13 +211,13 @@ startup_timeout_sec = 120
 Codex waits 10 s for a server to start by default, and uvx's first start can take longer: keep
 `startup_timeout_sec`, or run the uvx line once by hand first.
 
-### Gemini CLI
+### Antigravity CLI
 
 ```sh
-gemini mcp add --scope user lampwork uvx -- --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+agy mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
 ```
 
-or in `~/.gemini/settings.json` (a project's `.gemini/settings.json` for one project):
+That writes `~/.gemini/config/mcp_config.json`; for one workspace, put this in its `.agents/mcp_config.json`:
 
 ```json
 {
@@ -223,8 +230,18 @@ or in `~/.gemini/settings.json` (a project's `.gemini/settings.json` for one pro
 }
 ```
 
-The `--` keeps uvx's `--from` from being read as an option of `gemini`. `/mcp` in a session lists the servers.
-Antigravity takes the same block in `~/.gemini/config/mcp_config.json`, or a workspace's `.agents/mcp_config.json`.
+Antigravity waits up to five minutes for a server to start, which covers uvx's first start.
+
+### Gemini CLI
+
+Antigravity CLI replaced Gemini CLI in June 2026. Where Gemini CLI is still in use:
+
+```sh
+gemini mcp add --scope user lampwork uvx -- --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+```
+
+or the block above in `~/.gemini/settings.json` (a project's `.gemini/settings.json` for one project). The `--` keeps
+uvx's `--from` from being read as an option of `gemini`. `/mcp` in a session lists the servers.
 
 ### Windsurf
 
@@ -298,7 +315,8 @@ through uvx gets none, since uv may empty the cache that command runs from: set 
 
 This repository has `.cursor/mcp.json` and `.vscode/mcp.json`, which start the checkout's own `bin/lampwork mcp`
 through the editor's `${workspaceFolder}`, so an agent working on Lampwork in Cursor or VS Code has the tools with no
-setup. They work on POSIX systems; on Windows, use `bin\lampwork.cmd mcp --setup` instead. There is no `.mcp.json`
+setup (`.vscode/mcp.json` is VS Code's older format, which it still loads). They work on POSIX systems; on Windows,
+use `bin\lampwork.cmd mcp --setup` instead. There is no `.mcp.json`
 at the root: Claude Code has no documented variable for the folder it has open, and a relative command depends on the
 folder it starts servers in. `bin/lampwork mcp --setup claude-code` prints the line to add.
 
