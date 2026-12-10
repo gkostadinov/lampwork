@@ -86,6 +86,7 @@ checks. With an MCP client, `python3 <checkout>/tools/lampwork mcp` offers the s
 
 `lampwork build --board` makes the game an ESP-IDF app for the ESP-Mosaico in `build/board/esp32s31/` (`--installer` for
 the board's own installer, in `build/board/esp32s31-installer/`; `--target esp32p4` headless) and builds it when ESP-IDF
-is set up in the shell. Don't edit that app: the next build writes over it. Never flash a board yourself and never run
-`idf.py flash` on the ESP-Mosaico (it writes over the board's bootloader): say what was built and leave installing it to
-the owner (`lampwork docs --page board`).
+is set up in the shell; the first build for the ESP-Mosaico needs the network, for the board's parts. Don't edit that
+app: the next build writes over it. Never flash a board yourself and never run `idf.py flash` on the ESP-Mosaico (it
+writes over the board's bootloader): say what was built and leave installing it to the owner
+(`lampwork docs --page board`).

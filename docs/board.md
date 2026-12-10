@@ -55,6 +55,24 @@ ESP-IDF's parts: the `minimal` and `roll` templates' first builds took 66 to 98 
 for the ESP32-P4 on the machine they were measured on, with nothing to fetch, and a rebuild with nothing changed
 0.7 s.
 
+The first build for the ESP-Mosaico needs the network. ESP-IDF's component manager fetches the board's BSP and, with
+`--installer`, ESP-Iris from their GitHub repositories, and the components they name from ESP-IDF's component
+registry (the panel's, touch's and sound's drivers, LVGL and, for ESP-Iris, TinyUSB) into the app's
+`managed_components/`. The headless `esp32p4` build fetches nothing. To build against copies of the BSP and ESP-Iris
+you already have, make a copy of the Lampwork checkout, name them there by `override_path` in place of `git`, `path`
+and `version` in its two board manifests, and set the game's `lampwork_dir` (in `lampwork.json`) to that copy:
+
+```yaml
+# boards/lampwork_board_esp_mosaico/idf_component.yml
+  esp-mosaico-bsp:
+    override_path: "/path/to/esp-mosaico-bsp/components/esp-mosaico-bsp"
+# boards/lampwork_mosaico_iris/idf_component.yml
+  esp_iris:
+    override_path: "/path/to/esp-mosaico-utils/ESP-Iris/components/esp_iris"
+```
+
+The registry's components are still fetched, unless the component manager has them in its cache.
+
 ## The app, file by file
 
 The app is `examples/esp32/games` with the game in place of the examples. These are the steps to make one by hand,

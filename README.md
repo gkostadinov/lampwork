@@ -96,8 +96,9 @@ A project starts from a template, a small game that works, to change into yours.
 frames from the same seed and input, a frame's budget on a board.
 
 **On a board**, `lampwork build --board` makes the game an ESP-IDF app for the ESP-Mosaico (or `--target esp32p4`,
-headless, or `esp32s3`) and builds it when ESP-IDF is set up in the shell. It never flashes:
-[docs/board.md](docs/board.md) says how to put the build on the board.
+headless, or `esp32s3`) and builds it when ESP-IDF is set up in the shell. The first build for the ESP-Mosaico needs
+the network, for the board's parts. It never flashes: [docs/board.md](docs/board.md) says how to put the build on the
+board.
 
 **Coding agents** use the same commands, or the same tools over MCP:
 `{"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}` (each new
