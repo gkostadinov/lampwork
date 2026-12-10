@@ -37,12 +37,22 @@ _DUPLICATE = re.compile(r"(?:duplicate symbol|multiple definition of)\s+[`'\"]?(
 # Linker notes about the machine's set-up (LDFLAGS, the SDK), not the game's code.
 _ENVIRONMENT = re.compile(r"search path '[^']*' not found|directory not found for option '-L")
 
+# A quoted name in a compiler's message: Clang quotes 'name'; GCC 'name', or ‘name’ in a UTF-8 locale.
+_Q = "['‘’`]"
+# An unknown name, in Clang's words, GCC's and MSVC's.
+_UNKNOWN = (
+    rf"use of undeclared identifier {_Q}(\w+){_Q}|no member named {_Q}(\w+){_Q} in namespace {_Q}lampwork{_Q}"
+    rf"|{_Q}(\w+){_Q} was not declared in this scope|{_Q}(\w+){_Q} is not a member of {_Q}lampwork{_Q}"
+    rf"|{_Q}(\w+){_Q}: undeclared identifier"
+)
+_UNKNOWN_NAME = re.compile(
+    rf"{_UNKNOWN}|(?:unknown type name|no type named) {_Q}(\w+){_Q}"
+    rf"|{_Q}(\w+){_Q} (?:does not name a type|has not been declared)"
+)
+
 # Common mistakes and what to do about them (matched against the message).
 _HINTS = (
-    (
-        re.compile(r"no member named '(\w+)' in namespace 'lampwork'|use of undeclared identifier '(\w+)'"),
-        "look the name up: lampwork docs --query {0}",
-    ),
+    (re.compile(_UNKNOWN), "look the name up: lampwork docs --query {0}"),
     (
         re.compile(r"no (?:matching|viable) (?:function|constructor)"),
         "check the declaration: lampwork docs --query {sym}",
@@ -79,7 +89,7 @@ def _hint(message: str) -> Optional[str]:
         m = pattern.search(message)
         if m:
             name = next((g for g in m.groups() if g), "") if m.groups() else ""
-            sym = re.search(r"'(\w+)'", message)
+            sym = re.search(rf"{_Q}(\w+){_Q}", message)
             return hint.format(name, sym=sym.group(1) if sym else "<name>")
     return None
 
@@ -201,12 +211,11 @@ def parse(output: str, build_dir: Optional[Path] = None, project: Optional[Path]
 
 def suggest(diags: List[Dict[str, Any]], names: List[str]) -> None:
     """Hints for unknown names: the nearest names the engine declares (did you mean draw_box?)."""
-    pattern = re.compile(r"(?:undeclared identifier|no member named|unknown type name|no type named) '(\w+)'")
     for d in diags:
-        m = pattern.search(d["message"])
+        m = _UNKNOWN_NAME.search(d["message"])
         if not m:
             continue
-        name = m.group(1)
+        name = next(g for g in m.groups() if g)
         close = [c for c in difflib.get_close_matches(name, names, n=4, cutoff=0.6) if c != name][:3]
         if close:
             d["hint"] = f"did you mean {' or '.join(close)}? lampwork docs --query {close[0]}"

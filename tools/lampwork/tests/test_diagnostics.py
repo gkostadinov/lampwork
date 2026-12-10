@@ -203,6 +203,27 @@ class Suggest(unittest.TestCase):
         diagnostics.suggest(d, ["draw_box"])
         self.assertNotIn("hint", d[0])
 
+    def test_gcc_and_msvc_words_for_an_unknown_name(self):
+        # GCC quotes with ‘ ’ in a UTF-8 locale and with ' in the C locale; MSVC as Clang does
+        for message in (
+            "‘draw_cube’ was not declared in this scope",
+            "'draw_cube' was not declared in this scope; did you mean 'draw_box'?",
+            "‘draw_cube’ is not a member of ‘lampwork’",
+            "'draw_cube': undeclared identifier",
+        ):
+            with self.subTest(message=message):
+                self.assertEqual(diagnostics._hint(message), "look the name up: lampwork docs --query draw_cube")
+                d = [{"severity": "error", "message": message}]
+                diagnostics.suggest(d, ["draw_box", "draw_cell", "Hud", "glow_at"])
+                self.assertTrue(d[0]["hint"].startswith("did you mean draw_cell or draw_box?"), d[0]["hint"])
+
+    def test_gcc_words_for_an_unknown_type(self):
+        for message in ("‘Hudd’ does not name a type", "'Hudd' has not been declared"):
+            with self.subTest(message=message):
+                d = [{"severity": "error", "message": message}]
+                diagnostics.suggest(d, ["draw_box", "Hud"])
+                self.assertTrue(d[0]["hint"].startswith("did you mean Hud?"), d[0]["hint"])
+
 
 class FormatOne(unittest.TestCase):
     def test_as_a_compiler_prints_it(self):
