@@ -1,68 +1,150 @@
+<div align="center">
+
 # Lampwork 3D Engine
 
-3D games for the ESP32, in plain C++17. Lampwork draws each frame on the CPU, as flat-shaded polygons: land, sky and
-weather, light and fog, models, effects and a four-wheel vehicle. It mixes the game's sound at 48 kHz and allocates
-nothing while a game plays. An ESP32 runtime runs the game on a board. On a desktop, a command line and an MCP server
-make, build, run and check games, for people and for coding agents.
+**A 3D game engine for the ESP32, in plain C++17, with an MCP server for AI coding agents.**
 
-Work in progress: v0.1 is being put together.
+Lampwork draws low-poly 3D worlds on a microcontroller's own CPU: land, sky and weather, light and fog, models,
+effects and a four-wheel vehicle, measured at 26 to 30 frames a second on an ESP32-S31. On a desktop, its command line
+and MCP server make, build, run and check games, for people and for coding agents.
 
-## On the chip
+[Getting started](docs/getting-started.md) · [Docs](docs/README.md) · [MCP](docs/mcp.md) · [Examples](examples/README.md) · [Ridgeback](https://github.com/gkostadinov/ridgeback)
+
+[![CI](https://github.com/gkostadinov/lampwork/actions/workflows/ci.yml/badge.svg)](https://github.com/gkostadinov/lampwork/actions/workflows/ci.yml)
+[![Licence: Apache-2.0](https://img.shields.io/github/license/gkostadinov/lampwork)](LICENSE)
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-00599c)](components/lampwork/README.md)
+[![ESP-IDF 6.2](https://img.shields.io/badge/ESP--IDF-6.2-e7352c)](examples/esp32/README.md)
+[![Tested on an ESP32-S31](https://img.shields.io/badge/tested_on-ESP32--S31-e7352c)](#on-the-chip-esp32-s31-performance)
+[![MCP server](https://img.shields.io/badge/MCP-server-6e56cf)](docs/mcp.md)
+
+<img src="docs/media/montage.webp" width="480" alt="The four templates' title demos in turn: a red buggy kicking up dust on brown hills as Flag 3! +12 s shows, a sailing boat on the water at sunset picking up its fifteenth glowing lantern, a walk up to a stone tower among pine trees, and a blue marble rolling on a green chequered island as Level 2! shows">
+
+<sub>The four templates' title demos, each playing itself: the engine's own frames with the default HUD over them,
+doubled as the ESP-Mosaico's 480 x 480 panel shows them. Rendered on a desktop by <code>lampwork run</code>
+(<a href="tools/media/make_media.py">tools/media/make_media.py</a>).</sub>
+
+</div>
+
+<details open>
+<summary><b>Contents</b></summary>
+
+- [What Lampwork is](#what-lampwork-is) and [made with Lampwork: Ridgeback](#made-with-lampwork-ridgeback)
+- [On the chip: ESP32-S31 performance](#on-the-chip-esp32-s31-performance)
+- [Quick start](#quick-start)
+- [Make games with an AI coding agent (MCP server)](#make-games-with-an-ai-coding-agent-mcp-server)
+- [Templates and examples](#templates-and-examples)
+- [Features](#features) and [how it works](#how-it-works)
+- [What it does not do](#what-it-does-not-do) and [where it stands](#where-it-stands)
+- [Use the engine in your own ESP-IDF or CMake project](#use-the-engine-in-your-own-esp-idf-or-cmake-project)
+- [Docs](#docs), [history](#history), [contributing](#contributing) and [licence](#licence)
+
+</details>
+
+## What Lampwork is
+
+A software 3D engine for games on ESP32 boards, with the tools to make those games. There is no GPU on these chips,
+so Lampwork draws every frame on the CPU, one flat-shaded polygon at a time, and keeps to what a microcontroller can
+afford.
+
+- **3D on the CPU.** A camera, clipped flat-shaded polygons drawn far to near (the painter's algorithm, no depth
+  buffer), into a 240 x 240 RGB565 frame (another size per build). There are no textures and no asset files: models
+  are built in code and filled in flat colours, so the look is low-poly.
+- **Made for microcontrollers.** Plain C++17 with standard headers only. Nothing is allocated while a game plays:
+  every pool has a fixed size. On the ESP32-S31 the frame is drawn in PSRAM and the engine's hot code (about 40 KB)
+  runs from internal RAM.
+- **A game is one class.** A `lampwork::Game` with `reset()`, `step()`, `render()`, `hud()` and `ending()`. The same
+  seed and input give the same frames, byte for byte, so a game can be tested like any other code.
+- **The same game on a desktop and on a board.** The engine builds as a plain CMake library and as an ESP-IDF
+  component. An ESP32 runtime runs the game on a board: it sends each frame to the panel in DMA chunks, paces the game
+  at 30 frames a second, runs the speaker, touch and tilt, and saves to NVS.
+- **Tools for people and coding agents.** `lampwork new` makes a game from one of four templates; `build`, `run`
+  (headless, with a contact sheet), `check` (up to 16 checks a finished game passes) and `play` (a window) work on it;
+  `build --board` makes it an ESP-IDF app. `lampwork mcp` serves the same to MCP clients as five tools.
+
+### Made with Lampwork: Ridgeback
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://github.com/gkostadinov/ridgeback"><img src="docs/media/ridgeback-thunderstorm-pine-ridge.png" width="360" alt="Ridgeback, an ESP32 off-road game: a thunderstorm in Pine Ridge, a lightning bolt forking down behind the pines from a grey sky streaked with rain as an orange 4x4 drives a trail past a lamp"></a>
+      <br><sub>A thunderstorm in Pine Ridge</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://github.com/gkostadinov/ridgeback"><img src="docs/media/ridgeback-trail-devils-backbone.png" width="360" alt="Ridgeback, an ESP32 off-road game: an orange 4x4 on a red ridge above a cliff on Red Mesa, flags ahead and flat-topped mesas on the horizon under a pink sky"></a>
+      <br><sub>Devil's Backbone, a ridge crawl on Red Mesa</sub>
+    </td>
+  </tr>
+</table>
+
+**[Ridgeback](https://github.com/gkostadinov/ridgeback)** is a 3D open-world off-road game for the ESP-Mosaico board
+(ESP32-S31): a 4x4 expedition through generated lands, with weather and night, a winch and a garage, on the board's
+480 x 480 AMOLED screen. Lampwork grew up in it ([history](#history)). Ridgeback 0.4.0 plays at 26 to 29 frames a
+second on the board, its frames taking 22 to 38 ms to draw (22 to 24 ms in most places).
+
+<sub>Two of Ridgeback's own frames, copied from its repository's <code>docs/media</code> (same authors, same
+licence), drawn there on a desktop by its <code>tools/showcase</code>. Ridgeback 0.4.x builds the engine from its own
+bundled copy, which Lampwork was cut from.</sub>
+
+## On the chip: ESP32-S31 performance
 
 Measured on one ESP-Mosaico (an ESP32-S31 at 320 MHz), built with ESP-IDF 6.2 for the board's installer, in December
-2026:
+2026.
 
-- **The `drive` example, played as a game:** 29.7 to 29.9 frames a second against a cap of 30. Each frame went to the
-  480 x 480 panel in 29.6 ms (worst 33), the HUD took 0.18 ms, and the game task 56% of a core. 206 KB of internal
-  RAM stayed free (167 KB at the least), and the chip ran at 35 to 37 C.
-- **The bench** ([`examples/esp32/bench`](examples/esp32/bench/README.md)), the examples run back to back as fast as
-  the chip goes:
+**The `drive` example, played as a game:**
 
-  | Scene | Frames a second | As the CPU alone could | Drawing a frame (p50) |
-  |---|---|---|---|
-  | `hello` | 25.7 | 56.2 | 17.2 ms |
-  | `model` | 26.1 | 65.5 | 14.8 ms |
-  | `drive` | 29.9 | 40.8 | 23.9 ms |
+| Measure | On the board |
+|---|---|
+| Frames a second | 29.7 to 29.9, against a cap of 30 |
+| Sending a frame to the 480 x 480 panel | 29.6 ms (worst 33 ms) |
+| Drawing the HUD | 0.18 ms |
+| The game task | 56% of a core |
+| Internal RAM free | 206 KB (167 KB at the least) |
+| Chip temperature | 35 to 37 C |
 
-  Sending the frame to the panel (about 30 ms) is the limit, not the CPU. The frame is drawn in PSRAM, and the
-  engine's hot code (about 40 KB) runs from internal RAM.
-- **[Ridgeback](https://github.com/gkostadinov/ridgeback)** 0.4.0, the open-world off-road game the engine grew up
-  in, plays at 26 to 29 frames a second on the same board. Its frames take 22 to 38 ms to draw.
+**[The bench](examples/esp32/bench/README.md)**, the examples run back to back as fast as the chip goes:
 
-<p align="center">
-<img src="docs/media/montage.webp" width="480" alt="The four templates' title demos in turn: a red buggy kicking up dust on brown hills as Flag 3! +12 s shows, a sailing boat on the water at sunset picking up its fifteenth glowing lantern, a walk up to a stone tower among pine trees, and a blue marble rolling on a green chequered island as Level 2! shows">
-</p>
-<p align="center"><sub>The four templates' title demos, each playing itself: the engine's own frames, the default HUD over
-them, doubled as the ESP-Mosaico's 480 x 480 panel shows them. Rendered on a desktop by <code>lampwork run</code>
-(<a href="tools/media/make_media.py">tools/media/make_media.py</a>).</sub></p>
+| Scene | Frames a second | As the CPU alone could | Drawing a frame (p50) |
+|---|---|---|---|
+| `hello` | 25.7 | 56.2 | 17.2 ms |
+| `model` | 26.1 | 65.5 | 14.8 ms |
+| `drive` | 29.9 | 40.8 | 23.9 ms |
 
-## Make a game
+Sending the frame to the panel (about 30 ms) is the limit, not the CPU. The frame is drawn in PSRAM, and the engine's
+hot code (about 40 KB) runs from internal RAM. [How it works](docs/how-it-works.md#on-an-esp32) follows a frame
+through the runtime, with these numbers.
 
-You need Python 3.9 or later, CMake 3.19 or later, a C++17 compiler, and SDL2 for a window. From this checkout:
+> [!NOTE]
+> Only the ESP32-S31 has run Lampwork so far, and nothing merged after 2026-12-08 has run on a chip yet:
+> [where it stands](#where-it-stands).
+
+## Quick start
+
+You need Python 3.9 or later, CMake 3.19 or later, a C++17 compiler, git, and SDL2 for the window
+([the packages for each system](docs/getting-started.md#what-you-need)). Then:
 
 ```sh
-bin/lampwork new ../my_game --name "My Game"   # a project from a template, next to the checkout
-cd ../my_game
-lampwork build                                 # with bin/ on PATH, or python3 <checkout>/tools/lampwork
-lampwork run                                   # then look at runs/smoke/sheet.png
-lampwork check                                 # the checks a finished game passes (--full for the slow ones)
-lampwork play                                  # play it in a window
+git clone https://github.com/gkostadinov/lampwork
+cd lampwork
+export PATH="$PWD/bin:$PATH"     # the lampwork command is bin/lampwork
+lampwork new ../marble-hill --name "Marble Hill" --template roll
+cd ../marble-hill
+lampwork build                   # ok, or the first compiler error as file:line with a hint
+lampwork run                     # plays scenarios/smoke.json headless; look at runs/smoke/sheet.png
+lampwork check                   # the checks a finished game passes (--full for all 16)
+lampwork play                    # a window to play it in
 ```
 
-A project starts from a template, a small game that works, to change into yours. Pick one with `--template`:
+```text
+build (desktop): ok in 2.8 s
+smoke: 300 frames (10 s), score 1, not over
+  expect: 7 of 7 held
+check: 12 of 12 passed, all passed (0.7 s)
+```
 
-| `minimal` (the default) | `drive` | `roll` | `explore` |
-|---|---|---|---|
-| <img src="docs/media/template-minimal.png" width="200" alt="A small sailing boat on dark water at sunset, a glowing lantern to its right"> | <img src="docs/media/template-drive.png" width="200" alt="A buggy on green hills, a Time meter and the message Flag 1! +12 s"> | <img src="docs/media/template-roll.png" width="200" alt="A blue marble on a green chequered island over the sea, pink gems ahead"> | <img src="docs/media/template-explore.png" width="200" alt="Pine trees in a grassy valley at dusk, the line 1 of 5 found, Old Tower 63 m ahead left"> |
-| a boat gathering lanterns before dark | a buggy racing the clock from flag to flag | a marble rolled by tilting, gathering gems | a walk finding five landmarks, with no score |
+<sub>Lines from that run, cut short. [Getting started](docs/getting-started.md) goes through each step with its whole
+output, then a change to the game and a build for a board.</sub>
 
-<p align="center">
-<img src="docs/media/drive.gif" width="480" alt="The drive template: a dark red buggy drives away from the camera over brown and green hills towards a chequered flag under a tall beam of light, raising dust; a Time meter, the score and the line Next flag 42 m count down as it goes">
-</p>
-<p align="center"><sub>The <code>drive</code> template driving to its first flag, as <code>lampwork run</code> draws it.</sub></p>
-
-`lampwork new --help` says what each shows of the engine. A game is a class with `reset()`, `step()`, `render()`,
-`hud()` and `ending()`. This is the `hello` example's step and frame, from
+A game is one class. This is the `hello` example's step and frame, from
 [`examples/hello/hello.cpp`](examples/hello/hello.cpp):
 
 <!-- quote: examples/hello/hello.cpp -->
@@ -89,37 +171,168 @@ A project starts from a template, a small game that works, to change into yours.
     }
 ```
 
-<p>
-<img src="docs/media/example-hello.png" width="240" alt="The hello example: green hills of flat triangles fading into a pale haze, a bright sun and small clouds in a blue sky">
-<img src="docs/media/example-model.png" width="240" alt="The model example: a cottage with a red roof, a chimney, windows and a door, built from parts, on a green lawn">
-<img src="docs/media/example-drive.png" width="240" alt="The drive example: an orange four-wheel truck from behind on brown ground, dust rising and tracks behind it">
-</p>
-<sub>The three examples, <code>hello</code>, <code>model</code> and <code>drive</code>, as their runners draw them
-(<a href="examples/README.md">examples/README.md</a>).</sub>
-
 [docs/game-contract.md](docs/game-contract.md) has the rules a game keeps: no allocation while playing, the same
 frames from the same seed and input, a frame's budget on a board.
 
-**On a board**, `lampwork build --board` makes the game an ESP-IDF app for the ESP-Mosaico (or `--target esp32p4`,
-headless, or `esp32s3`) and builds it when ESP-IDF is set up in the shell. The first build for the ESP-Mosaico needs
-the network, for the board's parts. It never flashes: [docs/board.md](docs/board.md) says how to put the build on the
-board.
+## Make games with an AI coding agent (MCP server)
 
-**Coding agents** use the same commands, or the same tools over MCP:
-`{"mcpServers": {"lampwork": {"command": "python3", "args": ["<checkout>/tools/lampwork", "mcp"]}}}` (each new
-project gets one as `.mcp.json`). [docs/agents.md](docs/agents.md) is the loop for an agent, and
-[skills/lampwork](skills/lampwork/SKILL.md) the same as an Agent Skill.
+`lampwork mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. A coding agent's app or command
+line starts it and gets Lampwork's command line as tools:
 
-## What is in the box
+| Tool | What it does |
+|---|---|
+| `lampwork_new` | makes a game project from a template |
+| `lampwork_build` | builds it for the desktop, or as an ESP-IDF app for a board; errors come back as `file:line: message` with a hint |
+| `lampwork_run` | plays a scenario headless and returns the score, the HUD, the events, each expectation held or not, and the contact sheet as an image |
+| `lampwork_check` | runs the checks a finished game passes |
+| `lampwork_docs` | reads the docs, and searches the engine's headers for declarations and their comments |
+
+It also offers a `new_game` prompt, and the docs and headers as resources. No clone is needed: each client starts the
+server with [uv](https://docs.astral.sh/uv/)'s `uvx`, which fetches Lampwork from GitHub.
+
+```sh
+# Claude Code
+claude mcp add --scope user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+# Codex CLI
+codex mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+# Gemini CLI
+gemini mcp add --scope user lampwork uvx -- --from git+https://github.com/gkostadinov/lampwork lampwork mcp
+```
+
+<p>
+<a href="https://cursor.com/install-mcp?name=lampwork&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2drb3N0YWRpbm92L2xhbXB3b3JrIiwibGFtcHdvcmsiLCJtY3AiXX0%3D"><img src="https://img.shields.io/badge/Cursor-Add_the_lampwork_server-000000" alt="Add the lampwork MCP server to Cursor"></a>
+<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lampwork%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252Fgkostadinov%252Flampwork%2522%252C%2522lampwork%2522%252C%2522mcp%2522%255D%257D"><img src="https://img.shields.io/badge/VS_Code-Install_the_lampwork_server-0098FF" alt="Install the lampwork MCP server in VS Code"></a>
+</p>
+
+The two buttons open Cursor or VS Code with the same line filled in, for you to confirm. For Claude Desktop, Windsurf
+(now Devin Desktop), Zed and other clients, [docs/mcp.md](docs/mcp.md#setup-for-each-client) has each one's setup.
+With a clone, `bin/lampwork mcp --setup` prints every client's setup with your checkout's path in it, and changes
+nothing.
+
+> [!TIP]
+> uvx needs uv and git. Its first start fetches and builds Lampwork, which can take longer than a client waits for a
+> server, so run it once in a terminal first:
+> `uvx --from git+https://github.com/gkostadinov/lampwork lampwork --version`.
+> Building a game still needs CMake and a C++17 compiler on the machine.
+
+**What the agent sees.** `lampwork_run` and `lampwork_check` send the run's contact sheet as an image, so an agent
+that reads images looks at the game it is making: a scene that is all sky, a HUD it can't read, or a marble that never
+moved while every expectation held.
+
+<p align="center">
+<img src="docs/media/contact-sheet.png" width="736" alt="A contact sheet from the roll template's smoke run: six captures from 0 to 8.3 seconds of a blue marble rolling on a green chequered island, each labelled with its time and frame, with the game's readout such as x=0.0 y=1.1 z=0.0 speed=0.2 under each">
+</p>
+
+For coding agents there is also:
+
+- [docs/agents.md](docs/agents.md): the loop an agent follows to make a game, scenarios with expectations,
+  `inspect()`, contact sheets and the board's budget;
+- [skills/lampwork/SKILL.md](skills/lampwork/SKILL.md): the same loop as an Agent Skill;
+- [llms.txt](llms.txt): an index of the docs and headers for language models;
+- [AGENTS.md](AGENTS.md): the rules for working on Lampwork itself;
+- `.cursor/mcp.json` and `.vscode/mcp.json`, which start this checkout's server in Cursor and VS Code, and the
+  `.mcp.json` each new project gets, for clients that read one.
+
+## Templates and examples
+
+A project starts from a template: a small game that works, to change into yours (`lampwork new --template NAME`).
+
+| `minimal` (the default) | `drive` | `roll` | `explore` |
+|---|---|---|---|
+| <img src="docs/media/template-minimal.png" width="200" alt="The minimal template: a small sailing boat on dark water at sunset, a glowing lantern to its right, a Daylight meter and the score"> | <img src="docs/media/template-drive.png" width="200" alt="The drive template: a buggy on green hills, a Time meter and the message Flag 1! +12 s"> | <img src="docs/media/template-roll.png" width="200" alt="The roll template: a blue marble on a green chequered island over the sea, pink gems ahead"> | <img src="docs/media/template-explore.png" width="200" alt="The explore template: pine trees in a grassy valley at dusk, the line 1 of 5 found, Old Tower 63 m ahead left"> |
+| a boat on a lake gathering lanterns before dark | a buggy racing the clock over rolling hills from flag to flag | a marble rolled by tilting, gathering gems on an island over the sea | a calm walk finding five landmarks in a valley, with no score |
+| water drawn by rows, meshes, glows, the sky, a meter, a save | a `Vehicle` on a `Heightfield`, dust and tracks, a chase camera, a timer | `draw_ball`, a `Heightfield` in a `Scene`, a fall that ends the run, a best score | `Model` landmarks, a journal `Menu`, toasts, a status line, a cinematic title |
+
+<p align="center">
+<img src="docs/media/drive.gif" width="480" alt="The drive template: a dark red buggy drives away from the camera over brown and green hills towards a chequered flag under a tall beam of light, raising dust; a Time meter, the score and the line Next flag 42 m count down as it goes">
+<br>
+<sub>The <code>drive</code> template driving to its first flag, as <code>lampwork run</code> draws it.</sub>
+</p>
+
+The [examples](examples/README.md) are three small games that show one part each, on the desktop and on a chip
+([`examples/esp32`](examples/esp32/README.md)):
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/media/example-hello.png" width="240" alt="The hello example: green hills of flat triangles fading into a pale haze, a bright sun and small clouds in a blue sky">
+      <br><sub><a href="examples/hello/README.md"><code>hello</code></a>: a sky, hills of value noise in the haze, a flying camera</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/media/example-model.png" width="240" alt="The model example: a cottage with a red roof, a chimney, windows and a door, built from parts, on a green lawn">
+      <br><sub><a href="examples/model/README.md"><code>model</code></a>: a cottage built from parts, with decals and an outline</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/media/example-drive.png" width="240" alt="The drive example: an orange four-wheel truck from behind on brown ground, dust rising and tracks behind it">
+      <br><sub><a href="examples/drive/README.md"><code>drive</code></a>: a four-wheel vehicle on open land, with dust, tracks and engine sound</sub>
+    </td>
+  </tr>
+</table>
+
+## Features
+
+The engine ([`components/lampwork`](components/lampwork/README.md)) is about 8,600 lines in 29 files, C++17 with
+standard headers only. Its headers are the API reference: `lampwork docs --query WORDS` searches their declarations
+and comments.
+
+| Part | What it does | Header |
+|---|---|---|
+| Camera and meshes | perspective projection, near-plane clipping, flat-shaded meshes drawn far faces first, particles | [`lampwork_3d.h`](components/lampwork/lampwork_3d.h) |
+| Land | a `Heightfield` from the game's own height function, cached round the camera; a `Scene` of land cells and the game's items sorted far to near | [`lampwork_terrain.h`](components/lampwork/lampwork_terrain.h) |
+| Sky and weather | a gradient from haze to zenith, two layers of far ridges, the sun's glow, a storm front coming, drifting clouds, a flock of birds | [`lampwork_sky.h`](components/lampwork/lampwork_sky.h) |
+| Light and fog | sky light, the sun, a fill, gloss and a rim; distance fog; three-shade ramps; point lights at night | [`lampwork_light.h`](components/lampwork/lampwork_light.h) |
+| Models | built in code from convex parts (boxes, prisms, lofts, hulls), with decals, a cut plane for water or snow, and an outline | [`lampwork_model.h`](components/lampwork/lampwork_model.h) |
+| Effects | dust, smoke, powder and spray; mud, grit and drops; splats, foam, tracks and ripples; snow, leaves and rain round the camera | [`lampwork_fx.h`](components/lampwork/lampwork_fx.h) |
+| Four-wheel vehicle | springs, dampers, bump stops and anti-roll bars; grip by load and surface; open or locked differentials, low range, aired-down tyres; a winch | [`lampwork_vehicle.h`](components/lampwork/lampwork_vehicle.h) |
+| Ball | a lit ball of flat faces (an 80-face icosphere), for marbles and the like | [`lampwork_ball.h`](components/lampwork/lampwork_ball.h) |
+| Sound | a 48 kHz mono mixer: effects, an engine, surfaces under the tyres, wind, rain, birds and crickets, animals and sparse music; integer maths in the sample loop | [`lampwork_audio.h`](components/lampwork/lampwork_audio.h), [`lampwork_sound.h`](components/lampwork/lampwork_sound.h) |
+| HUD and menus | the score, meters, a status line, buttons, messages, map marks, a cinematic title and menu cards, in the engine's own bitmap font, with taps matched to what was drawn | [`lampwork_hud.h`](components/lampwork/lampwork_hud.h) |
+| Helpers | RGB565 colour maths, a seeded `Rng`, value noise, the polygon filler, and draw counters for each frame | [`lampwork_common.h`](components/lampwork/lampwork_common.h) |
+
+Around the engine:
 
 | Folder | What it is |
 |---|---|
-| [`components/lampwork`](components/lampwork/README.md) | The engine, about 8,600 lines in 29 files, standard C++ headers only: the camera and meshes, light and fog, sky and weather, land from a height function, models built from convex parts, effects (dust, smoke, spray, tracks, snow), a four-wheel vehicle, a lit ball, the 48 kHz mixer, and the default HUD and sound every host shares. An ESP-IDF component and a plain CMake library |
-| [`components/lampwork_esp32`](components/lampwork_esp32/README.md) | The ESP32 runtime: sends each frame to the panel behind its scan in DMA chunks, doubled for a 480-pixel panel; paces the game task and eases off when the chip is hot; runs the speaker, touch and tilt; saves to NVS; logs a profile line |
-| [`boards`](boards/README.md) | Board glue: the ESP-Mosaico's, its installer's (ESP-Iris), and the ESP32-S3-BOX-3's (never compiled) |
-| [`tools/lampwork`](tools/lampwork/README.md) | The `lampwork` command line and its MCP server, and the four templates |
-| [`tools/runner`](tools/runner/lampwork_game.h) | The headless runner and the SDL2 player each game is built with (`lampwork_add_game()`, `cmake/LampworkGame.cmake`) |
-| [`examples`](examples/README.md) | `hello`, `model` and `drive` on the desktop, and as ESP-IDF projects ([`examples/esp32`](examples/esp32/README.md)): `games` and the bench |
+| [`components/lampwork_esp32`](components/lampwork_esp32/README.md) | the ESP32 runtime: sends each frame to the panel behind its scan in DMA chunks, doubled for a 480-pixel panel; paces the game task and eases off when the chip is hot; runs the speaker, touch and tilt; saves to NVS; logs a profile line |
+| [`boards`](boards/README.md) | board glue: the ESP-Mosaico's, its installer's (ESP-Iris), and the ESP32-S3-BOX-3's (never compiled) |
+| [`tools/lampwork`](tools/lampwork/README.md) | the `lampwork` command line and its MCP server, and the four templates; every command takes `--json` |
+| [`tools/runner`](tools/runner/lampwork_game.h) | the headless runner and the SDL2 player each game is built with (`lampwork_add_game()`, `cmake/LampworkGame.cmake`) |
+| [`examples`](examples/README.md) | `hello`, `model` and `drive` on the desktop, and as ESP-IDF projects: `games` and the bench |
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph desktop["On a desktop"]
+        CLI["lampwork command line<br/>and MCP server"]
+        RUN["headless runner<br/>and SDL2 player"]
+    end
+    subgraph yours["Your game"]
+        G["a lampwork::Game:<br/>reset, step, render, hud"]
+    end
+    subgraph engine["components/lampwork: the engine"]
+        E["3D, land, sky, light,<br/>models, effects, vehicle"]
+        HS["HUD, sound,<br/>48 kHz mixer"]
+    end
+    subgraph chip["On an ESP32"]
+        RT["components/lampwork_esp32:<br/>game task, frame sender,<br/>speaker, input, saves"]
+    end
+    PANEL[["480 x 480 panel"]]
+    CLI -->|"new, build, run, check"| RUN
+    CLI -->|"build --board"| RT
+    RUN --> G
+    RT --> G
+    G --> E
+    RUN --> HS
+    RT --> HS
+    RT -->|"each frame doubled,<br/>in DMA chunks"| PANEL
+```
+
+A frame usually starts with the sky, which writes every pixel. The land's cells in view and the game's own things
+(models, effects, a ball, a vehicle) go into a `Scene`, are sorted far first, and are drawn in turn, so the nearer
+paint over the farther. The host then draws the HUD over the frame and plays the game's sound. On a desktop the host is
+the runner or the player; on a board it is the ESP32 runtime, which hands each frame to a sender task (on the other
+core, by default). The whole story, with measured numbers, is in [docs/how-it-works.md](docs/how-it-works.md).
 
 ## What it does not do
 
@@ -134,23 +347,29 @@ project gets one as `.mcp.json`). [docs/agents.md](docs/agents.md) is the loop f
 
 ## Where it stands
 
-| Where | State |
+| Chip or board | State |
 |---|---|
-| Desktop (CMake) | built and its checks run (CTest) on macOS with Apple Clang |
-| ESP32-S31 (ESP-Mosaico) | built with ESP-IDF 6.2 and run on one board, installed by its installer: the numbers above |
+| ESP32-S31 (ESP-Mosaico) | built with ESP-IDF 6.2 and run on one board, installed by its installer: [the numbers above](#on-the-chip-esp32-s31-performance) |
 | ESP32-P4 (no board: headless) | the bench and all four templates build with ESP-IDF 6.2; nothing has run on a P4 yet |
 | ESP32-S3 (ESP32-S3-BOX-3) | its board glue written, never compiled |
-| Other chips | not supported (ESP32-S2, C-series: no FPU) or untested (the original ESP32) |
-| CI (`.github/workflows/ci.yml`) | written, not yet run on GitHub: its desktop, sanitizer and Python steps were run on macOS with Apple Clang, and its ESP32-P4 builds with ESP-IDF 6.2; GCC on Linux, Python 3.9 and the ESP-IDF v6.0 image are untried |
+| ESP32, ESP32-S2, C-series | not supported (the S2 and the C-series: no FPU) or untested (the original ESP32) |
+| Desktop | Linux with GCC and macOS with Apple Clang, in CI |
 
-Not yet run on a chip: everything merged after the second board run on 2026-12-08 (the ball, the land helpers in
-`hello` and `drive`, `Hud::no_score`, `inspect()`, the draw counters, a fix to `Model::hull`, the templates), and any
-game built by `lampwork build --board`.
+[CI](.github/workflows/ci.yml) runs on each push to `main` and each pull request: the desktop build with warnings as
+errors and CTest on Linux and macOS, the sanitizers, the Python tests, the installed package, and ESP-IDF builds for
+the ESP32-P4 ([what CI runs](CONTRIBUTING.md#what-ci-runs)). It runs nothing on a chip.
 
-Nothing is published yet: no release tag, nothing in the ESP Component Registry. Until v0.1.0 is, clone this
-repository and use its folders, as the examples do.
+### Not yet run on a chip
 
-## Use the engine in a project of your own
+Everything merged after the second board run on 2026-12-08: the ball, the land helpers in `hello` and `drive`,
+`Hud::no_score`, `inspect()`, the draw counters, a fix to `Model::hull`, the templates, and any game built by
+`lampwork build --board`.
+
+Nothing is released yet: no tag, nothing in the ESP Component Registry or on PyPI. Until v0.1.0 is, clone this
+repository (or start the command with uvx, as above) and use its folders, as the examples do. The
+[changelog](CHANGELOG.md) lists what 0.1.0 is to hold.
+
+## Use the engine in your own ESP-IDF or CMake project
 
 - **ESP-IDF:** the component is `components/lampwork`, not the repository's root. Name it in `main/idf_component.yml`
   with `override_path` (as the examples do), or, once v0.1.0 is published, as a git dependency with
@@ -162,32 +381,55 @@ repository and use its folders, as the examples do.
   `LAMPWORK_FRAME_W` and `LAMPWORK_FRAME_H` set the frame's size, `LAMPWORK_SANITIZE` builds everything with
   AddressSanitizer and UndefinedBehaviorSanitizer, and `LAMPWORK_STRICT` builds the engine's own sources with
   warnings as errors, as Lampwork's CI does (off by default, so a new compiler's warning never stops a game's build).
+- **On a board without writing the app:** `lampwork build --board` makes a game an ESP-IDF app for the ESP-Mosaico
+  (or `--target esp32p4`, headless, or `esp32s3`) and builds it when ESP-IDF is set up in the shell. It never
+  flashes: [docs/board.md](docs/board.md) says how to put the build on the board.
 
 ## Docs
 
 | Page | For |
 |---|---|
+| [docs/getting-started.md](docs/getting-started.md) | anyone new: what to install, then a game from a template to a board app, with real output |
+| [docs/mcp.md](docs/mcp.md) | setting up the MCP server in each client, an example session, troubleshooting |
+| [docs/agents.md](docs/agents.md) | making games with a coding agent: the loop, scenarios, contact sheets, the board's budget |
 | [docs/game-contract.md](docs/game-contract.md) | the rules a game keeps, beside `components/lampwork/lampwork.h` |
 | [docs/how-it-works.md](docs/how-it-works.md) | a frame inside the engine, and on an ESP32 |
 | [docs/board.md](docs/board.md) | putting a game on a board |
-| [docs/agents.md](docs/agents.md) | making games with a coding agent: the loop, MCP, scenarios, contact sheets |
-| [tools/lampwork/README.md](tools/lampwork/README.md) | the command line and the MCP server |
-| [AGENTS.md](AGENTS.md) | working on Lampwork itself |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | the checks to run before sending a change, and what CI runs |
+| [docs/faq.md](docs/faq.md) | questions, and fixes for common errors |
+| [tools/lampwork/README.md](tools/lampwork/README.md) | every command and option, and the MCP protocol's details |
+| [docs/README.md](docs/README.md) | the index of every page, and who it is for |
+| [CHANGELOG.md](CHANGELOG.md) | what changes in each version |
+| [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) | working on Lampwork itself: the rules, the checks, what CI runs |
 | [llms.txt](llms.txt), [skills/lampwork](skills/lampwork/SKILL.md) | an index for language models, and an Agent Skill |
-| [components](components/lampwork/README.md), [boards](boards/README.md), [examples](examples/README.md) | each folder's own README |
 
-The headers are the API reference: `lampwork docs --query WORDS` searches their declarations and comments.
+`lampwork docs --page NAME` reads this README, AGENTS.md and the pages in `docs/` in a terminal, and the MCP server
+serves them as resources.
 
 ## History
 
 Lampwork began as the engine of Glimdock's Games app for the ESP-Mosaico and grew up in
-[Ridgeback](https://github.com/gkostadinov/ridgeback), an open-world off-road game for the same board. Its history in
-this repository is the engine's history from Ridgeback.
+[Ridgeback](https://github.com/gkostadinov/ridgeback), an open-world off-road game for the same board. It was cut out
+of Ridgeback's `engine/components/games_engine` (namespace `games`) with `git filter-repo`, so its history in this
+repository is that engine's history.
+
+Built against Lampwork (its headers behind include shims, and `-Dgames=lampwork`), Ridgeback's 24 demo frames come
+out byte for byte the same as with its own engine, and its 159 checks pass (checked on 2026-12-10). The maintainer
+runs that check before an engine change lands ([AGENTS.md](AGENTS.md#ridgeback-must-not-change)). Ridgeback 0.4.x
+still builds its bundled copy of the engine; moving it to Lampwork as a dependency is planned for a later version.
+
+## Contributing
+
+Bug reports, fixes and new parts are welcome, as issues and pull requests. [CONTRIBUTING.md](CONTRIBUTING.md) lists the
+checks to run before sending a change and what CI runs; [AGENTS.md](AGENTS.md) has the engine's rules (portable
+C++17, no allocation while a game plays, determinism, the cost of each call) and the steps for adding a part. An
+engine change must not move a pixel of what an existing call draws.
 
 ## Licence
 
-Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Lampwork is under the Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). Each C, C++ and Python source
+file starts with an `SPDX-License-Identifier` line. The HUD's bitmap font is Lampwork's own, drawn glyph by glyph in
+[`lampwork_font.cpp`](components/lampwork/lampwork_font.cpp), so no third-party font is bundled. The two Ridgeback
+pictures in `docs/media` come from Ridgeback's repository, by the same authors and under the same licence.
 
 ESP32 is a trademark of Espressif Systems (Shanghai) Co., Ltd. Lampwork is an independent project, not affiliated
 with or endorsed by Espressif.

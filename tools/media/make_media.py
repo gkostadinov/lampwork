@@ -11,7 +11,9 @@ build of the checkout, ImageMagick (`magick`, with WebP) for the PNGs and the mo
     python3 tools/media/make_media.py --list                 # what it makes, and from what
 
 The words on the social preview are drawn in the engine's own bitmap font, read from its glyph pictures in
-components/lampwork/lampwork_font.cpp, so no font file is needed.
+components/lampwork/lampwork_font.cpp, so no font file is needed. The two ridgeback-*.png in docs/media are copies of
+pictures in Ridgeback's repository (same authors, same licence), shown in the README: this script doesn't make them,
+and leaves them be.
 
 The template projects are made in a temporary folder (--work DIR keeps them). Make the pictures again for a release,
 not with every change, and look at them before committing them.
@@ -321,6 +323,7 @@ def listing() -> List[str]:
     stretches = ", ".join(f"{n} {a:g}-{b:g} s" for n, a, b in MONTAGE)
     rows.append(f"{MONTAGE_FILE}   the templates' title demos in turn: {stretches}")
     rows.append(f"{SOCIAL_FILE}   the social preview: {', '.join(SOCIAL_PICTURES)} and the name, in the engine's font")
+    rows.append("ridgeback-*.png   not made here: copies from Ridgeback's repository (its docs/media)")
     return rows
 
 

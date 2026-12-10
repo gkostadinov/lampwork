@@ -108,8 +108,8 @@ is the point, say so in the commit message and why. If you could not run the che
 3. Use it in an example or a template, and check it: `tests/lampwork_check.cpp` for the engine, and a scenario with
    expectations for a template (`tools/lampwork/templates/<name>/scenarios/`).
 4. Run the gates above, and the ESP-IDF builds when the board compiles it. If it is hot, see "Per-call cost".
-5. Update the docs: the pool list and the contract in `docs/game-contract.md`, `docs/how-it-works.md`, and "What is
-   in the box" in the README for a new part. Until a board has run it, add it to the README's "Not yet run on a chip".
+5. Update the docs: the pool list and the contract in `docs/game-contract.md`, `docs/how-it-works.md`, and the
+   README's "Features" for a new part. Until a board has run it, add it to the README's "Not yet run on a chip".
 
 ## Docs
 

@@ -15,7 +15,7 @@ far to near. Never flash a board: `lampwork build --board` builds, and the owner
 
 ## Docs
 
-- [README](README.md): what Lampwork is, measured numbers on the ESP-Mosaico, what it does not do, where it stands
+- [README](README.md): what Lampwork is, measured numbers on the ESP-Mosaico, a quick start, MCP setup for the main clients, the templates, the features, what it does not do, where it stands
 - [The docs' index](docs/README.md): every page, and who it is for
 - [Getting started](docs/getting-started.md): what to install on each system, then a game from a template to a board app, with real output
 - [The MCP server](docs/mcp.md): its tools, prompt and resources, setup for each MCP client, the no-clone uvx line, an example session, troubleshooting
