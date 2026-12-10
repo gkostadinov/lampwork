@@ -28,10 +28,11 @@ lampwork <command> [options]                  # installed as a package (below)
 | `docs [--page NAME] [--query WORDS]` | the docs and the public headers (`--page lampwork_3d.h`), and a search of the headers |
 | `play [--seed N] [--demo] [--scale 2-4]` | opens the game in a window |
 | `mcp [--project DIR]` | the MCP server on stdio (below) |
+| `mcp --setup [CLIENT] [--uvx]` | prints what an MCP client needs to start that server, ready to paste or run; changes nothing |
 
 Every command takes `--project DIR` (default: the current folder, or the nearest one above it with a `lampwork.json`),
-and every one but `mcp` (whose output is the protocol's) takes `--json`, which prints the result as one JSON document:
-that JSON is the contract the MCP server, CI and the docs build on. Exit status: 0 ok; 1 the command ran and failed (a
+and `--json`, which prints the result as one JSON document (`mcp` only with `--setup`: serving, its output is the
+protocol's): that JSON is the contract the MCP server, CI and the docs build on. Exit status: 0 ok; 1 the command ran and failed (a
 build error, a crash, a failed expectation or check); 2 the command was asked for wrongly. `lampwork docs --page cli`
 has every option, `--page scenarios` the scenario format and `--page checks` the checks.
 
@@ -109,7 +110,9 @@ made through uvx gets none, and `lampwork new` says so.
 
 ## The MCP server
 
-`python3 tools/lampwork mcp` speaks the Model Context Protocol on stdin and stdout. A generic MCP client's
+`python3 tools/lampwork mcp` speaks the Model Context Protocol on stdin and stdout. `lampwork mcp --setup [CLIENT]`
+prints what each MCP client needs to start it, with this lampwork's command filled in (`--uvx`: the line that needs no
+clone), as a command to run or a block to paste; it never changes a client's settings. A generic MCP client's
 configuration (the path is your Lampwork checkout's):
 
 ```json
@@ -203,4 +206,5 @@ checks it (`--template NAME` for fewer); the MCP server's makes one from each, a
 | `docs.py` | the pages, and the header search |
 | `mcp_server.py` | the MCP protocol on stdio |
 | `mcp_tools.py`, `mcp_prompts.py`, `mcp_resources.py` | the MCP tools, prompt and resources |
+| `mcp_setup.py` | `lampwork mcp --setup`: each MCP client's setup for the server |
 | `images.py`, `schema_check.py` | the contact sheet made small for an image block, and a small JSON Schema checker |

@@ -2,9 +2,9 @@
 """The command line: parses it, finds the project, runs a command and prints its result.
 
 Every command takes --project DIR (default: the current folder, or the nearest one above it with a lampwork.json),
-and every one but mcp (whose stdout is the protocol's) --json (the result as JSON on stdout; the default is a short
-summary for people). Exit status: 0 ok, 1 the command ran and failed (a build error, a failed check or expectation, a
-crash), 2 bad usage.
+and --json (the result as JSON on stdout; the default is a short summary for people), mcp only with --setup (the
+server's stdout is the protocol's). Exit status: 0 ok, 1 the command ran and failed (a build error, a failed check or
+expectation, a crash), 2 bad usage.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import VERSION, board, build, checks, docs, new, procs, project, run
+from . import VERSION, board, build, checks, docs, mcp_setup, new, procs, project, run
 from .util import CHECKOUT, CommandError, UsageError, rel
 
 EXAMPLES = """commands:
@@ -29,7 +29,8 @@ EXAMPLES = """commands:
   check          the checks a finished game passes (--full for the slow ones)
   docs           the docs, and a search of the engine's headers (--query draw_box)
   play           open the game in a window (needs SDL2)
-  mcp            the MCP server on stdio, for MCP clients (tools/lampwork/README.md)
+  mcp            the MCP server on stdio, for MCP clients (docs/mcp.md); --setup prints a
+                 client's setup for it
 
 examples:
   lampwork new ../marble --name "Marble Hill"
@@ -39,6 +40,7 @@ examples:
   lampwork run smoke --input "x=-0.5@2s-3s; action@4s" --json
   lampwork check --only deterministic,not_blank
   lampwork docs --query "Hud meter_name"
+  lampwork mcp --setup zed             (prints it; changes no settings)
 """
 
 
@@ -191,10 +193,29 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
     p.add_argument("--dim", action="store_true", help="dim the odd rows, as a board's panel")
     p.add_argument("--frames", type=int, help="quit after this many frames")
 
-    sub.add_parser(
+    p = sub.add_parser(
         "mcp",
-        parents=[_common(as_json=False)],
+        parents=[common],
         help="the MCP server on stdio: the commands as tools, for MCP clients (--project: the default project)",
+        description=textwrap.fill(
+            "Serves the commands as MCP tools on stdin and stdout until the client goes. --project names the "
+            "project a call without one means. With --setup, prints instead what an MCP client needs to start this "
+            "server, ready to paste or run; it never changes a client's settings (docs/mcp.md).",
+            78,
+        ),
+        epilog="clients: " + ", ".join(mcp_setup.IDS) + " (--setup with none: all of them)",
+    )
+    p.add_argument(
+        "--setup",
+        nargs="?",
+        const="all",
+        metavar="CLIENT",
+        help="print a client's setup for this server (no CLIENT: every client's), and serve nothing",
+    )
+    p.add_argument(
+        "--uvx",
+        action="store_true",
+        help="with --setup, start the server with uvx from the repository on GitHub, which needs no clone",
     )
     return top, dict(sub.choices)
 
@@ -263,6 +284,8 @@ def _dispatch(args: argparse.Namespace) -> Dict[str, Any]:
         return docs.docs(checkout, page=args.page, query=args.query, limit=args.limit)
     if c == "play":
         return _play(args)
+    if c == "mcp":
+        return mcp_setup.setup(args.setup, uvx=args.uvx, project=getattr(args, "project", None))
     raise UsageError("give a command: new, build, run, check, docs or play (lampwork --help)")
 
 
@@ -273,6 +296,7 @@ FORMATTERS: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "check": checks.format_result,
     "docs": docs.format_result,
     "play": lambda r: f"player: exit status {r['exit_status']}" if "exit_status" in r else r.get("error", ""),
+    "mcp": mcp_setup.format_result,
 }
 
 
@@ -299,7 +323,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         if command is None:
             parser().print_help(sys.stderr)
             return 2
-        if command == "mcp":  # (it owns stdin and stdout until its client goes)
+        if command == "mcp" and args.setup is None:  # (it owns stdin and stdout until its client goes)
+            if as_json or args.uvx:
+                raise UsageError(
+                    f"--{'json' if as_json else 'uvx'}: only with --setup (the server's stdout is the protocol's)"
+                )
             from .mcp_server import main as serve
 
             return serve(getattr(args, "project", None))

@@ -169,7 +169,7 @@ def new(
     if not server:
         out["note"] = (
             "no .mcp.json: this lampwork runs from uv's cache (uvx), which can be emptied, and no other lampwork "
-            "command is on PATH"
+            "command is on PATH; lampwork mcp --setup prints an MCP client's setup"
         )
     return out
 

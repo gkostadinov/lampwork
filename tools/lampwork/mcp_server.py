@@ -492,6 +492,9 @@ def docs_page() -> str:
         json.dumps(config, indent=2),
         "```",
         "",
+        "`lampwork mcp --setup [CLIENT]` prints what each MCP client needs to start the server, ready to paste or run "
+        "(`--uvx`: the line that needs no clone); it never changes a client's settings.",
+        "",
         "Every tool takes `project`, the game's folder: by default the server's `--project DIR`, else "
         "`LAMPWORK_PROJECT`, else the server's working folder. A failure in the game (a build error, a crash, a "
         "failed expectation or check) comes back as a result with isError true: read it, fix the game, call again.",

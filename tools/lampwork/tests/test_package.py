@@ -150,6 +150,7 @@ class InstalledNew(unittest.TestCase):
         self.assertNotIn(".mcp.json", r["files"])
         self.assertFalse((root / ".mcp.json").exists())
         self.assertIn("uv's cache", r["note"])
+        self.assertIn("lampwork mcp --setup", r["note"])
         self.assertIn(r["note"], new.format_result(r))
         self.assertIsNone(typed)
         self.assertEqual(r["next"][0].split()[1:3], ["-m", "lampwork"])
