@@ -20,7 +20,7 @@ lampwork docs --query Vehicle   # the engine's API as it is: declarations and th
 
 Add `--json` to any command for its result as JSON (`lampwork docs --page cli` lists every option). For each feature,
 write a scenario in `scenarios/` whose `"expect"` entries say what must happen (`lampwork docs --page scenarios`), run
-it, and look at its sheet. A game is done when `lampwork check` passes. The scenarios it comes with:
+it, and look at its sheet. A game is done when `lampwork check --full` passes. The scenarios it comes with:
 
 - `smoke`: full throttle to the first flag, a turn and the action;
 - `idle`: no input, the buggy stands while the clock runs down;

@@ -62,8 +62,9 @@ game that works, its scenarios, a README.md and an AGENTS.md that says what to c
 | `roll` | a marble rolled by tilting, gathering gems on an island over the sea | `draw_ball`, tilt input, the island's cells in a `Scene`, a fall that ends the run, a best score |
 | `explore` | a calm walk finding five landmarks in a valley, with no score | `Model` landmarks with outlines, a `Menu` (a journal), toasts, a status line, `Hud::no_score`, a cinematic title |
 
-Each comes with `smoke` and `idle` scenarios and one or two of its own (`flags` and `out_of_time`, `gems` and `fall`,
-`landmarks` and `every_landmark`), and passes `lampwork check --full` within the board's estimated budget.
+Each comes with `smoke` and `idle` scenarios, and `drive`, `roll` and `explore` with two of their own (`flags` and
+`out_of_time`, `gems` and `fall`, `landmarks` and `every_landmark`). Each passes `lampwork check --full` within the
+board's estimated budget.
 
 A game can say what its HUD doesn't show through `Game::inspect()`, a line of `key=value` pairs (`x=12.5 speed=4.1
 mode=climb`): a run records it with each capture and at the end, prints it under each picture on the contact sheet and

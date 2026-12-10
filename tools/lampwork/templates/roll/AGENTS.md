@@ -20,7 +20,7 @@ lampwork docs --query draw_ball   # the engine's API as it is: declarations and 
 
 Add `--json` to any command for its result as JSON (`lampwork docs --page cli` lists every option). For each feature,
 write a scenario in `scenarios/` whose `"expect"` entries say what must happen (`lampwork docs --page scenarios`), run
-it, and look at its sheet. A game is done when `lampwork check` passes. The scenarios it comes with:
+it, and look at its sheet. A game is done when `lampwork check --full` passes. The scenarios it comes with:
 
 - `smoke`: tilted to the first gem, stopped, steered about, then a hop;
 - `idle`: no tilt, the marble settles in the middle;
