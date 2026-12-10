@@ -165,8 +165,13 @@ def app_dir(project: Project, t: Target, installer: bool) -> Path:
 
 
 def nvs_namespace(game_id: str) -> str:
-    """The app's NVS namespace, where its saves go: lw_ and the id, cut to NVS's 15 characters."""
-    return ("lw_" + game_id)[:15]
+    """The app's NVS namespace, where its saves go, in NVS's 15 characters: lw_ and the id; for an id over 12
+    characters, lw_, its first 7, _ and 4 hex digits of its SHA-256, so two long ids that start alike keep their saves
+    apart (NVS stays on the board from one install to the next)."""
+    name = "lw_" + game_id
+    if len(name) <= 15:
+        return name
+    return f"lw_{game_id[:7]}_{hashlib.sha256(game_id.encode('utf-8')).hexdigest()[:4]}"
 
 
 def _rel(path: Path, start: Path) -> str:

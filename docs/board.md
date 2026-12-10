@@ -83,7 +83,8 @@ are made in it, all inside the project's `build/` and out of git.
 - `main/main.cpp`: brings the board up through its glue, keeps the HUD off the ESP-Mosaico's rounded corners, starts
   the speaker, makes the game (`lampwork_new_game()`, from its `LAMPWORK_GAME` line) and starts the runtime at volume
   30. A run goes on from its save when there is one, else starts afresh with seed 1. Saves go to NVS, in the namespace
-  `lw_<id>` (cut to NVS's 15 characters) under the key `save`, up to 8192 bytes. With `--installer`, ESP-Iris starts
+  `lw_<id>` under the key `save`, up to 8192 bytes; an id over 12 characters doesn't fit NVS's 15, so its namespace
+  is `lw_`, the id's first 7 characters, `_` and 4 hex digits of the id's SHA-256. With `--installer`, ESP-Iris starts
   before all else, joins Vibe Mode's Wi-Fi after the speaker, and accepts the install once the game is drawing and
   settled (else the board rolls it back). Headless (`esp32p4`), the board is a null board: frames are drawn, with the
   HUD, but not sent, and the game plays its title demo; the log's profile line, every 10 s, says how fast.

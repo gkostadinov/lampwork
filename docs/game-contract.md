@@ -210,8 +210,8 @@ engine's 48 kHz mixer:
 - `save(buf, capacity)` writes the game's progress and returns its size (0: nothing to keep). `load()` takes it back
   after `reset(seed, false)`; `resume(seed, blob, size)` does both and may set up only what the save needs.
 - Raise `EV_SAVE` when progress is worth keeping now. The host then calls `save()` and stores the blob: in NVS on a
-  board (namespace `lw_<id>`, key `save`, up to 8,192 bytes in an app made by `lampwork build --board`), in a file in
-  the runner (up to 64 KB).
+  board (namespace `lw_<id>`, shortened for a long id, key `save`, up to 8,192 bytes in an app made by
+  `lampwork build --board`), in a file in the runner (up to 64 KB).
 - Keep the blob small and versioned: a version first, new fields only at the end, a newer version refused
   (`load()` returns false), and never write over a blob you couldn't read.
 - `lampwork check`'s `save_roundtrip` saves, loads into a fresh game and saves again; the bytes must be the same.

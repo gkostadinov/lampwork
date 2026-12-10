@@ -92,8 +92,13 @@ class Targets(Case):
 
     def test_nvs_namespace(self):
         self.assertEqual(board.nvs_namespace("marble"), "lw_marble")
-        long = board.nvs_namespace("a" * 24)
-        self.assertEqual((len(long), long[:3]), (15, "lw_"))
+        self.assertEqual(board.nvs_namespace("a" * 12), "lw_" + "a" * 12)  # (15 characters: as it is)
+        a, b = board.nvs_namespace("lighthouse_keeper"), board.nvs_namespace("lighthouse_keeper_2")
+        self.assertNotEqual(a, b)  # (long ids that start alike keep their saves apart)
+        for long in (a, b, board.nvs_namespace("a" * 24)):
+            self.assertEqual((len(long), long[:3], long[10]), (15, "lw_", "_"))
+        self.assertTrue(a.startswith("lw_lightho_"))
+        self.assertEqual(board.nvs_namespace("lighthouse_keeper"), a)  # (the same each build)
 
     def test_idf_steps(self):
         t = board.TARGETS["esp32s31"]
