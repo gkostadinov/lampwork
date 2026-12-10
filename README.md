@@ -4,9 +4,11 @@
 
 **A 3D game engine for the ESP32, in plain C++17, with an MCP server for AI coding agents.**
 
-Lampwork draws low-poly 3D worlds on a microcontroller's own CPU: land, sky and weather, light and fog, models,
-effects and a four-wheel vehicle, measured at 26 to 30 frames a second on an ESP32-S31. On a desktop, its command line
-and MCP server make, build, run and check games, for people and for coding agents.
+Lampwork is a software renderer and 3D game engine for ESP32 microcontrollers: an ESP-IDF component and a plain CMake
+library for embedded games on chips with no GPU. It draws low-poly 3D worlds on the chip's own CPU (land, sky and
+weather, light and fog, models, effects and a four-wheel vehicle), measured at 26 to 30 frames a second on an
+ESP32-S31. On a desktop, its command line and MCP server make, build, run and check games, for people and for AI
+coding agents.
 
 [Getting started](docs/getting-started.md) · [Docs](docs/README.md) · [MCP](docs/mcp.md) · [Examples](examples/README.md) · [Ridgeback](https://github.com/gkostadinov/ridgeback)
 
@@ -17,7 +19,7 @@ and MCP server make, build, run and check games, for people and for coding agent
 [![Tested on an ESP32-S31](https://img.shields.io/badge/tested_on-ESP32--S31-e7352c)](#on-the-chip-esp32-s31-performance)
 [![MCP server](https://img.shields.io/badge/MCP-server-6e56cf)](docs/mcp.md)
 
-<img src="docs/media/montage.webp" width="480" alt="The four templates' title demos in turn: a red buggy kicking up dust on brown hills as Flag 3! +12 s shows, a sailing boat on the water at sunset picking up its fifteenth glowing lantern, a walk up to a stone tower among pine trees, and a blue marble rolling on a green chequered island as Level 2! shows">
+<img src="docs/media/montage.webp" width="480" alt="Low-poly 3D frames from Lampwork's four game templates, drawn in software by the ESP32 engine, in turn: a red buggy kicking up dust on brown hills as Flag 3! +12 s shows, a sailing boat on the water at sunset picking up its fifteenth glowing lantern, a walk up to a stone tower among pine trees, and a blue marble rolling on a green chequered island as Level 2! shows">
 
 <sub>The four templates' title demos, each playing itself: the engine's own frames with the default HUD over them,
 doubled as the ESP-Mosaico's 480 x 480 panel shows them. Rendered on a desktop by <code>lampwork run</code>
@@ -28,19 +30,21 @@ doubled as the ESP-Mosaico's 480 x 480 panel shows them. Rendered on a desktop b
 <details open>
 <summary><b>Contents</b></summary>
 
-- [What Lampwork is](#what-lampwork-is) and [made with Lampwork: Ridgeback](#made-with-lampwork-ridgeback)
+- [A software 3D renderer for the ESP32](#a-software-3d-renderer-for-the-esp32) and
+  [made with Lampwork: Ridgeback](#made-with-lampwork-ridgeback)
 - [On the chip: ESP32-S31 performance](#on-the-chip-esp32-s31-performance)
 - [Quick start](#quick-start)
 - [Make games with an AI coding agent (MCP server)](#make-games-with-an-ai-coding-agent-mcp-server)
 - [Templates and examples](#templates-and-examples)
 - [Features](#features) and [how it works](#how-it-works)
-- [What it does not do](#what-it-does-not-do) and [where it stands](#where-it-stands)
+- [What it does not do](#what-it-does-not-do) and
+  [supported chips and boards](#supported-chips-and-boards-esp32-s31-esp32-p4-esp32-s3)
 - [Use the engine in your own ESP-IDF or CMake project](#use-the-engine-in-your-own-esp-idf-or-cmake-project)
 - [Docs](#docs), [history](#history), [contributing](#contributing) and [licence](#licence)
 
 </details>
 
-## What Lampwork is
+## A software 3D renderer for the ESP32
 
 A software 3D engine for games on ESP32 boards, with the tools to make those games. There is no GPU on these chips,
 so Lampwork draws every frame on the CPU, one flat-shaded polygon at a time, and keeps to what a microcontroller can
@@ -115,7 +119,7 @@ through the runtime, with these numbers.
 
 > [!NOTE]
 > Only the ESP32-S31 has run Lampwork so far, and nothing merged after 2026-12-08 has run on a chip yet:
-> [where it stands](#where-it-stands).
+> [supported chips and boards](#supported-chips-and-boards-esp32-s31-esp32-p4-esp32-s3).
 
 ## Quick start
 
@@ -226,6 +230,26 @@ moved while every expectation held.
 <img src="docs/media/contact-sheet.png" width="736" alt="A contact sheet from the roll template's smoke run: six captures from 0 to 8.3 seconds of a blue marble rolling on a green chequered island, each labelled with its time and frame, with the game's readout such as x=0.0 y=1.1 z=0.0 speed=0.2 under each">
 </p>
 
+**The loop an agent follows** with the server, from an idea to a game that passes every check
+([docs/agents.md](docs/agents.md) has it step by step):
+
+```mermaid
+sequenceDiagram
+    participant A as Coding agent
+    participant S as lampwork mcp
+    A->>S: lampwork_new: a project from the nearest template
+    S-->>A: its files, and what to do next
+    loop a step at a time
+        Note over A: changes the game's C++ and writes a scenario for the feature
+        A->>S: lampwork_build
+        S-->>A: ok, or the first error as file:line with a hint
+        A->>S: lampwork_run with a scenario
+        S-->>A: expectations held or not, events, the contact sheet as an image
+    end
+    A->>S: lampwork_check with full: true
+    S-->>A: each check passed or failed, and why
+```
+
 For coding agents there is also:
 
 - [docs/agents.md](docs/agents.md): the loop an agent follows to make a game, scenarios with expectations,
@@ -242,7 +266,7 @@ A project starts from a template: a small game that works, to change into yours 
 
 | `minimal` (the default) | `drive` | `roll` | `explore` |
 |---|---|---|---|
-| <img src="docs/media/template-minimal.png" width="200" alt="The minimal template: a small sailing boat on dark water at sunset, a glowing lantern to its right, a Daylight meter and the score"> | <img src="docs/media/template-drive.png" width="200" alt="The drive template: a buggy on green hills, a Time meter and the message Flag 1! +12 s"> | <img src="docs/media/template-roll.png" width="200" alt="The roll template: a blue marble on a green chequered island over the sea, pink gems ahead"> | <img src="docs/media/template-explore.png" width="200" alt="The explore template: pine trees in a grassy valley at dusk, the line 1 of 5 found, Old Tower 63 m ahead left"> |
+| <img src="docs/media/template-minimal.png" width="200" alt="Low-poly 3D frame from the minimal template: a small sailing boat on dark water at sunset, a glowing lantern to its right, a Daylight meter and the score"> | <img src="docs/media/template-drive.png" width="200" alt="Low-poly 3D frame from the drive template: a buggy on green hills, a Time meter and the message Flag 1! +12 s"> | <img src="docs/media/template-roll.png" width="200" alt="Low-poly 3D frame from the roll template: a blue marble on a green chequered island over the sea, pink gems ahead"> | <img src="docs/media/template-explore.png" width="200" alt="Low-poly 3D frame from the explore template: pine trees in a grassy valley at dusk, the line 1 of 5 found, Old Tower 63 m ahead left"> |
 | a boat on a lake gathering lanterns before dark | a buggy racing the clock over rolling hills from flag to flag | a marble rolled by tilting, gathering gems on an island over the sea | a calm walk finding five landmarks in a valley, with no score |
 | water drawn by rows, meshes, glows, the sky, a meter, a save | a `Vehicle` on a `Heightfield`, dust and tracks, a chase camera, a timer | `draw_ball`, a `Heightfield` in a `Scene`, a fall that ends the run, a best score | `Model` landmarks, a journal `Menu`, toasts, a status line, a cinematic title |
 
@@ -348,7 +372,7 @@ core, by default). The whole story, with measured numbers, is in [docs/how-it-wo
   most of them no PSRAM): they are not supported. The original ESP32 is untested.
 - **Tested on one board.** See below.
 
-## Where it stands
+## Supported chips and boards (ESP32-S31, ESP32-P4, ESP32-S3)
 
 | Chip or board | State |
 |---|---|
