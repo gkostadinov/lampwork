@@ -47,8 +47,8 @@ has no sound yet. [how-it-works.md](how-it-works.md#sound-input-saves-and-the-lo
 ### How do saves work?
 
 A game's `save()` writes its progress (a best score, a level) as a small blob, and `load()` reads it back; the game
-raises `EV_SAVE` when there is something to keep. On a board the runtime writes it to NVS, in flash, up to 8,192
-bytes, and the app goes on from it at the next start. On a desktop, `lampwork check` tests that a save loads and
+raises `EV_SAVE` when there is something to keep. On a board the runtime writes it to NVS, in flash, up to the
+app's `save_capacity` bytes (8,192 by default), and the app goes on from it at the next start. On a desktop, `lampwork check` tests that a save loads and
 saves again the same (`save_roundtrip`), and a scenario can save and load in the middle of a run (`save`,
 `roundtrip`).
 
@@ -82,9 +82,22 @@ hot), reads touch and tilt, plays the sound and writes saves to flash. Frame tim
 
 ### Does a game made with `lampwork new` run on a board?
 
-`lampwork build --board` makes it an ESP-IDF app, and the templates build that way with no warnings. No game made by
-`lampwork new` has run on a board yet: only Lampwork's own examples (`drive` and the bench) and Ridgeback have, on
-the ESP-Mosaico.
+`lampwork build --board` makes it an ESP-IDF app. All four templates build that way for the ESP32-P4, and `minimal`
+and `roll` for the ESP-Mosaico, with no warnings. No game made by `lampwork new` has run on a board yet: only
+Lampwork's own examples (`drive` and the bench) and Ridgeback have, on the ESP-Mosaico.
+
+### Which displays does it drive?
+
+The engine draws into a frame in memory and knows no display; a board's glue tells the ESP32 runtime how to send the
+frame to its panel ([boards/README.md](../boards/README.md)). The ESP-Mosaico's glue drives its 480 x 480 AMOLED
+over QSPI, with the 240 x 240 frame doubled, and has run on one board. The ESP32-S3-BOX-3's glue, for its 320 x 240
+SPI LCD, has never been compiled. Another panel needs a glue of its own, written against that board's BSP.
+
+### Can I use it with Arduino or PlatformIO?
+
+Lampwork builds as an ESP-IDF component and as a plain CMake library, and has been tried with those two builds and
+no others. The engine is portable C++17 with standard headers only, so it may build elsewhere, but there is no
+Arduino library or PlatformIO manifest, and neither has been tried.
 
 ### Why won't `lampwork build --board` flash my board?
 

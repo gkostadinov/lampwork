@@ -21,7 +21,7 @@ make, build, run and check games on a desktop. These pages say how to use it; th
 | [game-contract.md](game-contract.md) | anyone writing a game | the rules a game keeps: the calls, the frame and its budget, memory, determinism, the HUD, what the checks test |
 | [agents.md](agents.md) | a coding agent making a game, or a person directing one | the loop, scenarios, `inspect()`, contact sheets, the board's budget, the mistakes that come up |
 | [mcp.md](mcp.md) | whoever sets up a coding agent | the MCP server: its tools, prompt and resources, setup for each client, an example session, troubleshooting |
-| [../tools/lampwork/README.md](../tools/lampwork/README.md) | anyone using the command line | every command, the templates, installing it without a clone, the MCP protocol's details |
+| [../tools/lampwork/README.md](../tools/lampwork/README.md) | anyone using the command line | every command, the templates, installing it without a clone, the MCP protocol's details (`lampwork docs --page cli` and `--page mcp-tools` give the commands and the tools from the code) |
 
 ## Boards and the engine inside
 
