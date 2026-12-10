@@ -81,9 +81,9 @@ afford.
 480 x 480 AMOLED screen. Lampwork grew up in it ([history](#history)). Ridgeback 0.4.0 plays at 26 to 29 frames a
 second on the board, its frames taking 22 to 38 ms to draw (22 to 24 ms in most places).
 
-<sub>Two of Ridgeback's own frames, copied from its repository's <code>docs/media</code> (same authors, same
-licence), drawn there on a desktop by its <code>tools/showcase</code>. Ridgeback 0.4.x builds the engine from its own
-bundled copy, which Lampwork was cut from.</sub>
+<sub>Two of Ridgeback's own frames, drawn on a desktop by its showcase tool (<code>tools/showcase</code>), by the
+same authors and under the same licence. Ridgeback 0.4.x builds the engine from its own bundled copy, which Lampwork
+was cut from.</sub>
 
 ## On the chip: ESP32-S31 performance
 
@@ -432,7 +432,8 @@ engine change must not move a pixel of what an existing call draws.
 Lampwork is under the Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). Each C, C++ and Python source
 file starts with an `SPDX-License-Identifier` line. The HUD's bitmap font is Lampwork's own, drawn glyph by glyph in
 [`lampwork_font.cpp`](components/lampwork/lampwork_font.cpp), so no third-party font is bundled. The two Ridgeback
-pictures in `docs/media` come from Ridgeback's repository, by the same authors and under the same licence.
+pictures in `docs/media` are Ridgeback's frames, drawn by its showcase tool, by the same authors and under the same
+licence.
 
 ESP32 is a trademark of Espressif Systems (Shanghai) Co., Ltd. Lampwork is an independent project, not affiliated
 with or endorsed by Espressif.
