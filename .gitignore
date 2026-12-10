@@ -39,9 +39,10 @@ __pycache__/
 *.key
 *.pem
 
-# Editors and operating systems
+# Editors and operating systems (but .vscode/mcp.json, which starts this checkout's MCP server in VS Code)
 .idea/
-.vscode/
+.vscode/*
+!.vscode/mcp.json
 *.swp
 *~
 .DS_Store

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "lampwork": {
+      "command": "${workspaceFolder}/bin/lampwork",
+      "args": ["mcp"]
+    }
+  }
+}

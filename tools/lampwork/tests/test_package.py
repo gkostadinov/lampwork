@@ -86,6 +86,22 @@ class Contents(unittest.TestCase):
         self.assertIn("*.egg-info/", (CHECKOUT / ".gitignore").read_text(encoding="utf-8").split("\n"))
 
 
+class EditorConfigs(unittest.TestCase):
+    """.cursor/mcp.json and .vscode/mcp.json start this checkout's server for an agent working in it, through the
+    variable each editor documents for the folder it has open (there is no such variable for a root .mcp.json)."""
+
+    def test_they_start_bin_lampwork(self):
+        for name, key in ((".cursor/mcp.json", "mcpServers"), (".vscode/mcp.json", "servers")):
+            path = CHECKOUT / name
+            if not path.is_file():
+                self.skipTest("an installed lampwork: no editor configs")
+            server = json.loads(path.read_text(encoding="utf-8"))[key]["lampwork"]
+            self.assertEqual((server["command"], server["args"]), ("${workspaceFolder}/bin/lampwork", ["mcp"]), name)
+        ignored = (CHECKOUT / ".gitignore").read_text(encoding="utf-8").split("\n")
+        self.assertIn("!.vscode/mcp.json", ignored)  # (git keeps it, though it ignores the rest of .vscode/)
+        self.assertNotIn(".vscode/", ignored)
+
+
 class Sources(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

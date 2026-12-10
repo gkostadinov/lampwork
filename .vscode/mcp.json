@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "lampwork": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/bin/lampwork",
+      "args": ["mcp"]
+    }
+  }
+}
