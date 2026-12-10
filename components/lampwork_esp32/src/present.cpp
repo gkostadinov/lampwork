@@ -111,12 +111,14 @@ void IRAM_ATTR te_isr(void *)
         if (P.rose) {
             P.period_us = now - P.last_rise;
         }
-        P.last_rise = now, P.rose = true;
+        P.last_rise = now;
+        P.rose = true;
     } else {
         if (P.rose) {
             P.high_us = now - P.last_rise;
         }
-        P.last_fall = now, P.fell = true;
+        P.last_fall = now;
+        P.fell = true;
     }
     const bool blank_is_high = !P.low_us || !P.high_us || P.high_us <= P.low_us;
     if (high != blank_is_high) {  // this edge ends the blank: the scan starts
