@@ -149,7 +149,9 @@ open it again:
 ```
 
 An app started from the dock or the Start menu may not have your shell's `PATH`, so give the command as an absolute
-path (`which uvx`) and pass `PATH` on: the server then finds CMake, the compiler and Python as your shell does.
+path (`which uvx`) and pass `PATH` on: the server then finds CMake, the compiler and Python as your shell does. Such
+an app may start the server in `/` or a folder of its own, where a relative `project` leads nowhere useful: give the
+tools absolute paths, or set `LAMPWORK_PROJECT` under the block's `"env"`.
 `lampwork mcp --setup claude-desktop` prints this block with both filled in.
 
 ### Cursor

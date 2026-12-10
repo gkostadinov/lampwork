@@ -127,15 +127,21 @@ def new(
         return text
 
     written: List[str] = []
-    target.mkdir(exist_ok=True)
-    for path in sorted(p for p in src.rglob("*") if p.is_file() and p.name != MANIFEST):
-        if "__pycache__" in path.parts:
-            continue
-        shown = fill(path.relative_to(src).as_posix())
-        out = target / shown
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(fill(path.read_text(encoding="utf-8")), encoding="utf-8")
-        written.append(shown)
+    try:
+        target.mkdir(exist_ok=True)
+        for path in sorted(p for p in src.rglob("*") if p.is_file() and p.name != MANIFEST):
+            if "__pycache__" in path.parts:
+                continue
+            shown = fill(path.relative_to(src).as_posix())
+            out = target / shown
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(fill(path.read_text(encoding="utf-8")), encoding="utf-8")
+            written.append(shown)
+    except OSError as e:
+        why = f"can't write {target}: {e.strerror or e}"
+        if not Path(folder).expanduser().is_absolute():  # (an MCP client may start the server in /, say)
+            why += f" ({folder} was taken from {Path.cwd()}, the folder lampwork runs in: give an absolute path)"
+        raise UsageError(why) from e
     project: Dict[str, Any] = {
         "lampwork_project": FORMAT,
         "id": gid,

@@ -238,7 +238,7 @@ class Modern(Session):
         r = self.answer(request(2, "prompts/get", {"name": "new_game", "arguments": args}))["result"]
         text = r["messages"][0]["content"]["text"]
         self.assertEqual(r["messages"][0]["role"], "user")
-        for word in ("three stars", '"Marble Hill"', "marble_hill", "lampwork_new", "lampwork_check", "expect"):
+        for word in ("three stars", '"Marble Hill"', "<home>/games/marble_hill", "absolute path", "lampwork_check"):
             self.assertIn(word, text)
         for wrong in ({}, {"idea": ""}, {"idea": "x", "name": "a" * 40}, {"idea": 3}):
             e = self.answer(request(3, "prompts/get", {"name": "new_game", "arguments": wrong}))["error"]

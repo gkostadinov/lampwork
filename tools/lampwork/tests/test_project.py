@@ -217,6 +217,21 @@ class New(unittest.TestCase):
         self.assertFalse((self.base / "typo").exists())
         self.assertEqual(sorted(p.name for p in full.iterdir()), ["x.txt"])
 
+    def test_a_folder_it_cant_write(self):
+        """A relative folder is taken from where lampwork runs, which for an MCP client's server may be / (read-only on
+        macOS): the error says so, and to give an absolute path."""
+        cwd = os.getcwd()
+        try:
+            os.chdir(self.base)
+            with mock.patch.object(Path, "mkdir", side_effect=OSError(30, "Read-only file system")):
+                with self.assertRaises(UsageError) as e:
+                    new.new("../firefly_meadow")
+        finally:
+            os.chdir(cwd)
+        self.assertIn("Read-only file system", str(e.exception))
+        self.assertIn(f"../firefly_meadow was taken from {self.base}", str(e.exception))
+        self.assertIn("give an absolute path", str(e.exception))
+
     def test_the_templates_are_listed(self):
         found = new.templates()
         self.assertLessEqual({"minimal", "drive", "roll", "explore"}, set(found))
