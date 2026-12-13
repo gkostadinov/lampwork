@@ -1,0 +1,12 @@
+Lampwork 3D Engine
+Copyright 2026 Lampwork contributors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Lampwork began as the games engine of Glimdock's Games app for Espressif's
+ESP-Mosaico board and grew up in Ridgeback, an open-world off-road game
+(https://github.com/gkostadinov/ridgeback), by the same authors. Its history
+here is the engine's history from Ridgeback.
+
+ESP32 is a trademark of Espressif Systems (Shanghai) Co., Ltd. Lampwork is an
+independent project, not affiliated with or endorsed by Espressif.

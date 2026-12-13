@@ -13,7 +13,7 @@ if(ESP_PLATFORM)
             "components/lampwork in your project's components/ folder.")
 endif()
 
-project(lampwork VERSION 0.1.0 LANGUAGES CXX)
+project(lampwork VERSION 0.1.1 LANGUAGES CXX)
 
 # Built on its own, the repository builds its examples (each with a runner and a player) and checks too. Added to
 # another project (add_subdirectory or FetchContent), it builds only the engine unless asked. (PROJECT_IS_TOP_LEVEL

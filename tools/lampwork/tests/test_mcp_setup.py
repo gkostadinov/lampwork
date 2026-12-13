@@ -14,9 +14,7 @@ from unittest import mock
 from lampwork import VERSION, cli, mcp_setup, util
 from lampwork.util import CHECKOUT, UsageError
 
-UVX = mcp_setup.Server(
-    "uvx", ["--from", "git+https://github.com/gkostadinov/lampwork@v0.1.0", "lampwork", "mcp"], "uvx"
-)
+UVX = mcp_setup.Server("uvx", [f"lampwork@{VERSION}", "mcp"], "uvx")
 
 
 def call(*argv):
@@ -58,38 +56,48 @@ class Links(unittest.TestCase):
     def test_cursor(self):
         self.assertEqual(
             mcp_setup.cursor_link(UVX),
-            "https://cursor.com/install-mcp?name=lampwork&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQr"
+            "https://cursor.com/install-mcp?name=lampwork&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJsYW1wd29ya0AwLjEu"
             # pragma: allowlist nextline secret (the uvx line in base64, as Cursor takes it)
-            "aHR0cHM6Ly9naXRodWIuY29tL2drb3N0YWRpbm92L2xhbXB3b3JrQHYwLjEuMCIsImxhbXB3b3JrIiwibWNwIl19",
+            "MSIsIm1jcCJdfQ%3D%3D",
         )
 
     def test_vscode(self):
         self.assertEqual(
             mcp_setup.vscode_link(UVX),
             "https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lampwork%2522%252C"
-            "%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%"
-            "2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252Fgkostadinov%252Flampwork%2540v0.1.0%"
-            "2522%252C%2522lampwork%2522%252C%2522mcp%2522%255D%257D",
+            "%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%2"
+            "55B%2522lampwork%25400.1.1%2522%252C%2522mcp%2522%255D%257D",
         )
         self.assertIn("url=vscode-insiders%3Amcp", mcp_setup.vscode_link(UVX, insiders=True))
 
 
 class DocsPin(unittest.TestCase):
-    """The docs' no-clone lines name this version's tag, as util.UVX does: a release moves them together."""
+    """The docs' no-clone lines name this version, as util.UVX does, and so does every manifest: a release moves them
+    together (and the publish workflow checks the tag against VERSION)."""
 
     FILES = ("README.md", "llms.txt", "pyproject.toml", "docs/*.md", "skills/*/SKILL.md", "tools/lampwork/README.md")
 
     def test_every_line_names_this_version(self):
-        url = "git+" + util.REPOSITORY
-        pin = f"{url}@v{VERSION}"
-        self.assertEqual(util.UVX[2], pin)
+        self.assertEqual(util.UVX, ["uvx", f"lampwork@{VERSION}"])
         globs = (*self.FILES, "tools/lampwork/templates/*/AGENTS.md")
         found = 0
         for path in sorted({p for g in globs for p in CHECKOUT.glob(g)}):
-            for m in re.finditer(re.escape(url) + r"(@[\w.]+)?", path.read_text(encoding="utf-8")):
-                found += 1
-                self.assertEqual(m.group(0), pin, path.relative_to(CHECKOUT))
+            for m in re.finditer(r"\blampwork@(\w+(?:\.\w+)*)", path.read_text(encoding="utf-8")):
+                if m.group(1) != "latest":  # (docs/mcp.md offers lampwork@latest too)
+                    found += 1
+                    self.assertEqual(m.group(1), VERSION, path.relative_to(CHECKOUT))
         self.assertGreater(found, 20)
+
+    def test_every_manifest_has_this_version(self):
+        cmake = (CHECKOUT / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn(f"project(lampwork VERSION {VERSION} ", cmake)
+        manifests = sorted(CHECKOUT.glob("components/*/idf_component.yml")) + sorted(
+            CHECKOUT.glob("boards/*/idf_component.yml")
+        )
+        self.assertGreaterEqual(len(manifests), 5)
+        for path in manifests:
+            versions = re.findall(r'^version: "([^"]+)"$', path.read_text(encoding="utf-8"), re.M)
+            self.assertEqual(versions, [VERSION], path.relative_to(CHECKOUT))
 
 
 class Clients(unittest.TestCase):
@@ -111,7 +119,7 @@ class Clients(unittest.TestCase):
                 if c["run"]:
                     self.assertIn("lampwork", c["run"])
         by = {c["id"]: c for c in r["clients"]}
-        self.assertEqual(r["first"], "uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork --version")
+        self.assertEqual(r["first"], f"uvx lampwork@{VERSION} --version")
         copilot = json.loads(by["vscode"]["config"])["mcpServers"]["lampwork"]  # (the Copilot CLI's file, as GitHub's)
         self.assertEqual((copilot["type"], copilot["tools"]), ("local", ["*"]))
         self.assertTrue(by["vscode"]["link"].startswith("https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall"))
@@ -123,14 +131,14 @@ class Clients(unittest.TestCase):
         self.assertIn("startup_timeout_sec = 120", toml)  # (uvx's first start is slow)
         self.assertEqual(
             by["claude-code"]["run"],
-            "claude mcp add --scope user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp",
+            f"claude mcp add --scope user lampwork -- uvx lampwork@{VERSION} mcp",
         )
-        uvx_line = "uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp"
+        uvx_line = f"uvx lampwork@{VERSION} mcp"
         self.assertEqual(by["vscode"]["run"], "copilot mcp add lampwork -- " + uvx_line)
         self.assertEqual(by["antigravity"]["run"], "agy mcp add lampwork -- " + uvx_line)
         self.assertEqual(by["windsurf"]["run"], "devin mcp add -s user lampwork -- " + uvx_line)
         # gemini's command comes before -- and its arguments after, so none is taken for one of gemini's options
-        self.assertTrue(by["gemini"]["run"].startswith("gemini mcp add --scope user lampwork uvx -- --from "))
+        self.assertTrue(by["gemini"]["run"].startswith("gemini mcp add --scope user lampwork uvx -- lampwork@"))
         self.assertTrue(by["cursor"]["link"].startswith("https://cursor.com/install-mcp?name=lampwork&config="))
 
     def test_paths_are_quoted(self):

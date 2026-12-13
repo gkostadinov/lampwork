@@ -9,7 +9,7 @@ relative to this folder); without one, the game builds against the sources of wh
 ## The loop
 
 `lampwork` is the lampwork command: `bin/lampwork` in a Lampwork checkout (put the folder on PATH), the installed
-command, or `uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork`, which needs no install.
+command, or `uvx lampwork@0.1.1`, which needs no install.
 
 ```sh
 lampwork build              # compile; errors come back as file:line: message, with hints

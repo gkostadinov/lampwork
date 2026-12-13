@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "0.1.1"
 description: >-
   Lampwork 3D Engine: 3D games for the ESP32 in plain C++17. A CPU-only 3D
   renderer for an RGB565 frame (terrain, sky, light, effects, models,

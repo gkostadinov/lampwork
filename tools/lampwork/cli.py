@@ -218,7 +218,7 @@ def _parsers() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentPars
     p.add_argument(
         "--uvx",
         action="store_true",
-        help="with --setup, start the server with uvx from the repository on GitHub, which needs no clone",
+        help="with --setup, start the server with uvx from PyPI, which needs no clone",
     )
     return top, dict(sub.choices)
 

@@ -120,13 +120,11 @@ dependencies:
   gkostadinov/lampwork_board_esp_mosaico:   # brings the runtime and the engine with it, and the board's BSP
     git: https://github.com/gkostadinov/lampwork.git
     path: boards/lampwork_board_esp_mosaico
-    version: v0.1.0                         # a release's tag or a commit: pin one
+    version: v0.1.1                         # a release's tag or a commit: pin one
 ```
 
-That works once the engine and the runtime are in the ESP Component Registry too (v0.1.0 is tagged here; the
-registry has no copy yet).
-Until then, clone this repository and name the glue, `components/lampwork_esp32` and `components/lampwork` with
-`override_path`, as the examples do.
+The glue brings the runtime and the engine from the ESP Component Registry. From a clone, name the glue,
+`components/lampwork_esp32` and `components/lampwork` with `override_path` instead, as the examples do.
 
 A glue whose dependencies are all in the registry (the ESP32-S3-BOX-3's) can go in the registry itself, and an app
 then names its version instead.

@@ -43,9 +43,11 @@ ruff check --config tools/quality/ruff.toml tools
 - A change to what a user does or sees gets a line in [CHANGELOG.md](CHANGELOG.md) under Unreleased, and a page it
   changes stays true: [docs/getting-started.md](docs/getting-started.md) shows real output, and
   [docs/mcp.md](docs/mcp.md) each client's setup (`lampwork mcp --setup` prints it from the code).
-- A release moves Unreleased in [CHANGELOG.md](CHANGELOG.md) under the new version, sets `VERSION` in
-  `tools/lampwork/__init__.py` and both components' `idf_component.yml`, and moves the `@v` tag in the docs' uvx
-  and install lines (a test checks them against `VERSION`).
+- A release moves Unreleased in [CHANGELOG.md](CHANGELOG.md) under the new version, sets it in `VERSION`
+  (`tools/lampwork/__init__.py`), `CMakeLists.txt` and every `idf_component.yml`, and moves the version in the
+  docs' uvx lines (a test checks them against `VERSION`). Publishing its GitHub release runs
+  `.github/workflows/publish.yml`, which checks the versions agree with the tag, then uploads the package to PyPI
+  and the engine and the runtime to the ESP Component Registry, by trusted publishing (no tokens).
 - An engine change must not move a pixel of what an existing call draws.
   [Ridgeback](https://github.com/gkostadinov/ridgeback) plays on this engine, and its frames are checked against its
   own engine's ([AGENTS.md](AGENTS.md#ridgeback-must-not-change)). That check needs a Ridgeback checkout, and the

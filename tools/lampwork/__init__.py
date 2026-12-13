@@ -6,4 +6,4 @@ Run it as ``python3 tools/lampwork <command>`` from a Lampwork checkout (or thro
 server, CI and the docs build on. Standard library only, Python 3.9 or later.
 """
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"

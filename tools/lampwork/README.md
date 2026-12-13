@@ -101,13 +101,13 @@ with a copy of what a game's build reads from Lampwork (the engine, the ESP32 ru
 `PATH`; uvx runs it with nothing installed, which is how an MCP client can start the server without a clone:
 
 ```sh
-uv tool install git+https://github.com/gkostadinov/lampwork@v0.1.0            # or pipx install, or pip install, the same URL
-uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp     # no install: uv's cache holds it
+uv tool install lampwork            # or pipx install lampwork, or pip install lampwork
+uvx lampwork@0.1.1 mcp              # no install: uv's cache holds it
 ```
 
-Both need git, and uvx needs uv. Building games still needs CMake and a C++17 compiler (and ESP-IDF for a board): the
-package brings only the Python side and the sources. An installed lampwork works as a checkout's does, with two
-differences. `lampwork new` records no checkout in `lampwork.json`, so the project builds against the sources of
+Both come from PyPI, and uvx comes with uv. Building games still needs CMake and a C++17 compiler (and ESP-IDF for a
+board): the package brings only the Python side and the sources. An installed lampwork works as a checkout's does, with
+two differences. `lampwork new` records no checkout in `lampwork.json`, so the project builds against the sources of
 whichever lampwork runs it, and still builds after an upgrade or after uv empties its cache. And it writes `.mcp.json`
 only when a `lampwork` command on `PATH` will last: uvx runs one from uv's cache, which can be emptied, so a project
 made through uvx gets none, and `lampwork new` says so.

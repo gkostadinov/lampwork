@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The lampwork command line and its MCP server as a Python package, so that they run without a clone:
-#   uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
-#   uv tool install git+https://github.com/gkostadinov/lampwork@v0.1.0    (or pipx install, or pip install, the same URL)
+#   uvx lampwork@0.1.1 mcp
+#   uv tool install lampwork    (or pipx install lampwork, or pip install lampwork)
 # The package is tools/lampwork (standard library only). Building a game needs the engine's sources, so the package
 # carries a copy of them in lampwork/_tree/, where util.CHECKOUT finds them: what a desktop or board build compiles,
 # and the pages and headers lampwork docs and the MCP resources read. A checkout needs none of this: bin/lampwork runs

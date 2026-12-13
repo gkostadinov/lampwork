@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "0.1.1"
 description: >-
   Lampwork board glue for Espressif's ESP32-S3-BOX-3: describes the board to lampwork_esp32, the ESP32 runtime of the
   Lampwork 3D game engine. The 320x240 SPI LCD (the 240x240 frame centred, paced by esp_timer: no TE pin), the ES8311

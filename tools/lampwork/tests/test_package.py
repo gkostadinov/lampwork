@@ -4,6 +4,7 @@ read, how an installed lampwork finds those files and what it records in a proje
 lasts from one in uv's cache. Nothing is built or installed here: CI's install job does that."""
 
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -238,6 +239,42 @@ class InstalledNew(unittest.TestCase):
         self.assertEqual(mcp["mcpServers"]["lampwork"], {"command": command, "args": ["mcp"]})
         self.assertNotIn("note", r)
         self.assertEqual(typed[1:], ["lampwork build", "lampwork run smoke", "lampwork check"])
+
+
+class PypiReadme(unittest.TestCase):
+    """tools/ci/pypi_readme.py, which the publish workflow runs on README.md before it builds the package: on PyPI,
+    away from the repository, each link and picture must be absolute, and nothing GitHub alone draws may be left."""
+
+    def setUp(self):
+        script = CHECKOUT / "tools" / "ci" / "pypi_readme.py"
+        if not script.is_file():
+            self.skipTest("an installed lampwork: no tools/ci")
+        spec = importlib.util.spec_from_file_location("pypi_readme", script)
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+
+    def test_the_readme_keeps_no_relative_link(self):
+        text = self.mod.rewrite((CHECKOUT / "README.md").read_text(encoding="utf-8"), "v9.9.9")
+        self.assertNotIn("```mermaid", text)
+        self.assertNotIn("> [!", text)
+        prose = re.sub(r"`[^`\n]+`", "", re.sub(r"^```.*?^```", "", text, flags=re.S | re.M))
+        targets = re.findall(r"\]\(([^)\s]+)\)|(?:src|href)=\"([^\"]+)\"", prose)
+        self.assertGreater(len(targets), 50)
+        for target in (a or b for a, b in targets):
+            self.assertRegex(target, r"^https://", target)
+        self.assertIn("https://github.com/gkostadinov/lampwork/blob/v9.9.9/docs/mcp.md", text)
+        self.assertIn("https://raw.githubusercontent.com/gkostadinov/lampwork/v9.9.9/docs/media/", text)
+
+    def test_code_stays_as_it_is(self):
+        before = (
+            "See [`x.h`](x.h), `[](int i)` and ![a](m/a.png).\n> [!TIP]\n```cpp\nf([](int) {}); // [a](b.md)\n```\n"
+        )
+        after = (
+            "See [`x.h`](https://github.com/gkostadinov/lampwork/blob/v1/x.h), `[](int i)` and "
+            "![a](https://raw.githubusercontent.com/gkostadinov/lampwork/v1/m/a.png).\n> **Tip:**\n"
+            "```cpp\nf([](int) {}); // [a](b.md)\n```\n"
+        )
+        self.assertEqual(self.mod.rewrite(before, "v1"), after)
 
 
 if __name__ == "__main__":

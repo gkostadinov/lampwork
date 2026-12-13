@@ -8,6 +8,25 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+Lampwork on PyPI and in the ESP Component Registry.
+
+### Added
+
+- **On PyPI:** `pip install lampwork` (or `uv tool install lampwork`, `pipx install lampwork`) installs the command
+  and the MCP server, with the engine's sources, the templates and the docs.
+- **In the ESP Component Registry:** `gkostadinov/lampwork` (the engine) and `gkostadinov/lampwork_esp32` (the
+  ESP32 runtime, which brings the engine). A board's glue still comes by git.
+- **A publish workflow** (`.github/workflows/publish.yml`): a release published on GitHub checks that its tag and
+  every version agree, then uploads the package to PyPI and both components to the registry by trusted publishing,
+  with no tokens stored anywhere.
+
+### Changed
+
+- The no-clone line is `uvx lampwork@0.1.1 mcp`: uv downloads the package from PyPI, so it needs neither git nor a
+  build. `lampwork mcp --setup --uvx` and the Cursor and VS Code buttons give the same line.
+
 ## [0.1.0] - 2026-12-11
 
 The first version: the engine taken out of [Ridgeback](https://github.com/gkostadinov/ridgeback) with its history.
@@ -55,5 +74,6 @@ On one ESP-Mosaico (ESP32-S31 at 320 MHz, ESP-IDF 6.2, December 2026): the `driv
 frames a second against a cap of 30, and Ridgeback, built on the engine, at 24 to 30 (29 to 30 in most places). Nothing merged after
 2026-12-08 has run on a chip yet.
 
-[Unreleased]: https://github.com/gkostadinov/lampwork/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/gkostadinov/lampwork/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/gkostadinov/lampwork/releases/tag/v0.1.1
 [0.1.0]: https://github.com/gkostadinov/lampwork/releases/tag/v0.1.0

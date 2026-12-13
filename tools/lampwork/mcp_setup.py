@@ -3,8 +3,8 @@
 run, with the command filled in. It only prints: it never reads or changes a client's settings.
 
 The command is this checkout's bin/lampwork (on Windows: py -3 and its tools/lampwork); for an installed lampwork, the
-lampwork command on PATH; with --uvx (or for a lampwork run by uvx, which has none that lasts), uvx and the repository
-on GitHub, which needs no clone. docs/mcp.md says the same for each client, with where each format comes from.
+lampwork command on PATH; with --uvx (or for a lampwork run by uvx, which has none that lasts), uvx and the lampwork
+package on PyPI, which needs no clone. docs/mcp.md says the same for each client, with where each format comes from.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def clients(s: Server) -> List[Client]:
     """Every client's setup for this server, in the order docs/mcp.md has them."""
     block = {"command": s.command, "args": s.args}
     standard = _json({"mcpServers": {NAME: block}})
-    slow = s.via == "uvx"  # (the first start clones and builds: minutes, past some clients' start-up timeouts)
+    slow = s.via == "uvx"  # (the first start downloads the package: can be past some clients' start-up timeouts)
     out: List[Client] = []
 
     c = Client("claude-code", "Claude Code")
@@ -232,7 +232,7 @@ def setup(client: Optional[str] = None, uvx: bool = False, project: Optional[str
         "clients": [asdict(c) for c in found],
         "note": "Printed only: nothing has changed a client's settings. Run or paste what you need.",
     }
-    if s.via == "uvx":  # (its first start clones and builds, which can outlast a client's wait for a server)
+    if s.via == "uvx":  # (its first start downloads the package, which can outlast a client's wait for a server)
         out["first"] = command_line([*UVX, "--version"])
     return out
 
@@ -240,7 +240,7 @@ def setup(client: Optional[str] = None, uvx: bool = False, project: Optional[str
 VIA = {
     "checkout": "this checkout's bin/lampwork",
     "installed": "the lampwork command on PATH",
-    "uvx": "uvx, from the repository on GitHub: no clone",
+    "uvx": "uvx, from PyPI: no clone",
 }
 
 
@@ -249,7 +249,8 @@ def format_result(r: Dict[str, Any]) -> str:
     out = [f"lampwork's MCP server starts with: {r['line']}"]
     out += textwrap.wrap(f"({VIA[r['via']]}). {r['note']}", 100)
     if r.get("first"):
-        out += ["uvx needs uv and git. Its first start clones and builds, so run it once first:", f"  {r['first']}"]
+        out += ["uvx comes with uv. Its first start downloads lampwork from PyPI, so run it once first:"]
+        out.append(f"  {r['first']}")
     for c in r["clients"]:
         out += ["", c["name"]]
         if c["run"]:

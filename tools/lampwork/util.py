@@ -34,10 +34,10 @@ CLI = Path(__file__).resolve().parent
 CHECKOUT = sources_of(CLI)
 # Whether this lampwork was installed as a package (pip, pipx, uv tool or uvx), not run from a checkout.
 INSTALLED = CHECKOUT != CLI.parents[1]
-# The repository on GitHub, and the uvx line that runs its lampwork with no clone (and no install), pinned to
-# this version's tag so a client stays on one engine (docs say the same; test_mcp_setup checks they agree).
+# The repository on GitHub, and the uvx line that runs this version's lampwork from PyPI with no clone (and no
+# install), pinned so a client stays on one engine (docs say the same; test_mcp_setup checks they agree).
 REPOSITORY = "https://github.com/gkostadinov/lampwork"
-UVX = ["uvx", "--from", f"git+{REPOSITORY}@v{VERSION}", "lampwork"]
+UVX = ["uvx", f"lampwork@{VERSION}"]
 
 
 class UsageError(Exception):

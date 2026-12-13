@@ -11,7 +11,7 @@ outside the checkout with `bin/lampwork new ../my_game --name "My Game"`, then l
 (look at `runs/<scenario>/sheet.png`) and `lampwork check` until `lampwork check --full` passes. Look signatures up
 with `lampwork docs --query WORDS` instead of guessing. There are no textures and no depth buffer; things are drawn
 far to near. Never flash a board: `lampwork build --board` builds, and the owner installs. The MCP server is
-`lampwork mcp`, or with no clone `uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp`.
+`lampwork mcp`, or with no clone `uvx lampwork@0.1.1 mcp`.
 
 ## Docs
 

@@ -187,11 +187,11 @@ project of your own on the ESP-Mosaico:
      gkostadinov/lampwork_board_esp_mosaico:   # brings the runtime, the engine and the board's BSP
        git: https://github.com/gkostadinov/lampwork.git
        path: boards/lampwork_board_esp_mosaico
-       version: v0.1.0
+       version: v0.1.1
    ```
 
-   That works once the engine and the runtime are in the ESP Component Registry too (v0.1.0 is tagged here, not
-   uploaded yet). Until then, clone this repository and name its folders with `override_path` instead, as this project
+   The glue brings the runtime and the engine from the ESP Component Registry. From a clone, name its folders
+   with `override_path` instead, as this project
    does: `gkostadinov/lampwork` (`components/lampwork`), `gkostadinov/lampwork_esp32` (`components/lampwork_esp32`)
    and `gkostadinov/lampwork_board_esp_mosaico` (`boards/lampwork_board_esp_mosaico`), each with
    `version: "0.1.*"`.

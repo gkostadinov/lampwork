@@ -1,6 +1,6 @@
 # Not for the ESP Component Registry: the registry takes no git dependencies, and the ESP-Mosaico's BSP is published
 # only in its own repository. Apps take this glue from the Lampwork repository by git (boards/README.md).
-version: "0.1.0"
+version: "0.1.1"
 description: >-
   Lampwork board glue for Espressif's ESP-Mosaico (ESP32-S31): describes the board to lampwork_esp32, the ESP32
   runtime of the Lampwork 3D game engine. The CO5300 480x480 QSPI AMOLED (the 240x240 frame doubled, sent behind its

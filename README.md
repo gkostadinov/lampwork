@@ -14,6 +14,8 @@ coding agents.
 
 [![CI](https://github.com/gkostadinov/lampwork/actions/workflows/ci.yml/badge.svg)](https://github.com/gkostadinov/lampwork/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/gkostadinov/lampwork)](https://github.com/gkostadinov/lampwork/releases)
+[![PyPI](https://img.shields.io/pypi/v/lampwork)](https://pypi.org/project/lampwork/)
+[![ESP Component Registry](https://components.espressif.com/components/gkostadinov/lampwork/badge.svg)](https://components.espressif.com/components/gkostadinov/lampwork)
 [![Licence: Apache-2.0](https://img.shields.io/github/license/gkostadinov/lampwork)](LICENSE)
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599c)](components/lampwork/README.md)
 [![ESP-IDF 6.2](https://img.shields.io/badge/ESP--IDF-6.2-e7352c)](examples/esp32/README.md)
@@ -193,22 +195,22 @@ line starts it and gets Lampwork's command line as tools:
 | `lampwork_docs` | reads the docs, and searches the engine's headers for declarations and their comments |
 
 It also offers a `new_game` prompt, and the docs and headers as resources. No clone is needed: each client starts the
-server with [uv](https://docs.astral.sh/uv/)'s `uvx`, which fetches Lampwork from GitHub.
+server with [uv](https://docs.astral.sh/uv/)'s `uvx`, which fetches Lampwork from PyPI.
 
 ```sh
 # Claude Code
-claude mcp add --scope user lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
+claude mcp add --scope user lampwork -- uvx lampwork@0.1.1 mcp
 # Codex CLI
-codex mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
+codex mcp add lampwork -- uvx lampwork@0.1.1 mcp
 # Antigravity CLI
-agy mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
+agy mcp add lampwork -- uvx lampwork@0.1.1 mcp
 # GitHub Copilot's command line (VS Code's Copilot reads what it writes)
-copilot mcp add lampwork -- uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp
+copilot mcp add lampwork -- uvx lampwork@0.1.1 mcp
 ```
 
 <p>
-<a href="https://cursor.com/install-mcp?name=lampwork&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2drb3N0YWRpbm92L2xhbXB3b3JrQHYwLjEuMCIsImxhbXB3b3JrIiwibWNwIl19"><img src="https://img.shields.io/badge/Cursor-Add_the_lampwork_server-000000" alt="Add the lampwork MCP server to Cursor"></a>
-<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lampwork%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252Fgkostadinov%252Flampwork%2540v0.1.0%2522%252C%2522lampwork%2522%252C%2522mcp%2522%255D%257D"><img src="https://img.shields.io/badge/VS_Code-Install_the_lampwork_server-0098FF" alt="Install the lampwork MCP server in VS Code"></a>
+<a href="https://cursor.com/install-mcp?name=lampwork&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJsYW1wd29ya0AwLjEuMSIsIm1jcCJdfQ%3D%3D"><img src="https://img.shields.io/badge/Cursor-Add_the_lampwork_server-000000" alt="Add the lampwork MCP server to Cursor"></a>
+<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lampwork%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522lampwork%25400.1.1%2522%252C%2522mcp%2522%255D%257D"><img src="https://img.shields.io/badge/VS_Code-Install_the_lampwork_server-0098FF" alt="Install the lampwork MCP server in VS Code"></a>
 </p>
 
 The two buttons open Cursor or VS Code with the same line filled in, for you to confirm. For Claude Desktop, Gemini
@@ -218,9 +220,9 @@ With a clone, `bin/lampwork mcp --setup` prints every client's setup with your c
 nothing.
 
 > [!TIP]
-> uvx needs uv and git. Its first start fetches and builds Lampwork, which can take longer than a client waits for a
-> server, so run it once in a terminal first:
-> `uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork --version`.
+> uvx comes with uv. Its first start downloads Lampwork from PyPI, which can take longer than a client waits for
+> a server, so run it once in a terminal first:
+> `uvx lampwork@0.1.1 --version`.
 > Building a game still needs CMake and a C++17 compiler on the machine.
 
 **What the agent sees.** `lampwork_run` and `lampwork_check` send the run's contact sheet as an image, so an agent
@@ -393,18 +395,20 @@ Everything merged after the second board run on 2026-12-08: the ball, the land h
 `Hud::no_score`, `inspect()`, the draw counters, a fix to `Model::hull`, the templates, and any game built by
 `lampwork build --board`.
 
-v0.1.0 is the first release: [its tag and notes](https://github.com/gkostadinov/lampwork/releases/tag/v0.1.0)
-are on GitHub, and nothing is in the ESP Component Registry or on PyPI yet. Clone the repository at the tag
-(`git clone --branch v0.1.0 https://github.com/gkostadinov/lampwork`), or start the command with uvx as above,
-and use its folders, as the examples do. The [changelog](CHANGELOG.md) lists what 0.1.0 holds.
+Lampwork is on [PyPI](https://pypi.org/project/lampwork/) (`pip install lampwork`, `uv tool install lampwork` or
+`pipx install lampwork`) and in the
+[ESP Component Registry](https://components.espressif.com/components/gkostadinov/lampwork) (`gkostadinov/lampwork`
+and `gkostadinov/lampwork_esp32`), and each version is a
+[release on GitHub](https://github.com/gkostadinov/lampwork/releases). The [changelog](CHANGELOG.md) lists what
+each holds.
 
 ## Use the engine in your own ESP-IDF or CMake project
 
-- **ESP-IDF:** the component is `components/lampwork`, not the repository's root. Name it in `main/idf_component.yml`
-  with `override_path` (as the examples do), or as a git dependency at the v0.1.0 tag with
-  `path: components/lampwork` under it ([components/lampwork/README.md](components/lampwork/README.md)). The ESP32
-  runtime and the board glue come the same way once the ESP Component Registry has the engine and the runtime;
-  until then, by `override_path` ([components/lampwork_esp32/README.md](components/lampwork_esp32/README.md)).
+- **ESP-IDF:** `idf.py add-dependency "gkostadinov/lampwork^0.1.1"` takes the engine from the ESP Component
+  Registry ([components/lampwork/README.md](components/lampwork/README.md)), and `gkostadinov/lampwork_esp32` the
+  ESP32 runtime with it ([components/lampwork_esp32/README.md](components/lampwork_esp32/README.md)). A board's
+  glue comes by git ([boards/README.md](boards/README.md)). From a clone, name the folders with `override_path`, as
+  the examples do.
 - **Plain CMake:** `add_subdirectory()` the repository and link `lampwork::lampwork`; `lampwork_add_game()` then builds
   a game's runner and player. Added to another project, it builds only the engine: `LAMPWORK_BUILD_EXAMPLES`,
   `LAMPWORK_BUILD_TESTS` and `LAMPWORK_BUILD_TOOLS` are on only when Lampwork is the top-level project.

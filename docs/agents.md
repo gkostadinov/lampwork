@@ -116,7 +116,7 @@ it move? Can you read the HUD? A run whose expectations hold can still look wron
 `lampwork mcp` serves the commands as MCP tools on stdio: `lampwork_new`, `lampwork_build`, `lampwork_run`,
 `lampwork_check` and `lampwork_docs`. `lampwork_run` and `lampwork_check` return the contact sheet as an image with
 their result. `lampwork mcp --setup` prints each client's setup with this checkout's command filled in; with no clone,
-`uvx --from git+https://github.com/gkostadinov/lampwork@v0.1.0 lampwork mcp` starts it. `lampwork new` writes a
+`uvx lampwork@0.1.1 mcp` starts it. `lampwork new` writes a
 `.mcp.json` into each project, which clients that read a project's `.mcp.json` pick up; for any other client:
 
 ```json

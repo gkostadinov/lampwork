@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "0.1.1"
 description: >-
   The ESP32 runtime for the Lampwork 3D game engine: runs one game at a steady frame rate, with a TE-synced, chunked
   DMA presenter (1:1 or 2x), an esp_timer-paced game task with heat easing, a speaker worker for the engine's mixer,

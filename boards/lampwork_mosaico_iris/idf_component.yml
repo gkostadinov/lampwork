@@ -1,6 +1,6 @@
 # Not for the ESP Component Registry: the registry takes no git dependencies, and ESP-Iris is published only in the
 # board's utilities repository. Apps take this component from the Lampwork repository by git (README.md).
-version: "0.1.0"
+version: "0.1.1"
 description: >-
   Lampwork glue for installing an app on Espressif's ESP-Mosaico (ESP32-S31) through the board's own installer,
   ESP-Iris, over USB or Wi-Fi: the board's contract for an app (accepting the install, the installer's inventory,
