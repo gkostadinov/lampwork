@@ -229,7 +229,7 @@ IRAM options, and ESP-Iris's buffers in PSRAM. Ridgeback's built configuration d
 (`WIFI_RMT_IRAM_OPT` and `WIFI_RMT_RX_IRAM_OPT` off, fewer `WIFI_RMT_` receive buffers): those configure a Wi-Fi chip
 on the far side of a link (`esp_wifi_remote`) and change nothing on the S31's own radio, so they aren't copied. Both
 turn the chip's USB Serial/JTAG peripheral off (`USJ_ENABLE_USB_SERIAL_JTAG`), which ESP-IDF leaves on once ESP-Iris
-brings its driver into the build; the first board run had it on.
+brings its driver into the build.
 
 On the board, with this component in the games example and the bench, internal RAM's largest free block after
 `start()` was 143,360 and 139,264 bytes: short of the internal frame and the runtime's default reserve (115,200 +

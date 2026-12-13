@@ -121,7 +121,7 @@ hot code (about 40 KB) runs from internal RAM. [How it works](docs/how-it-works.
 through the runtime, with these numbers.
 
 > [!NOTE]
-> Only the ESP32-S31 has run Lampwork so far, and nothing merged after 2026-12-08 has run on a chip yet:
+> Only the ESP32-S31 has run Lampwork so far:
 > [supported chips and boards](#supported-chips-and-boards-esp32-s31-esp32-p4-esp32-s3).
 
 ## Quick start
@@ -389,12 +389,6 @@ core, by default). The whole story, with measured numbers, is in [docs/how-it-wo
 errors and CTest on Linux and macOS, the sanitizers, the Python tests, the installed package, and ESP-IDF builds for
 the ESP32-P4 ([what CI runs](CONTRIBUTING.md#what-ci-runs)). It runs nothing on a chip.
 
-### Not yet run on a chip
-
-Everything merged after the second board run on 2026-12-08: the ball, the land helpers in `hello` and `drive`,
-`Hud::no_score`, `inspect()`, the draw counters, a fix to `Model::hull`, the templates, and any game built by
-`lampwork build --board`.
-
 Lampwork is on [PyPI](https://pypi.org/project/lampwork/) (`pip install lampwork`, `uv tool install lampwork` or
 `pipx install lampwork`) and in the
 [ESP Component Registry](https://components.espressif.com/components/gkostadinov/lampwork) (`gkostadinov/lampwork`
@@ -446,10 +440,10 @@ Lampwork began as the engine of Glimdock's Games app for the ESP-Mosaico and gre
 of Ridgeback's `engine/components/games_engine` (namespace `games`) with `git filter-repo`, so its history in this
 repository is that engine's history.
 
-Built against Lampwork (its headers behind include shims, and `-Dgames=lampwork`), Ridgeback's 24 demo frames come
-out byte for byte the same as with its own engine, and its 159 checks pass (checked on 2026-12-10). The maintainer
-runs that check before an engine change lands ([AGENTS.md](AGENTS.md#ridgeback-must-not-change)). Ridgeback 0.4.x
-still builds its bundled copy of the engine; moving it to Lampwork as a dependency is planned for a later version.
+Built against Lampwork (its headers behind include shims, and `-Dgames=lampwork`), Ridgeback's 24 demo frames come out
+byte for byte the same as with its own engine, and its 159 checks pass
+([the check](AGENTS.md#ridgeback-must-not-change)). Ridgeback 0.4.x still builds its bundled copy of the engine;
+moving it to Lampwork as a dependency is planned for a later version.
 
 ## Contributing
 

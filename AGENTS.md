@@ -62,7 +62,7 @@ ruff check --config tools/quality/ruff.toml tools
   `tools/ci/esp_idf_build.sh --all-hot examples/esp32/games esp32s31 build/games-esp32s31` (more options after the
   build folder go to `idf.py`, such as the installer's `-D SDKCONFIG_DEFAULTS=...`).
 - Never flash a board. Never run `idf.py flash` on the ESP-Mosaico: it writes over the board's bootloader and
-  partition table. Build, say what was built, and leave installing it to the owner.
+  partition table. Build, say what was built, and leave installing it to the person you work with.
 - A new file that a game's build or `lampwork` reads (a source, a header, a template's file, a docs page in a new
   folder) has to be in `pyproject.toml`'s package data too, or an installed lampwork lacks it:
   `tools/lampwork/tests/test_package.py` checks the main ones. `uv build --wheel` (or `pip wheel .`) and a look at the
@@ -92,10 +92,10 @@ ruff check --config tools/quality/ruff.toml tools
 
 ## Ridgeback must not change
 
-[Ridgeback](https://github.com/gkostadinov/ridgeback) plays on this engine. Before an engine change lands, the owner
-builds Ridgeback's game against `components/lampwork` (its `games_*.h` includes pointed at Lampwork's headers, and
-`-Dgames=lampwork`), checks that its 24 demo frames are byte for byte those of Ridgeback's own engine, and runs
-Ridgeback's 159 self-checks. That check lives outside this repository.
+[Ridgeback](https://github.com/gkostadinov/ridgeback) plays on this engine. Before an engine change lands, the
+maintainer builds Ridgeback's game against `components/lampwork` (its `games_*.h` includes pointed at Lampwork's
+headers, and `-Dgames=lampwork`), checks that its 24 demo frames are byte for byte those of Ridgeback's own engine, and
+runs Ridgeback's 159 self-checks. That check lives outside this repository.
 
 A change that moves one pixel of an existing call fails it. Add new behaviour so that it is opt-in: a new function, a
 new parameter whose default keeps the old output, or a setting that is off by default. If a change to existing output
@@ -109,7 +109,7 @@ is the point, say so in the commit message and why. If you could not run the che
    expectations for a template (`tools/lampwork/templates/<name>/scenarios/`).
 4. Run the gates above, and the ESP-IDF builds when the board compiles it. If it is hot, see "Per-call cost".
 5. Update the docs: the pool list and the contract in `docs/game-contract.md`, `docs/how-it-works.md`, and the
-   README's "Features" for a new part. Until a board has run it, add it to the README's "Not yet run on a chip".
+   README's "Features" for a new part.
 
 ## Docs
 

@@ -149,10 +149,10 @@ in about 24 ms (p50) and Ridgeback, a full game, in 22 to 38 ms.
 
 ## On a board
 
-`lampwork build --board` makes the game an ESP-IDF app for the ESP-Mosaico (`--target esp32p4` headless,
-`esp32s3` for the ESP32-S3-BOX-3, whose glue has never been compiled) and builds it when ESP-IDF is set up in the
-shell. It never flashes. Putting a build on a board is the owner's step: [board.md](board.md) says how, and never to
-run `idf.py flash` on the ESP-Mosaico. No game made by `lampwork new` has run on a board yet.
+`lampwork build --board` makes the game an ESP-IDF app for the ESP-Mosaico (`--target esp32p4` headless, `esp32s3` for
+the ESP32-S3-BOX-3, whose glue has never been compiled) and builds it when ESP-IDF is set up in the shell. It never
+flashes. Putting a build on a board is for the person you work with: [board.md](board.md) says how, and never to run
+`idf.py flash` on the ESP-Mosaico. No game made by `lampwork new` has run on a board yet.
 
 ## Mistakes that come up
 

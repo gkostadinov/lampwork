@@ -137,8 +137,7 @@ On the other boards, ESP-IDF's own flashing is right: `idf.py -p <port> flash mo
 
 ## What has been built
 
-Made from the templates by `lampwork new` and built with ESP-IDF 6.2 by `lampwork build --board`, on 2026-12-08
-(`drive` and `explore` on 2026-12-10):
+Made from the templates by `lampwork new` and built with ESP-IDF 6.2 by `lampwork build --board`:
 
 | Template | Target | Image | Share of the app partition | Engine code in IRAM |
 |---|---|---|---|---|

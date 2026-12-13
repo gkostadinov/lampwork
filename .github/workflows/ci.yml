@@ -1,6 +1,6 @@
 # Lampwork's CI: on each push to main and each pull request, the checks CONTRIBUTING.md asks for before a change, on
 # GitHub's runners. Nothing here runs on a chip or flashes one. The Ridgeback check (AGENTS.md) is not here: it needs
-# a Ridgeback checkout, and the owner runs it.
+# a Ridgeback checkout.
 name: CI
 
 on:

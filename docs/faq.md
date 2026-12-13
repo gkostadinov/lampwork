@@ -101,7 +101,7 @@ Arduino library or PlatformIO manifest, and neither has been tried.
 
 ### Why won't `lampwork build --board` flash my board?
 
-It never flashes: putting a build on a board is the owner's step, with that board's own tools. On the ESP-Mosaico,
+It never flashes: putting a build on a board is your step, with that board's own tools. On the ESP-Mosaico,
 `idf.py flash` (the command ESP-IDF's build prints) writes over the board's own bootloader and partition table, so
 [board.md](board.md) says how to install a game there instead.
 
